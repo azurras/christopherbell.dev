@@ -329,6 +329,9 @@ public class MediaPlaybackService {
   /** Restart-safe scheduler publishes at most one queued descriptor at a time. */
   @Scheduled(fixedDelayString = "${app.shared-folder.media.admission-poll:PT5S}")
   public void promoteQueuedJob() {
+    if (!storage.isEnabled()) {
+      return;
+    }
     synchronized (admissionLock) {
       var published = publishedActiveJob();
       if (published.isEmpty()) {

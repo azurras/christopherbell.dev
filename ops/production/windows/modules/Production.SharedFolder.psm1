@@ -8,8 +8,8 @@ $script:AdministratorsSid = 'S-1-5-32-544'
 function Get-SharedFolderRuntimePaths {
     [CmdletBinding()]
     param(
-        [string]$SharedRoot = 'A:\Shared',
-        [string]$SystemRoot = 'A:\Shared-System'
+        [Parameter(Mandatory)][string]$SharedRoot,
+        [Parameter(Mandatory)][string]$SystemRoot
     )
 
     $canonicalSharedRoot = [IO.Path]::GetFullPath($SharedRoot).TrimEnd('\')
@@ -32,8 +32,8 @@ function Get-SharedFolderRuntimePaths {
 function New-SharedFolderRuntimeDirectories {
     [CmdletBinding()]
     param(
-        [string]$SharedRoot = 'A:\Shared',
-        [string]$SystemRoot = 'A:\Shared-System'
+        [Parameter(Mandatory)][string]$SharedRoot,
+        [Parameter(Mandatory)][string]$SystemRoot
     )
 
     $paths = Get-SharedFolderRuntimePaths -SharedRoot $SharedRoot -SystemRoot $SystemRoot
@@ -150,8 +150,8 @@ function New-SharedFolderWorkerServiceDirectoryAcl {
 function Set-SharedFolderRuntimeAcls {
     [CmdletBinding()]
     param(
-        [string]$SharedRoot = 'A:\Shared',
-        [string]$SystemRoot = 'A:\Shared-System',
+        [Parameter(Mandatory)][string]$SharedRoot,
+        [Parameter(Mandatory)][string]$SystemRoot,
         [scriptblock]$SetAclAction = { param($Path, $Acl) Set-Acl -LiteralPath $Path -AclObject $Acl }
     )
 
@@ -425,6 +425,8 @@ function Install-SharedFolderWorkerService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ProductionRoot,
+        [string]$SharedRoot,
+        [string]$SystemRoot,
         [scriptblock]$GetServiceAction = {
             param($Name)
             try {
@@ -510,6 +512,20 @@ function Install-SharedFolderWorkerService {
         Copy-Item (Join-Path $PSScriptRoot 'Production.Common.psm1') $serviceRoot -Force
         Copy-Item (Join-Path $PSScriptRoot 'Production.SharedFolderWorker.psm1') $serviceRoot -Force
 
+        if ($SharedRoot -and $SystemRoot) {
+            $workerConfigPath = Join-Path $serviceRoot 'media-worker.json'
+            if (Test-Path -LiteralPath $workerConfigPath) {
+                & $ProtectPathAction $workerConfigPath
+            }
+            $workerXmlPath = Join-Path $serviceRoot 'ChristopherBellMediaWorker.xml'
+            [xml]$workerXml = Get-Content -LiteralPath $workerXmlPath -Raw
+            $workerXml.service.logpath = Join-Path $SystemRoot 'shared-folder-media-logs'
+            $workerXml.Save($workerXmlPath)
+            @{ sharedRoot = $SharedRoot; systemRoot = $SystemRoot } |
+                ConvertTo-Json | Set-Content -LiteralPath $workerConfigPath -Encoding utf8
+            & $SetAclAction $workerConfigPath (New-SharedFolderWorkerFileAcl)
+        }
+
         foreach ($websiteControlFile in @(
             'ChristopherBellDev.exe',
             'ChristopherBellDev.xml',
@@ -576,13 +592,38 @@ function Install-SharedFolderRuntime {
         [Parameter(Mandatory)]$Configuration
     )
 
-    $null = $Configuration
-    $paths = New-SharedFolderRuntimeDirectories
-    Set-SharedFolderRuntimeAcls
+    $environment = Read-ProductionEnvironment (Join-Path $ProductionRoot 'config\app.env')
+    $worker = Get-Service -Name ChristopherBellMediaWorker -ErrorAction SilentlyContinue
+    if ($environment['APP_DISK_FEATURES_BACKEND_ENABLED'] -ne 'true' -or
+        $environment['APP_SHARED_FOLDER_ENABLED'] -ne 'true') {
+        if ($worker) {
+            Set-Service -Name ChristopherBellMediaWorker -StartupType Disabled -ErrorAction Stop
+            Stop-Service -Name ChristopherBellMediaWorker -ErrorAction Stop
+        }
+        return
+    }
+    $sharedRoot = [string]$environment['APP_SHARED_FOLDER_ROOT']
+    $systemRoot = [string]$environment['APP_SHARED_FOLDER_SYSTEM_ROOT']
+    $workerConfigPath = Join-Path $ProductionRoot 'service\media-worker.json'
+    $installed = if (Test-Path -LiteralPath $workerConfigPath -PathType Leaf) {
+        Assert-ProductionPathNotReparse -Path $workerConfigPath | Out-Null
+        Get-Content -LiteralPath $workerConfigPath -Raw | ConvertFrom-Json
+    } else { $null }
+    if ($worker -and $installed -and $installed.sharedRoot -ceq $sharedRoot -and
+        $installed.systemRoot -ceq $systemRoot) {
+        Set-Service -Name ChristopherBellMediaWorker -StartupType Automatic -ErrorAction Stop
+        Start-Service -Name ChristopherBellMediaWorker -ErrorAction Stop
+        return
+    }
+    $paths = New-SharedFolderRuntimeDirectories -SharedRoot $sharedRoot -SystemRoot $systemRoot
+    Set-SharedFolderRuntimeAcls -SharedRoot $sharedRoot -SystemRoot $systemRoot
     $manifest = Join-Path $PSScriptRoot '..\config\media-tools-manifest.json'
     Install-PinnedMediaTools -ManifestPath $manifest -ToolRoot $paths.ToolRoot | Out-Null
     Set-Acl -LiteralPath $paths.ToolRoot -AclObject (New-SharedFolderAcl -WorkerAccess ReadAndExecute)
-    Install-SharedFolderWorkerService -ProductionRoot $ProductionRoot
+    $workerSettings = @{ ProductionRoot = $ProductionRoot; SharedRoot = $sharedRoot; SystemRoot = $systemRoot }
+    Install-SharedFolderWorkerService @workerSettings
+    Set-Service -Name ChristopherBellMediaWorker -StartupType Automatic -ErrorAction Stop
+    Start-Service -Name ChristopherBellMediaWorker -ErrorAction Stop
 }
 
 Export-ModuleMember -Function Get-SharedFolderRuntimePaths,New-SharedFolderRuntimeDirectories,New-SharedFolderAcl,New-SharedFolderWorkerFileAcl,New-SharedFolderWorkerServiceDirectoryAcl,Set-SharedFolderRuntimeAcls,Read-PinnedMediaToolManifest,Expand-ValidatedMediaArchive,Install-PinnedMediaTools,Install-SharedFolderWorkerService,Install-SharedFolderRuntime

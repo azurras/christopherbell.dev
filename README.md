@@ -656,3 +656,26 @@ codex active work is exempt from the documented stale windows. Because the
 stale action cannot read GitHub pin metadata, apply the `pinned` label to every
 pinned issue; the `roadmap` label protects roadmap work that does not use a
 milestone.
+
+### Disk-backed features
+
+Music, Radio and Shared Folder ship with their backend and frontend switches
+off. On Windows production, edit the protected config/app.env, using
+ops/production/windows/config/app.env.example for the available settings.
+Set APP_DISK_FEATURES_BACKEND_ENABLED=true to permit APIs and background jobs.
+Set APP_DISK_FEATURES_FRONTEND_ENABLED=true to also show the browser pages and
+controls. Set APP_MUSIC_ENABLED=true and APP_SHARED_FOLDER_ENABLED=true for the
+features you want to run. A disabled backend takes precedence over both feature
+settings and over browser visibility.
+
+Set APP_SHARED_FOLDER_ROOT and APP_SHARED_FOLDER_SYSTEM_ROOT to distinct
+absolute paths. The system root contains private state and shared-folder media
+jobs. Music derives its library, artwork cache, media tools and metadata folders
+from those roots by default. Override any of them with the corresponding
+APP_MUSIC_*_ROOT variable in the example file.
+
+Apply Windows changes with the supported prod.cmd deploy command. Deployment
+stops and disables the media worker when the backend or Shared Folder is off.
+When both are on, deployment provisions the configured roots and starts the
+worker. Existing files stay in their configured folders. Local profiles use the
+same keys in application.yml or environment overrides.

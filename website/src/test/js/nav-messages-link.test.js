@@ -77,7 +77,7 @@ test('tools menu exposes ZIP coordinate lookup', () => {
 });
 
 test('Tools never promotes the removed handoff offer', () => {
-  for (const options of [{}, { hasSharedFolderRead: true }, { isAdmin: true }]) {
+  for (const options of [{}, { hasSharedFolderRead: true, sharedFolderEnabled: true }, { isAdmin: true }]) {
     assert.equal(toolsMenuItems(options).some((item) => item.href === '/software-handoff-kit'), false);
   }
 });
@@ -85,7 +85,7 @@ test('Tools never promotes the removed handoff offer', () => {
 test('Tools keeps public entries and Shared Folder effective-read gating', () => {
   assert.equal(toolsMenuItems().some((item) => item.href === '/shared'), false);
   assert.deepEqual(
-    toolsMenuItems({ hasSharedFolderRead: true }).map((item) => item.label),
+    toolsMenuItems({ hasSharedFolderRead: true, sharedFolderEnabled: true }).map((item) => item.label),
     ['Raising Canes Box Index', 'Shared Folder', 'Survive', 'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
   );
 });
@@ -93,11 +93,11 @@ test('Tools keeps public entries and Shared Folder effective-read gating', () =>
 test('Tools gates moved destinations and sorts every visible item alphabetically', () => {
   assert.equal(toolsMenuItems().some((item) => item.href === '/music'), false);
   assert.deepEqual(
-    toolsMenuItems({ hasMusicRead: true }).map((item) => item.label),
+    toolsMenuItems({ hasMusicRead: true, musicEnabled: true }).map((item) => item.label),
     ['Music', 'Raising Canes Box Index', 'Survive', 'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
   );
   assert.deepEqual(
-    toolsMenuItems({ isAdmin: true, hasSharedFolderRead: true }).map((item) => item.label),
+    toolsMenuItems({ isAdmin: true, hasSharedFolderRead: true, sharedFolderEnabled: true, musicEnabled: true }).map((item) => item.label),
     ['Back Office', 'Command Center', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive',
       'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
   );
@@ -171,4 +171,10 @@ test('hideNavPanel closes a nav panel and resets the trigger state', () => {
 
   assert.equal(classes.has('show'), false);
   assert.equal(triggerAttributes['aria-expanded'], 'false');
+});
+
+test('disk-backed navigation stays hidden even with administrator permissions', () => {
+  const tools = toolsMenuItems({ isAdmin: true, hasMusicRead: true, hasSharedFolderRead: true });
+  assert.equal(tools.some(({ href }) => ['/music', '/shared'].includes(href)), false);
+  assert.equal(tools.some(({ href }) => href === '/back-office'), true);
 });

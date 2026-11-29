@@ -1,9 +1,12 @@
 app:
+  disk-features:
+    backend-enabled: ${APP_DISK_FEATURES_BACKEND_ENABLED:true}
+    frontend-enabled: ${APP_DISK_FEATURES_FRONTEND_ENABLED:true}
   scheduling:
     enabled: false
   shared-folder:
-    root: build/shared-folder/test/shared
-    system-root: build/shared-folder/test/system
+    root: ${APP_SHARED_FOLDER_ROOT:build/shared-folder/test/shared}
+    system-root: ${APP_SHARED_FOLDER_SYSTEM_ROOT:build/shared-folder/test/system}
 canes-box-tracker:
   enabled: false
 wfl:

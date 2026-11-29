@@ -30,9 +30,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+@TestPropertySource(properties = {
+    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
+    "app.music.enabled=true", "app.shared-folder.enabled=true"
+})
 @WebMvcTest(controllers = {
     AccountViewController.class,
     ContentViewController.class,

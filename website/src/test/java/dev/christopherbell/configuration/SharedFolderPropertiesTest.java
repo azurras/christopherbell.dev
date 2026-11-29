@@ -6,9 +6,11 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -44,11 +46,16 @@ class SharedFolderPropertiesTest {
   }
 
   @Test
-  void productionProfileDefaultsToDedicatedWindowsRoots() throws IOException {
-    SharedFolderProperties properties = bindProfile("prod");
+  void productionProfileBindsConfiguredStorageRoots() throws IOException {
+    StandardEnvironment environment = environment("prod");
+    environment.getPropertySources().addFirst(new MapPropertySource("configuredFolders", Map.of(
+        "APP_SHARED_FOLDER_ROOT", "custom/shared",
+        "APP_SHARED_FOLDER_SYSTEM_ROOT", "custom/private")));
+    SharedFolderProperties properties = Binder.get(environment)
+        .bind("app.shared-folder", SharedFolderProperties.class).get();
 
-    assertThat(properties.root()).isEqualTo(Path.of("A:/Shared"));
-    assertThat(properties.systemRoot()).isEqualTo(Path.of("A:/Shared-System"));
+    assertThat(properties.root()).isEqualTo(Path.of("custom/shared"));
+    assertThat(properties.systemRoot()).isEqualTo(Path.of("custom/private"));
   }
 
   @Test

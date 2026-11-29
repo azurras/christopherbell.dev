@@ -12,6 +12,7 @@ function discoveryPageUrl(path, cursor, size) {
  * Keep endpoints here to avoid repetition and make upgrades simple.
  */
 export const API = {
+  diskFeatures: '/api/disk-features',
   survive: {
     movement: '/api/survive/v1/movement',
     leaveIsland: '/api/survive/v1/movement/leave',

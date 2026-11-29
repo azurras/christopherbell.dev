@@ -7,6 +7,7 @@
  */
 import pubsub from './pubsub.js';
 import { API } from '../lib/api.js';
+import { loadDiskFeatures } from '../lib/disk-features.js';
 import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, sanitize } from '../lib/util.js';
 import {
     accountHasMusicRead,
@@ -48,15 +49,17 @@ export function toolsMenuItems({
     hasMusicRead = false,
     hasSharedFolderRead = false,
     isAdmin = false,
+    musicEnabled = false,
+    sharedFolderEnabled = false,
 } = {}) {
     return [
         ...(isAdmin ? [
             { href: '/back-office', label: 'Back Office' },
             { href: '/command-center', label: 'Command Center' },
         ] : []),
-        ...(isAdmin || hasMusicRead ? [{ href: '/music', label: 'Music' }] : []),
+        ...(musicEnabled && (isAdmin || hasMusicRead) ? [{ href: '/music', label: 'Music' }] : []),
         { href: '/canes-box-tracker', label: 'Raising Canes Box Index' },
-        ...(hasSharedFolderRead ? [{ href: '/shared', label: 'Shared Folder' }] : []),
+        ...(sharedFolderEnabled && hasSharedFolderRead ? [{ href: '/shared', label: 'Shared Folder' }] : []),
         { href: '/site-monitor', label: 'Website Monitor' },
         { href: '/survive', label: 'Survive' },
         { href: '/vin-decoder', label: 'VIN Decoder' },
@@ -119,6 +122,12 @@ export function hideNavPanel(panel, trigger, openClass = 'show', hiddenClass = '
 class AppNav extends HTMLElement {
     /** Lifecycle hook: mount component and subscribe to auth changes. */
     connectedCallback() {
+        void loadDiskFeatures().then(features => {
+            this.diskFeatures = features;
+            if (this.isConnected) {
+                this.render();
+            }
+        });
         this.notifications = this.notifications || [];
         this.notificationPreferences = this.notificationPreferences || null;
         this.unreadNotifications = this.unreadNotifications || 0;
@@ -324,7 +333,13 @@ class AppNav extends HTMLElement {
             this.navigationAccess || accountNavigationAccess(null);
         const unread = Number(this.unreadNotifications || 0);
         const currentPath = window.location.pathname;
-        const toolsItems = toolsMenuItems({ hasMusicRead, hasSharedFolderRead, isAdmin });
+        const toolsItems = toolsMenuItems({
+            hasMusicRead,
+            hasSharedFolderRead,
+            isAdmin,
+            musicEnabled: this.diskFeatures?.music,
+            sharedFolderEnabled: this.diskFeatures?.sharedFolder,
+        });
         const toolsActive = toolsItems.some(item => isActiveNavHref(item.href, currentPath));
         this.innerHTML = `
 <nav class="navbar navbar-expand-lg navbar-dark void-console-nav">
