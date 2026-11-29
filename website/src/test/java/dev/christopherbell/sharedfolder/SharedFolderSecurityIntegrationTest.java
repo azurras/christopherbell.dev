@@ -65,11 +65,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+@TestPropertySource(properties = {
+    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
+    "app.music.enabled=true", "app.shared-folder.enabled=true"
+})
 @WebMvcTest({
     SharedFolderReadController.class,
     SharedFolderWriteController.class,

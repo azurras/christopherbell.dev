@@ -2,6 +2,7 @@
  * Back Office access guard + admin dashboard.
  */
 import { API } from './lib/api.js';
+import { loadDiskFeatures } from './lib/disk-features.js';
 import { canesBoxIndexResultMarkup } from './lib/back-office-canes-box-index.js';
 import { renderAlert } from './lib/status-message.js';
 import {
@@ -100,6 +101,7 @@ const CAPABILITY_FAMILIES = Object.freeze({
   }),
 });
 
+let diskFeatures = {};
 let accounts = [];
 let accountQuery = {
   page: 0,
@@ -518,8 +520,12 @@ function openDrawer(type, id) {
       : `@${item.username || 'user'}`;
   drawerBody.innerHTML = type === 'report' ? reportDetails(item) : userDetails(item);
   if (type === 'user') {
-    renderCapabilityPermissions(item, CAPABILITY_FAMILIES.sharedFolder);
-    renderCapabilityPermissions(item, CAPABILITY_FAMILIES.music);
+    if (diskFeatures.sharedFolder) {
+      renderCapabilityPermissions(item, CAPABILITY_FAMILIES.sharedFolder);
+    }
+    if (diskFeatures.music) {
+      renderCapabilityPermissions(item, CAPABILITY_FAMILIES.music);
+    }
   }
   drawer.classList.remove('d-none');
   drawer.setAttribute('aria-hidden', 'false');
@@ -688,10 +694,14 @@ async function refreshAccounts() {
 }
 
 async function refreshSharedAdministration(filters = sharedAuditFilters(sharedAuditForm)) {
+  const { sharedFolder, music } = await loadDiskFeatures();
+  if (!sharedFolder && !music) {
+    return;
+  }
   const [auditEvents, recyclePage, musicAttempts] = await Promise.all([
-    fetchJson(API.sharedFolder.admin.audit(filters), { headers: authHeaders() }),
-    fetchJson(API.sharedFolder.admin.recycle(sharedRecyclePageNumber), { headers: authHeaders() }),
-    fetchJson(API.music.admin.accessAttempts(), { headers: authHeaders() })
+    sharedFolder && fetchJson(API.sharedFolder.admin.audit(filters), { headers: authHeaders() }),
+    sharedFolder && fetchJson(API.sharedFolder.admin.recycle(sharedRecyclePageNumber), { headers: authHeaders() }),
+    music && fetchJson(API.music.admin.accessAttempts(), { headers: authHeaders() })
         .catch(error => ({ error })),
   ]);
   sharedAuditEvents = auditEvents || [];
@@ -1480,6 +1490,15 @@ async function gateBackOffice() {
     }
 
     localStorage.setItem('cbellRole', role);
+    diskFeatures = await loadDiskFeatures();
+    const { sharedFolder, music } = diskFeatures;
+    const mediaTab = document.getElementById('tab-shared-folder');
+    if (mediaTab) {
+      mediaTab.hidden = !sharedFolder && !music;
+    }
+    sharedAuditList?.closest('section')?.toggleAttribute('hidden', !sharedFolder);
+    sharedRecycleList?.closest('section')?.toggleAttribute('hidden', !sharedFolder);
+    musicAccessAuditList?.closest('section')?.toggleAttribute('hidden', !music);
     content?.classList.remove('d-none');
     setLoading();
     wireEvents();

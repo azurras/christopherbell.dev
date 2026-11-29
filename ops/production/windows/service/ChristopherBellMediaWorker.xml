@@ -8,12 +8,11 @@
     <username>NT AUTHORITY\LocalService</username>
   </serviceaccount>
   <priority>belownormal</priority>
-  <startmode>Automatic</startmode>
-  <delayedAutoStart>true</delayedAutoStart>
+  <startmode>Manual</startmode>
   <onfailure action="restart" delay="10 sec" />
   <onfailure action="restart" delay="30 sec" />
   <resetfailure>1 hour</resetfailure>
-  <logpath>A:\Shared-System\shared-folder-media-logs</logpath>
+  <logpath>%BASE%</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>
     <keepFiles>14</keepFiles>

@@ -111,6 +111,7 @@ public class SecurityConfig {
       "GET:/ap/users/**",
       "/shared",
       "/music",
+      "GET:/api/disk-features",
       "GET:/shared-folder-auth-sw.js",
       "GET:/api/music" + APIVersion.V20260728 + "/access",
       "/api/accounts" + APIVersion.V20241215 + "/login",

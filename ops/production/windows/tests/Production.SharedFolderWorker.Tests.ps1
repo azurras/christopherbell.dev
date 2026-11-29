@@ -140,14 +140,14 @@ BeforeAll {
 }
 
 Describe 'shared-folder media worker service definition' {
-    It 'uses LocalService, below-normal priority, delayed automatic startup, recovery, and bounded logs' {
+    It 'uses LocalService, below-normal priority, controlled startup, recovery, and bounded logs' {
         [xml]$service = Get-Content (Join-Path $serviceRoot 'ChristopherBellMediaWorker.xml') -Raw
 
         [string]$service.service.id | Should -Be 'ChristopherBellMediaWorker'
         [string]$service.service.serviceaccount.username | Should -Be 'NT AUTHORITY\LocalService'
         [string]$service.service.priority | Should -Be 'belownormal'
-        [string]$service.service.startmode | Should -Be 'Automatic'
-        [string]$service.service.delayedAutoStart | Should -Be 'true'
+        [string]$service.service.startmode | Should -Be 'Manual'
+        [string]$service.service.logpath | Should -Be '%BASE%'
         @($service.service.onfailure).Count | Should -BeGreaterThan 0
         [string]$service.service.log.mode | Should -Be 'roll-by-size'
         [int]$service.service.log.sizeThreshold | Should -Be 10240
@@ -857,26 +857,18 @@ while (-not (Test-Path -LiteralPath '$($release.Replace("'", "''"))')) {
 }
 
 Describe 'shared-folder runtime isolation' {
-    It 'uses the exact default visible and private roots' {
-        $existingDrive = Get-PSDrive -Name A -ErrorAction SilentlyContinue
-        if (-not $existingDrive) {
-            New-PSDrive -Name A -PSProvider FileSystem -Root $TestDrive -Scope Global | Out-Null
-        }
-        try {
-            $paths = Get-SharedFolderRuntimePaths
-        } finally {
-            if (-not $existingDrive) {
-                Remove-PSDrive -Name A -Scope Global
-            }
-        }
+    It 'derives worker paths from the configured visible and private roots' {
+        $sharedRoot = Join-Path $TestDrive 'visible'
+        $systemRoot = Join-Path $TestDrive 'private'
+        $paths = Get-SharedFolderRuntimePaths -SharedRoot $sharedRoot -SystemRoot $systemRoot
 
-        $paths.SharedRoot | Should -Be 'A:\Shared'
-        $paths.SystemRoot | Should -Be 'A:\Shared-System'
-        $paths.JobRoot | Should -Be 'A:\Shared-System\shared-folder-media-jobs'
-        $paths.PartialRoot | Should -Be 'A:\Shared-System\shared-folder-media-partial'
-        $paths.CacheRoot | Should -Be 'A:\Shared-System\shared-folder-media-cache'
-        $paths.StatusRoot | Should -Be 'A:\Shared-System\shared-folder-media-status'
-        $paths.CancellationRoot | Should -Be 'A:\Shared-System\shared-folder-media-cancel'
+        $paths.SharedRoot | Should -Be $sharedRoot
+        $paths.SystemRoot | Should -Be $systemRoot
+        $paths.JobRoot | Should -Be (Join-Path $systemRoot 'shared-folder-media-jobs')
+        $paths.PartialRoot | Should -Be (Join-Path $systemRoot 'shared-folder-media-partial')
+        $paths.CacheRoot | Should -Be (Join-Path $systemRoot 'shared-folder-media-cache')
+        $paths.StatusRoot | Should -Be (Join-Path $systemRoot 'shared-folder-media-status')
+        $paths.CancellationRoot | Should -Be (Join-Path $systemRoot 'shared-folder-media-cancel')
     }
 
     It 'builds an inherited-access-free visible-root ACL with SYSTEM full control and LocalService read only' {
@@ -1855,5 +1847,32 @@ if ($replacement.Ffmpeg -ne $reused.Ffmpeg -or
         $current.Ffmpeg | Should -Not -Be $old.Ffmpeg
         Test-Path -LiteralPath $old.Ffmpeg | Should -BeTrue
         (Assert-PinnedMediaToolSet -ToolRoot $toolRoot).Ffmpeg | Should -Be $current.Ffmpeg
+    }
+}
+
+Describe 'Disk-backed worker deployment' {
+    It 'disables and stops the worker despite the individual switch being on' {
+        Mock Get-Service { [pscustomobject]@{ Name = 'ChristopherBellMediaWorker' } } -ModuleName Production.SharedFolder
+        Mock Set-Service {} -ModuleName Production.SharedFolder
+        Mock Stop-Service {} -ModuleName Production.SharedFolder
+        Mock Start-Service {} -ModuleName Production.SharedFolder
+        Mock New-SharedFolderRuntimeDirectories { throw 'disabled worker touched storage' } -ModuleName Production.SharedFolder
+        Mock Read-ProductionEnvironment {
+            @{
+                APP_DISK_FEATURES_BACKEND_ENABLED = 'false'
+                APP_SHARED_FOLDER_ENABLED = 'true'
+            }
+        } -ModuleName Production.SharedFolder
+
+        Install-SharedFolderRuntime -ProductionRoot $TestDrive -Configuration @{}
+
+        Should -Invoke Set-Service -ModuleName Production.SharedFolder -Times 1 -Exactly -ParameterFilter {
+            $Name -eq 'ChristopherBellMediaWorker' -and $StartupType -eq 'Disabled'
+        }
+        Should -Invoke Stop-Service -ModuleName Production.SharedFolder -Times 1 -Exactly -ParameterFilter {
+            $Name -eq 'ChristopherBellMediaWorker'
+        }
+        Should -Invoke Start-Service -ModuleName Production.SharedFolder -Times 0 -Exactly
+        Should -Invoke New-SharedFolderRuntimeDirectories -ModuleName Production.SharedFolder -Times 0 -Exactly
     }
 }

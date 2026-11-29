@@ -2,8 +2,8 @@
 param(
     [switch]$ValidateOnly,
     [string]$JobPath,
-    [string]$SharedRoot = 'A:\Shared',
-    [string]$SystemRoot = 'A:\Shared-System',
+    [string]$SharedRoot,
+    [string]$SystemRoot,
     [int]$PollMilliseconds = 500
 )
 
@@ -18,6 +18,18 @@ try {
         if ([string]::IsNullOrWhiteSpace($JobPath)) { throw 'JobPath is required in validate-only mode.' }
         Read-ValidatedMediaJob -Path $JobPath -SharedRoot $SharedRoot -SystemRoot $SystemRoot | Out-Null
         exit 0
+    }
+    if (-not $SharedRoot -and -not $SystemRoot) {
+        $configurationPath = Join-Path $PSScriptRoot 'media-worker.json'
+        Assert-ProductionPathNotReparse -Path $configurationPath | Out-Null
+        $configuration = Get-Content -LiteralPath $configurationPath -Raw | ConvertFrom-Json
+        $SharedRoot = $configuration.sharedRoot
+        $SystemRoot = $configuration.systemRoot
+    }
+    if (-not $SharedRoot -or -not $SystemRoot -or
+        -not (Test-ProductionAbsolutePath $SharedRoot) -or
+        -not (Test-ProductionAbsolutePath $SystemRoot)) {
+        throw 'The media worker requires configured absolute shared and private roots.'
     }
     if ($PollMilliseconds -lt 100 -or $PollMilliseconds -gt 10000) {
         throw 'PollMilliseconds must be between 100 and 10000.'

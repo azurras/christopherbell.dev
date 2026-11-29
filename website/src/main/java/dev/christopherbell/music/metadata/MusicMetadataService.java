@@ -175,6 +175,9 @@ public final class MusicMetadataService {
 
   @Scheduled(fixedDelayString = "${app.music.metadata.cleanup-delay:1h}")
   public void cleanupExpired() {
+    if (!music.enabled()) {
+      return;
+    }
     scheduledCollectors.run("music-metadata-cleanup", CLEANUP_LEASE_DURATION, guard -> {
       for (MusicMetadataEdit edit
           : edits.findTop100ByExpiresAtBeforeOrderByExpiresAtAsc(clock.instant())) {

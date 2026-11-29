@@ -25,6 +25,10 @@ param(
     [switch]$EnableFederationDiscovery,
     [switch]$WithTestAdministrator,
     [switch]$EnableSharedFolder,
+    [switch]$EnableMusic,
+    [string]$MusicMediaToolsRoot,
+    [switch]$DisableDiskFeaturesBackend,
+    [switch]$DisableDiskFeaturesFrontend,
     [int]$ReadinessTimeoutSeconds = 180
 )
 
@@ -99,18 +103,34 @@ try {
         APP_TESTADMINISTRATOR_USERNAME = $null
         APP_TESTADMINISTRATOR_EMAIL = $null
         APP_TESTADMINISTRATOR_PASSWORD = $null
+        APP_DISK_FEATURES_BACKEND_ENABLED = [string](-not $DisableDiskFeaturesBackend)
+        APP_DISK_FEATURES_FRONTEND_ENABLED = [string](-not $DisableDiskFeaturesFrontend)
+        APP_SHARED_FOLDER_ENABLED = [string][bool]$EnableSharedFolder
+        APP_MUSIC_ENABLED = [string][bool]$EnableMusic
+        APP_SHARED_FOLDER_ROOT = Join-Path $testMongoRoot 'shared-folder\shared'
+        APP_SHARED_FOLDER_SYSTEM_ROOT = Join-Path $testMongoRoot 'shared-folder\system'
+        APP_MUSIC_ROOT = $null
+        APP_MUSIC_ARTWORK_CACHE_ROOT = $null
+        APP_MUSIC_MEDIA_TOOLS_ROOT = $null
+        APP_MUSIC_METADATA_PRIVATE_ROOT = $null
         APP_SHAREDFOLDER_ENABLED = $null
         APP_SHAREDFOLDER_ROOT = $null
         APP_SHAREDFOLDER_SYSTEMROOT = $null
         APP_SHAREDFOLDER_MINIMUMFREESPACE = $null
     }
-    if ($EnableSharedFolder) {
-        $sharedRoot = Join-Path $testMongoRoot 'shared-folder\shared'
-        $systemRoot = Join-Path $testMongoRoot 'shared-folder\system'
+    if (-not $DisableDiskFeaturesBackend -and ($EnableSharedFolder -or $EnableMusic)) {
+        $sharedRoot = $candidateEnvironment.APP_SHARED_FOLDER_ROOT
+        $systemRoot = $candidateEnvironment.APP_SHARED_FOLDER_SYSTEM_ROOT
         New-Item -ItemType Directory -Path $sharedRoot, $systemRoot -Force | Out-Null
-        $candidateEnvironment.APP_SHAREDFOLDER_ENABLED = 'true'
-        $candidateEnvironment.APP_SHAREDFOLDER_ROOT = $sharedRoot
-        $candidateEnvironment.APP_SHAREDFOLDER_SYSTEMROOT = $systemRoot
+        if ($EnableMusic) {
+            if (-not $MusicMediaToolsRoot) {
+                throw '-EnableMusic requires -MusicMediaToolsRoot with a published pinned tool set.'
+            }
+            $candidateEnvironment.APP_MUSIC_MEDIA_TOOLS_ROOT = (Resolve-Path -LiteralPath $MusicMediaToolsRoot).Path
+            New-Item -ItemType Directory -Path (Join-Path $sharedRoot 'Music') -Force | Out-Null
+        }
+    }
+    if ($EnableSharedFolder) {
         $candidateEnvironment.APP_SHAREDFOLDER_MINIMUMFREESPACE = '1GB'
     }
     if ($WithTestAdministrator) {

@@ -80,6 +80,10 @@ public class MediaStorage {
     }
   }
 
+  boolean isEnabled() {
+    return enabled;
+  }
+
   public long usableSpace() throws IOException {
     Long override = usableSpaceForTest;
     return override == null ? boundary.usableSpace(READY) : override;
