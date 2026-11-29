@@ -677,5 +677,6 @@ APP_MUSIC_*_ROOT variable in the example file.
 Apply Windows changes with the supported prod.cmd deploy command. Deployment
 stops and disables the media worker when the backend or Shared Folder is off.
 When both are on, deployment provisions the configured roots and starts the
-worker. Existing files stay in their configured folders. Local profiles use the
+worker. Deployment also installs the pinned Music tools at the configured root.
+Existing files stay in their configured folders. Local profiles use the
 same keys in application.yml or environment overrides.

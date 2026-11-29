@@ -26,6 +26,7 @@ param(
     [switch]$WithTestAdministrator,
     [switch]$EnableSharedFolder,
     [switch]$EnableMusic,
+    [string]$MusicMediaToolsRoot,
     [switch]$DisableDiskFeaturesBackend,
     [switch]$DisableDiskFeaturesFrontend,
     [int]$ReadinessTimeoutSeconds = 180
@@ -122,6 +123,10 @@ try {
         $systemRoot = $candidateEnvironment.APP_SHARED_FOLDER_SYSTEM_ROOT
         New-Item -ItemType Directory -Path $sharedRoot, $systemRoot -Force | Out-Null
         if ($EnableMusic) {
+            if (-not $MusicMediaToolsRoot) {
+                throw '-EnableMusic requires -MusicMediaToolsRoot with a published pinned tool set.'
+            }
+            $candidateEnvironment.APP_MUSIC_MEDIA_TOOLS_ROOT = (Resolve-Path -LiteralPath $MusicMediaToolsRoot).Path
             New-Item -ItemType Directory -Path (Join-Path $sharedRoot 'Music') -Force | Out-Null
         }
     }

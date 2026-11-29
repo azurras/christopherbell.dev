@@ -593,17 +593,33 @@ function Install-SharedFolderRuntime {
     )
 
     $environment = Read-ProductionEnvironment (Join-Path $ProductionRoot 'config\app.env')
+    $backendEnabled = $environment['APP_DISK_FEATURES_BACKEND_ENABLED'] -eq 'true'
+    $sharedFolderEnabled = $backendEnabled -and $environment['APP_SHARED_FOLDER_ENABLED'] -eq 'true'
+    $musicEnabled = $backendEnabled -and $environment['APP_MUSIC_ENABLED'] -eq 'true'
     $worker = Get-Service -Name ChristopherBellMediaWorker -ErrorAction SilentlyContinue
-    if ($environment['APP_DISK_FEATURES_BACKEND_ENABLED'] -ne 'true' -or
-        $environment['APP_SHARED_FOLDER_ENABLED'] -ne 'true') {
-        if ($worker) {
-            Set-Service -Name ChristopherBellMediaWorker -StartupType Disabled -ErrorAction Stop
-            Stop-Service -Name ChristopherBellMediaWorker -ErrorAction Stop
-        }
-        return
+    if (-not $sharedFolderEnabled -and $worker) {
+        Set-Service -Name ChristopherBellMediaWorker -StartupType Disabled -ErrorAction Stop
+        Stop-Service -Name ChristopherBellMediaWorker -ErrorAction Stop
     }
+    if (-not $sharedFolderEnabled -and -not $musicEnabled) { return }
+
     $sharedRoot = [string]$environment['APP_SHARED_FOLDER_ROOT']
     $systemRoot = [string]$environment['APP_SHARED_FOLDER_SYSTEM_ROOT']
+    $manifest = Join-Path $PSScriptRoot '..\config\media-tools-manifest.json'
+    if ($musicEnabled) {
+        $workerToolsRoot = Join-Path $systemRoot 'shared-folder-media-tools'
+        $musicToolsRoot = $environment['APP_MUSIC_MEDIA_TOOLS_ROOT']
+        if (-not $musicToolsRoot) { $musicToolsRoot = $workerToolsRoot }
+        if (-not $sharedFolderEnabled -or $musicToolsRoot -ne $workerToolsRoot) {
+            if (Test-Path -LiteralPath $musicToolsRoot) {
+                Assert-ProductionPathNotReparse -Path $musicToolsRoot | Out-Null
+            }
+            Install-PinnedMediaTools -ManifestPath $manifest -ToolRoot $musicToolsRoot | Out-Null
+            Set-Acl -LiteralPath $musicToolsRoot -AclObject (New-SharedFolderAcl -WorkerAccess ReadAndExecute)
+        }
+    }
+    if (-not $sharedFolderEnabled) { return }
+
     $workerConfigPath = Join-Path $ProductionRoot 'service\media-worker.json'
     $installed = if (Test-Path -LiteralPath $workerConfigPath -PathType Leaf) {
         Assert-ProductionPathNotReparse -Path $workerConfigPath | Out-Null
@@ -617,7 +633,6 @@ function Install-SharedFolderRuntime {
     }
     $paths = New-SharedFolderRuntimeDirectories -SharedRoot $sharedRoot -SystemRoot $systemRoot
     Set-SharedFolderRuntimeAcls -SharedRoot $sharedRoot -SystemRoot $systemRoot
-    $manifest = Join-Path $PSScriptRoot '..\config\media-tools-manifest.json'
     Install-PinnedMediaTools -ManifestPath $manifest -ToolRoot $paths.ToolRoot | Out-Null
     Set-Acl -LiteralPath $paths.ToolRoot -AclObject (New-SharedFolderAcl -WorkerAccess ReadAndExecute)
     $workerSettings = @{ ProductionRoot = $ProductionRoot; SharedRoot = $sharedRoot; SystemRoot = $systemRoot }
