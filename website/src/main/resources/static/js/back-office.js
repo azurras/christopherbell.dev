@@ -1503,6 +1503,8 @@ async function gateBackOffice() {
     setLoading();
     wireEvents();
     await refreshDashboard();
+    content.dataset.dashboardReady = 'true';
+    content.dispatchEvent(new Event('back-office-ready'));
   } catch (error) {
     if (error?.message) {
       showAlert(error.message);

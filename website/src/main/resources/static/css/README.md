@@ -13,8 +13,8 @@ Owns site styling for server-rendered pages and frontend components.
 - `whats-for-lunch.css` owns the `/wfl` Void decision console, accessible binary
   vote controls, and public restaurant-profile presentation; shared Favorites
   and Top Liked list primitives remain in `main.css`.
-- `command-center.css` owns the private Mission Control console and loads before
-  `main.css` so the shared Void shell retains its established page background.
+- `command-center.css` owns the Command Center controls within Back Office.
+  `main.css` supplies the shared Void page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer.
 - `site-media-player.css` owns the persistent site media player and navigation
   frame; its loader adds the stylesheet only when the player runtime is needed.
@@ -61,9 +61,8 @@ Owns site styling for server-rendered pages and frontend components.
   latest-price summary, responsive data-quality summary grids, chart panels,
   selected-metro trend panel, official API curl verification block, and
   clickable metro sample table.
-- Mission Control styling is owned by the `.command-*` classes in
-  `command-center.css`:
-  the initially hidden admin-gated shell, phone-first telemetry grid, explicit
+- The `.command-*` classes in `command-center.css` style the initially hidden
+  Command Center controls, the responsive telemetry grid, explicit
   available/stale/unavailable states, 15-minute sparklines, alert strip, delayed
   text log console, pending-action countdown, native accessible challenge dialog,
   and visually separate danger zone. Its responsive rules preserve readable log

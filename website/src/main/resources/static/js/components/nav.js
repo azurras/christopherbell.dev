@@ -55,7 +55,6 @@ export function toolsMenuItems({
     return [
         ...(isAdmin ? [
             { href: '/back-office', label: 'Back Office' },
-            { href: '/command-center', label: 'Command Center' },
         ] : []),
         ...(musicEnabled && (isAdmin || hasMusicRead) ? [{ href: '/music', label: 'Music' }] : []),
         { href: '/canes-box-tracker', label: 'Raising Canes Box Index' },

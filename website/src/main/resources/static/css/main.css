@@ -1892,6 +1892,16 @@ body {
     margin-top: -1rem;
     position: relative;
     z-index: 2;
+    color: #17202a;
+}
+
+.back-office-nav .nav-link:not(.active) {
+    background: #17242b;
+    color: #cde5e1;
+}
+
+.back-office .back-office-drawer {
+    color: #17202a;
 }
 
 .admin-metrics {

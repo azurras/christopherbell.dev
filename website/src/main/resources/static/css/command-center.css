@@ -1,16 +1,7 @@
-/* Mission Control: private, phone-first operational console. */
-.command-center-page {
-    background: #070b0d;
-    color: #e8f4ee;
-}
-
-.command-center-main {
-    min-height: 100vh;
-    background: radial-gradient(circle at 80% 0, rgba(35, 110, 76, 0.18), transparent 38%), #070b0d;
-}
-
+/* Command Center controls within the shared Back Office shell. */
 .command-center-shell {
     width: min(100%, 1440px);
+    min-width: 0;
     margin: 0 auto;
     padding: 1rem;
 }
@@ -35,11 +26,12 @@
 .command-center-hero {
     align-items: flex-start;
     padding: 1.1rem 0 1.4rem;
-    border-bottom: 1px solid #274038;
+    border-bottom: 1px solid rgba(128, 190, 185, 0.18);
+    margin-bottom: 1rem;
 }
 
-.command-center-hero h1,
-.command-section-heading h2 {
+.command-center-hero h2,
+.command-section-heading h3 {
     margin: 0;
     color: #f5fff9;
 }
@@ -183,7 +175,6 @@
     background: #190d10;
 }
 
-.command-danger-zone a { color: #ffabb3; }
 .command-danger-actions { flex-wrap: wrap; gap: 0.65rem; }
 .command-action-status { min-height: 1.5rem; margin-top: 0.75rem; color: #ffd1d5; }
 .command-pending-action { justify-content: space-between; gap: 1rem; margin-top: 0.75rem; padding: 0.75rem; background: #2b1b0d; }
@@ -203,13 +194,27 @@
 .command-dialog-status { min-height: 1.5rem; margin-top: 0.75rem; color: #ffd1d5; }
 .command-dialog-actions { justify-content: flex-end; gap: 0.65rem; margin-top: 1rem; }
 
-.command-center-page button:focus-visible,
-.command-center-page a:focus-visible,
-.command-center-page input:focus-visible,
-.command-center-page select:focus-visible,
+.command-center-section button:focus-visible,
+.command-action-dialog button:focus-visible,
+.command-action-dialog input:focus-visible,
+.command-center-section a:focus-visible,
+.command-center-section input:focus-visible,
+.command-center-section select:focus-visible,
 .command-log-output:focus-visible {
     outline: 3px solid #7bf2b8;
     outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+    .command-center-hero,
+    .command-pending-action {
+        flex-wrap: wrap;
+    }
+
+    .command-center-health {
+        align-items: flex-start;
+        text-align: left;
+    }
 }
 
 @media (min-width: 640px) {
@@ -224,9 +229,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .command-center-page *,
-    .command-center-page *::before,
-    .command-center-page *::after {
+    .command-center-section *,
+    .command-center-section *::before,
+    .command-center-section *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         scroll-behavior: auto !important;

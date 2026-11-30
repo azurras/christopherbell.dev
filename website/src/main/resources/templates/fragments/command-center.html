@@ -1,21 +1,13 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Mission Control', 'Private operational status for christopherbell.dev.', 'https://www.christopherbell.dev/command-center', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
-  <title>Mission Control</title>
-  <link rel="stylesheet" type="text/css" href="/css/command-center.css" th:href="@{/css/command-center.css}" />
-  <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}" />
-</head>
-<body class="site-page void-shell-page command-center-page">
-  <div id="nav"></div>
-  <main id="commandCenterRoot" class="site-main command-center-main d-none" aria-labelledby="commandCenterTitle">
-    <div class="command-center-shell">
+<th:block th:fragment="controls">
+  <section id="command-center" class="command-center-section" aria-labelledby="commandCenterTitle" tabindex="-1">
+    <p id="commandCenterUnavailable" class="alert alert-warning m-3" role="status" hidden>
+      Command Center is unavailable for this session.
+    </p>
+    <div id="commandCenterRoot" class="command-center-shell d-none">
       <header class="command-center-hero">
         <div>
           <p class="thread-label">Admin / live operations</p>
-          <h1 id="commandCenterTitle">Mission Control</h1>
+          <h2 id="commandCenterTitle">Command Center</h2>
           <p>Private host telemetry, delayed server logs, and protected recovery controls.</p>
         </div>
         <div class="command-center-health">
@@ -26,6 +18,8 @@
         </div>
       </header>
 
+      <a class="btn btn-outline-light" href="#officeTitle">Back to Back Office</a>
+
       <div id="commandConnectionStatus" class="visually-hidden" aria-live="polite"></div>
       <section id="commandAlertStrip" class="command-alert-strip d-none" aria-label="System alerts" aria-live="assertive"></section>
 
@@ -33,7 +27,7 @@
         <div class="command-section-heading">
           <div>
             <p class="profile-label">15 minute window</p>
-            <h2 id="commandMetricsTitle">Mission Control Grid</h2>
+            <h3 id="commandMetricsTitle">Host Telemetry</h3>
           </div>
           <span id="commandVersion">Version unavailable</span>
         </div>
@@ -44,7 +38,7 @@
         <div class="command-section-heading">
           <div>
             <p class="profile-label">Delayed stream</p>
-            <h2 id="commandLogsTitle">Server Logs</h2>
+            <h3 id="commandLogsTitle">Server Logs</h3>
           </div>
           <span id="commandLogStatus" aria-live="polite">Waiting for access check</span>
         </div>
@@ -69,8 +63,7 @@
 
       <section id="commandDangerZone" class="command-danger-zone" aria-labelledby="commandDangerTitle">
         <div class="command-section-heading">
-          <div><p class="profile-label">Step-up required</p><h2 id="commandDangerTitle">Danger Zone</h2></div>
-          <a href="/back-office">Back Office</a>
+          <div><p class="profile-label">Step-up required</p><h3 id="commandDangerTitle">Danger Zone</h3></div>
         </div>
         <p>Every operation requires a fresh challenge, your password, and the exact confirmation phrase.</p>
         <div class="command-danger-actions">
@@ -85,8 +78,7 @@
         </div>
       </section>
     </div>
-  </main>
-
+  </section>
   <dialog id="commandActionDialog" class="command-action-dialog" aria-labelledby="commandActionTitle">
     <form id="commandActionForm" method="dialog">
       <p class="profile-label">Protected operation</p>
@@ -103,8 +95,4 @@
       </div>
     </form>
   </dialog>
-  <footer id="footer"></footer>
-  <script type="module" src="/js/app.js" th:src="@{/js/app.js}"></script>
-  <script type="module" src="/js/command-center.js" th:src="@{/js/command-center.js}"></script>
-</body>
-</html>
+</th:block>

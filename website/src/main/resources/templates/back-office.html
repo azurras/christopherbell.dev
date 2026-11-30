@@ -5,23 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Back Office', 'Administrative tools for christopherbell.dev.', 'https://www.christopherbell.dev/back-office', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
   <title>Back Office</title>
+  <link rel="stylesheet" type="text/css" href="/css/command-center.css" th:href="@{/css/command-center.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
 </head>
-<body class="site-page back-office">
+<body class="site-page void-shell-page back-office">
   <div id="nav"></div>
-  <main class="site-main d-none" id="backOfficeContent" role="main">
-    <section class="site-hero site-hero-office" aria-labelledby="officeTitle">
+  <main class="site-main d-none" id="backOfficeContent" aria-labelledby="officeTitle">
+    <section class="site-hero" aria-labelledby="officeTitle">
       <div class="container-fluid">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
           <div>
             <p class="home-kicker">Admin</p>
-            <h1 id="officeTitle">Back Office</h1>
-            <p>Reports, users, and operational cleanup.</p>
+            <h1 id="officeTitle" tabindex="-1">Back Office</h1>
+            <p>Manage reports, users, and site operations.</p>
           </div>
-          <div class="d-flex align-items-center gap-2">
-            <a class="btn btn-outline-light" href="/command-center">Command Center</a>
-            <span class="badge text-bg-light">ADMIN</span>
-          </div>
+          <a class="btn btn-outline-light" href="#command-center">Command Center</a>
         </div>
       </div>
     </section>
@@ -365,6 +363,7 @@
         </div>
       </div>
     </section>
+    <th:block th:replace="~{fragments/command-center :: controls}"></th:block>
   </main>
   <template id="sharedFolderPermissionsTemplate">
     <section class="detail-section" aria-labelledby="sharedFolderPermissionsTitle">
@@ -407,6 +406,7 @@
   <footer id="footer"></footer>
   <script type="module" src="/js/app.js" th:src="@{/js/app.js}"></script>
   <script type="module" src="/js/back-office.js" th:src="@{/js/back-office.js}"></script>
+  <script type="module" src="/js/command-center.js" th:src="@{/js/command-center.js}"></script>
   <script src="/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

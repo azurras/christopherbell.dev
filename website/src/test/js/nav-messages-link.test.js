@@ -98,7 +98,7 @@ test('Tools gates moved destinations and sorts every visible item alphabetically
   );
   assert.deepEqual(
     toolsMenuItems({ isAdmin: true, hasSharedFolderRead: true, sharedFolderEnabled: true, musicEnabled: true }).map((item) => item.label),
-    ['Back Office', 'Command Center', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive',
+    ['Back Office', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive',
       'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
   );
 });

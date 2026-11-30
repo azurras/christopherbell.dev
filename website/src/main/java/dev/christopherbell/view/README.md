@@ -10,10 +10,10 @@ Owns server-side routing for HTML pages.
 - Former `/software-handoff-kit` and `/software-handoff-kit/preview` GET URLs return
   empty410 Gone responses with no-store/noindex. The offer template and worksheet
   are removed from the application; navigation and sitemap no longer promote them.
-- `content` also serves `/command-center` as a public, data-free HTML shell. The
-  template contains no telemetry, logs, credentials, challenges, or action data;
-  its browser module reveals and populates the console only after a fresh admin
-  role check, while the private API independently enforces authorization.
+- Back Office serves one data-free shell for administration and Command Center.
+  The old `/command-center` route redirects to `/back-office#command-center`.
+  The page modules verify the administrator role before they load private data.
+  The private APIs enforce authorization independently.
 - `content` serves `/shared` as another public, data-free shell. Its module redirects unauthenticated
   visitors and obtains listing data only from the separately protected shared-folder read API after
   a fresh effective-read check.

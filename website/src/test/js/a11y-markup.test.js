@@ -32,12 +32,13 @@ test('image lightbox keeps keyboard behavior in its module', () => {
 });
 
 test('command center shell exposes labelled regions and an accessible action dialog', () => {
-  const html = fs.readFileSync('website/src/main/resources/templates/command-center.html', 'utf8');
+  const html = fs.readFileSync('website/src/main/resources/templates/fragments/command-center.html', 'utf8');
   const css = fs.readFileSync(
     'website/src/main/resources/static/css/command-center.css', 'utf8');
 
   assert.match(html, /id="commandCenterRoot"[^>]*class="[^"]*d-none/);
   assert.match(html, /aria-labelledby="commandCenterTitle"/);
+  assert.match(html, /id="commandCenterUnavailable"[^>]+role="status"[^>]+hidden/);
   assert.match(html, /aria-live="polite"/);
   assert.match(html, /aria-live="assertive"/);
   assert.match(html, /<dialog[^>]+id="commandActionDialog"/);
@@ -48,14 +49,15 @@ test('command center shell exposes labelled regions and an accessible action dia
   assert.match(html, /aria-label="Search server logs literally"/);
   assert.match(html, /id="commandDangerZone"/);
   assert.match(html, /<div class="command-center-health">\s*<div[^>]+aria-live="polite"[^>]*>\s*<span id="commandHealthBadge"[\s\S]*?<\/div>\s*<span id="commandSampleAge"/);
-  assert.match(css, /\.command-center-page button:focus-visible/);
+  assert.match(css, /\.command-center-section button:focus-visible/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test('back office links admins to the dedicated command center', () => {
+test('back office links admins to in-page Command Center controls', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/back-office.html', 'utf8');
 
-  assert.match(html, /href="\/command-center"/);
+  assert.match(html, /href="#command-center"/);
+  assert.equal((html.match(/<main\b/g) || []).length, 1);
 });
 
 test('WFL decision console is labelled, non-ranked, and keyboard visible', () => {
