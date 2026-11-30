@@ -134,8 +134,9 @@ Owns browser-side behavior for server-rendered pages.
   coordinate import, paged/searchable WFL inventory and duplicate previews,
   WFL import, Raising Canes Box Index collection and
   datapoint review, and vehicle VIN maintenance.
-- `command-center.js` gates the public data-free `/command-center` shell with a
-  fresh account-role check, then renders protected host metrics, explicit
+- `command-center.js` verifies the account role before it reveals the Command
+  Center section in Back Office. The bookmark scroll waits for both page modules.
+  The module renders protected host metrics, explicit
   stale/unavailable states, 15-minute sparklines, delayed logs, and challenged
   fixed recovery actions. It polls at five seconds with bounded backoff, pauses
   while the tab is hidden, serializes overlapping requests, and uses abortable
@@ -151,8 +152,8 @@ Owns browser-side behavior for server-rendered pages.
   pending machine action.
 - `lib/command-center.js` owns pure metric formatting, unavailable semantics,
   polling/backoff decisions, cursor-generation decisions, text-only log copying,
-  dialog clearing, and countdown helpers. Any 401/403—including one from a stale
-  request generation—tears down and hides the console before redirecting.
+  dialog clearing, and countdown helpers. Any 401 or 403 tears down and hides
+  the console, including replies from stale requests. Back Office owns page denial.
 - `shared-folder.js` owns the Shared Folder shell: it redirects visitors without a browser session marker,
   checks the current account's effective shared read capability, renders relative-path breadcrumbs
   and accessible button controls, copies same-origin `/shared?path=` links with actionable

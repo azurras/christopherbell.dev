@@ -18,6 +18,9 @@ import {
 } from './lib/command-center.js';
 
 const root = document.querySelector('#commandCenterRoot');
+const backOffice = document.querySelector('#backOfficeContent');
+const commandCenterSection = document.querySelector('#command-center');
+const unavailableMessage = document.querySelector('#commandCenterUnavailable');
 const healthBadge = document.querySelector('#commandHealthBadge');
 const sampleAge = document.querySelector('#commandSampleAge');
 const connectionStatus = document.querySelector('#commandConnectionStatus');
@@ -57,14 +60,19 @@ let pollInFlight = false;
 let pollRequested = false;
 let accessRevoked = false;
 
-function redirectLostSignal() {
-  window.location.replace('/404');
+function scrollToCommandCenterBookmark() {
+  const sectionIsReady = !root.classList.contains('d-none') || !unavailableMessage.hidden;
+  if (window.location.hash === '#command-center' && backOffice.dataset.dashboardReady === 'true'
+      && sectionIsReady) {
+    commandCenterSection.scrollIntoView();
+  }
 }
+
+backOffice.addEventListener('back-office-ready', scrollToCommandCenterBookmark, { once: true });
 
 /** Verify the exact server-reported role before revealing or populating the shell. */
 async function gateCommandCenter() {
   if (!isLoggedIn()) {
-    redirectLostSignal();
     return;
   }
   try {
@@ -75,10 +83,11 @@ async function gateCommandCenter() {
     }
     localStorage.setItem('cbellRole', 'ADMIN');
     root.classList.remove('d-none');
+    scrollToCommandCenterBookmark();
     wireControls();
     await pollNow();
-  } catch (error) {
-    revokeCommandCenterAccess(error);
+  } catch {
+    revokeCommandCenterAccess();
   }
 }
 
@@ -183,7 +192,7 @@ async function pollNow() {
   } catch (error) {
     const failureDecision = pollFailureDecision(error, isCurrentPoll(generation, controller));
     if (failureDecision === 'revoke') {
-      revokeCommandCenterAccess(error);
+      revokeCommandCenterAccess();
     } else if (failureDecision === 'retry') {
       failures += 1;
       renderOffline(error);
@@ -242,7 +251,7 @@ function handleRequestFailure(error) {
   if (!isAccessDenied(error)) {
     return false;
   }
-  revokeCommandCenterAccess(error);
+  revokeCommandCenterAccess();
   return true;
 }
 
@@ -259,7 +268,8 @@ function revokeCommandCenterAccess() {
   if (actionDialog.open) {
     actionDialog.close();
   }
-  redirectLostSignal();
+  unavailableMessage.hidden = false;
+  scrollToCommandCenterBookmark();
 }
 
 function renderOffline(error) {
