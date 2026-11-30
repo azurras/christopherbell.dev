@@ -81,6 +81,11 @@
     margin: 1.35rem 0 0.8rem;
 }
 
+#commandVersion {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .command-metric-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

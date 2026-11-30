@@ -1997,6 +1997,8 @@ body {
 
 .admin-filter-bar label {
     display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     color: #46515f;
     font-size: 0.85rem;
@@ -2004,7 +2006,7 @@ body {
 }
 
 .activity-filter-bar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .queue-pagination {
