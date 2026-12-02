@@ -1,0 +1,23 @@
+FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS build
+WORKDIR /src
+COPY gradlew build.gradle.kts settings.gradle.kts ./
+COPY gradle/ gradle/
+COPY cbell-lib/build.gradle.kts cbell-lib/
+COPY cbell-lib/src/ cbell-lib/src/
+COPY website/build.gradle.kts website/
+COPY website/src/ website/src/
+ARG SOURCE_REVISION
+RUN printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[a-f0-9]{40}$' \
+    && ./gradlew --no-daemon :website:bootJar "-PreleaseVersion=0.0.0-dev.$SOURCE_REVISION"
+RUN printf '{"sha":"%s","source":"oci","builtAt":"%s","musicSchema":"TARGET","domainSchema":"TARGET"}\n' \
+    "$SOURCE_REVISION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /src/release.json
+
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
+ARG SOURCE_REVISION
+ENV GIT_COMMIT=$SOURCE_REVISION
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
+WORKDIR /app
+COPY --from=build /src/website/build/libs/website.jar /src/release.json /app/
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/website.jar"]
