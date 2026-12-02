@@ -16,8 +16,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -129,17 +129,19 @@ class SavedSurviveServiceTest {
       }
       catch (ResponseStatusException rejected) { return rejected.getStatusCode().value(); }
     };
-    var one = CompletableFuture.supplyAsync(moveFirst);
-    var two = CompletableFuture.supplyAsync(() -> {
-      try {
-        second.actForOwner(null, "alice", SurviveAction.GATHER, 0);
-        return 200;
-      }
-      catch (ResponseStatusException rejected) { return rejected.getStatusCode().value(); }
-    });
-    try { assertTrue(loaded.await(5, TimeUnit.SECONDS)); }
-    finally { release.countDown(); }
-    assertEquals(Set.of(200, 409), Set.of(one.get(5, TimeUnit.SECONDS), two.get(5, TimeUnit.SECONDS)));
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      var one = workers.submit(moveFirst::get);
+      var two = workers.submit(() -> {
+        try {
+          second.actForOwner(null, "alice", SurviveAction.GATHER, 0);
+          return 200;
+        }
+        catch (ResponseStatusException rejected) { return rejected.getStatusCode().value(); }
+      });
+      try { assertTrue(loaded.await(5, TimeUnit.SECONDS)); }
+      finally { release.countDown(); }
+      assertEquals(Set.of(200, 409), Set.of(one.get(5, TimeUnit.SECONDS), two.get(5, TimeUnit.SECONDS)));
+    }
     racing.set(false);
     var resumed = service(repository).findForOwner(null, "alice").orElseThrow();
     assertEquals(1, resumed.wood());
