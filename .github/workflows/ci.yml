@@ -108,3 +108,31 @@ jobs:
             **/build/test-results/**
             **/build/test-results/shared-folder-pester/*.xml
             **/build/reports/problems/**
+
+  linux-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build and verify Linux image
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          revision=$(git rev-parse --verify 'HEAD^{commit}')
+          image="cbelldev-ci:$revision"
+          bash ops/production/linux/build-image.sh "$image"
+
+          image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          test "$image_revision" = "$revision"
+
+          docker run --rm --network none --entrypoint sh "$image" -eu -c '
+            test "$(id -u)" = 10001
+            test "$GIT_COMMIT" = "$1"
+            grep -Fq "\"sha\":\"$1\"" /app/release.json
+          ' sh "$revision"
