@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -45,8 +46,15 @@ public class MediaStorage {
   private volatile Long usableSpaceForTest;
 
   @Autowired
-  public MediaStorage(SharedFolderProperties properties) {
-    this(properties.systemRoot(), properties.enabled(), new ObjectMapper());
+  public MediaStorage(
+      SharedFolderProperties properties,
+      @Value("${app.shared-folder.media.handoff-root:}") String handoffRoot) {
+    this(handoffRoot.isBlank() ? properties.systemRoot() : Path.of(handoffRoot),
+        properties.enabled(), new ObjectMapper());
+  }
+
+  MediaStorage(SharedFolderProperties properties) {
+    this(properties, "");
   }
 
   MediaStorage(Path systemRoot, ObjectMapper mapper) {
@@ -250,6 +258,7 @@ public class MediaStorage {
     boundary.deleteIfExists(JOBS, job.getId() + ".ready");
     boundary.deleteIfExists(PARTIAL, partialKey(job));
     boundary.deleteIfExists(STATUS, job.getId() + ".json");
+    boundary.deleteIfExists(STATUS, ".publish-" + job.getId() + ".json");
     boundary.deleteIfExists(CANCEL, job.getId() + ".cancel");
   }
 

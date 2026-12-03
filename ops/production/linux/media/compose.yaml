@@ -1,0 +1,39 @@
+services:
+  shared-folder-media:
+    image: ${CBELL_MEDIA_IMAGE:?Set the verified media worker image}
+    user: "10002:10001"
+    init: true
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    cpus: 2
+    mem_limit: 1g
+    stop_grace_period: 15s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1m,mode=1777
+    environment:
+      CBELL_MEDIA_SHARED_ROOT: ${CBELL_MEDIA_SHARED_ROOT:?Set the identical app and worker originals path}
+      CBELL_MEDIA_SYSTEM_ROOT: ${CBELL_MEDIA_SYSTEM_ROOT:?Set the identical app and worker system path}
+    volumes:
+      - type: bind
+        source: ${CBELL_MEDIA_HOST_ORIGINALS:?Set the originals location}
+        target: ${CBELL_MEDIA_SHARED_ROOT:?Set the originals target}
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CBELL_MEDIA_HOST_HANDOFF:?Set the dedicated media-only handoff location}
+        target: ${CBELL_MEDIA_SYSTEM_ROOT:?Set the handoff target}
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CBELL_MEDIA_HOST_HANDOFF:?Set the media handoff location}/shared-folder-media-cancel
+        target: ${CBELL_MEDIA_SYSTEM_ROOT:?Set the handoff target}/shared-folder-media-cancel
+        read_only: true
+        bind:
+          create_host_path: false
