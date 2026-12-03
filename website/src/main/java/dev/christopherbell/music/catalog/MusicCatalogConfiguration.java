@@ -11,6 +11,7 @@ import dev.christopherbell.music.metadata.MusicMetadataService;
 import dev.christopherbell.music.metadata.MusicTagProcess;
 import dev.christopherbell.music.radio.MusicRadioProperties;
 import dev.christopherbell.music.security.MusicAccessService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,9 +29,10 @@ public class MusicCatalogConfiguration {
   public MusicExecutableResolver musicExecutableResolver(
       MusicProperties music,
       MusicMediaToolProperties mediaTools,
-      ObjectMapper objectMapper) {
-    return new MusicExecutableResolver(
-        music.enabled(), music.ffmpegCommand(), music.ffprobeCommand(), mediaTools, objectMapper);
+      ObjectMapper objectMapper,
+      @Value("${app.music.verify-image-tools:false}") boolean verifyImageTools) {
+    return new MusicExecutableResolver(music.enabled(), music.ffmpegCommand(),
+        music.ffprobeCommand(), mediaTools, objectMapper, verifyImageTools);
   }
 
   @Bean

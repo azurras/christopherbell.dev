@@ -43,7 +43,7 @@ class FfprobeMusicProbeTest {
     assertThat(metadata.container()).isEqualTo("mov");
     assertThat(metadata.hasArtwork()).isTrue();
     assertThat(runner.command()).containsExactly(
-        "ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
+        "ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i",
         source.toAbsolutePath().normalize().toString());
   }
 

@@ -36,6 +36,7 @@ public final class FfprobeMusicProbe implements MusicProbe {
         "-print_format", "json",
         "-show_format",
         "-show_streams",
+        "-i",
         source.toAbsolutePath().normalize().toString()));
     if (probeResult.timedOut() || probeResult.outputTruncated() || probeResult.exitCode() != 0
         || probeResult.stderr() == null || !probeResult.stderr().isBlank()) {
