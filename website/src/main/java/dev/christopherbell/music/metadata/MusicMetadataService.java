@@ -133,21 +133,21 @@ public final class MusicMetadataService {
     access.requireWrite();
     requireIdentifier(editId);
     MusicMetadataEdit edit = edits.findById(editId).orElseThrow(this::notFound);
-    if (edit.status() != MusicMetadataEdit.Status.APPLIED
-        || edit.expiresAt().isBefore(clock.instant())) {
-      throw conflict();
-    }
-    requireRevision(edit.replacementObservedToken(), expectedObservedToken);
+    requireEligibleUndo(edit, expectedObservedToken);
     return withTrackLock(edit.trackId(), () -> {
       MusicMetadataEdit currentEdit = edits.findById(edit.id()).orElseThrow(this::notFound);
-      if (currentEdit.status() != MusicMetadataEdit.Status.APPLIED
-          || !expectedObservedToken.equals(currentEdit.replacementObservedToken())) {
+      requireEligibleUndo(currentEdit, expectedObservedToken);
+      if (!edit.trackId().equals(currentEdit.trackId())) {
         throw conflict();
       }
       MusicTrack current = ready(currentEdit.trackId());
-      requireRevision(current.observedToken(), expectedObservedToken);
+      String currentToken = currentEdit.replacementObservedToken();
+      requireRevision(current.observedToken(), currentToken);
+      if (!current.path().equals(currentEdit.sourcePath())) {
+        throw conflict();
+      }
       Path source = source(currentEdit.sourcePath());
-      requireDiskRevision(source, expectedObservedToken);
+      requireDiskRevision(source, currentToken);
       long previousModifiedMillis = observe(source).modifiedMillis();
       String operationId = UUID.randomUUID().toString();
       Path stage = files.prepareUndo(currentEdit, operationId, extension(currentEdit.sourcePath()));
@@ -156,7 +156,7 @@ public final class MusicMetadataService {
         requireOriginalPreserved(currentEdit, restored);
         files.markReplacement(stage, previousModifiedMillis);
         new SharedFolderPathResolver(music.root()).recheckForMutation(source);
-        requireDiskRevision(source, expectedObservedToken);
+        requireDiskRevision(source, currentToken);
         files.atomicReplace(stage, source);
         MusicFileRevision replacement = observe(source);
         MusicMetadataEdit undone = edits.save(currentEdit.undone(clock.instant()));
@@ -171,6 +171,14 @@ public final class MusicMetadataService {
         }
       }
     });
+  }
+
+  private void requireEligibleUndo(MusicMetadataEdit edit, String requestedToken) {
+    if (edit.status() != MusicMetadataEdit.Status.APPLIED
+        || !edit.expiresAt().isAfter(clock.instant())
+        || !edit.acceptsUndoToken(requestedToken)) {
+      throw conflict();
+    }
   }
 
   @Scheduled(fixedDelayString = "${app.music.metadata.cleanup-delay:1h}")
