@@ -15,11 +15,46 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.language.jvm.tasks.ProcessResources
+import org.springframework.boot.gradle.tasks.bundling.BootJar
 
 plugins {
     id("org.springframework.boot")
     id("io.spring.dependency-management")
     java
+}
+
+val musicTransfer = sourceSets.create("musicTransfer") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+val musicTransferTest = sourceSets.create("musicTransferTest") {
+    compileClasspath += sourceSets.main.get().output + musicTransfer.output
+    runtimeClasspath += sourceSets.main.get().output + musicTransfer.output
+}
+
+configurations[musicTransfer.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[musicTransfer.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+configurations[musicTransferTest.implementationConfigurationName]
+    .extendsFrom(configurations.testImplementation.get())
+configurations[musicTransferTest.runtimeOnlyConfigurationName]
+    .extendsFrom(configurations.testRuntimeOnly.get())
+
+tasks.register<BootJar>("musicTransferJar") {
+    archiveFileName.set("music-transfer.jar")
+    targetJavaVersion.set(JavaVersion.VERSION_25)
+    mainClass.set("dev.christopherbell.music.transfer.MusicRevisionTransfer")
+    classpath(musicTransfer.runtimeClasspath)
+}
+
+val testMusicTransfer = tasks.register<Test>("testMusicTransfer") {
+    description = "Runs the isolated Music transfer tool tests."
+    testClassesDirs = musicTransferTest.output.classesDirs
+    classpath = musicTransferTest.runtimeClasspath
+    useJUnitPlatform()
+}
+
+tasks.named("check") {
+    dependsOn(testMusicTransfer)
 }
 
 dependencyManagement {

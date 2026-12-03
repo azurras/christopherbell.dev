@@ -49,7 +49,7 @@ public final class MusicRevisionTransfer {
 
   private MusicRevisionTransfer() {}
 
-  public static void run(String[] arguments) {
+  public static void main(String[] arguments) {
     try {
       switch (arguments.length == 0 ? "" : arguments[0]) {
         case "source" -> captureSource(arguments);
