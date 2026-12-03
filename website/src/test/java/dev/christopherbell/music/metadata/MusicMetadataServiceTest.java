@@ -38,14 +38,17 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 
 class MusicMetadataServiceTest {
   private static final Instant NOW = Instant.parse("2026-07-28T12:00:00Z");
   @TempDir Path temporary;
 
-  @Test
-  void successfulEditBacksUpValidatesAtomicallyReplacesAndCanUndo() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void successfulEditBacksUpValidatesAtomicallyReplacesAndCanUndo(boolean afterTransfer) throws Exception {
     Path source = source("song.mp3", "original-audio");
     MusicTrack original = track("song.mp3", MusicFileRevision.observe(source).token(), "mp3", 180);
     var current = new AtomicReference<>(original);
@@ -75,7 +78,19 @@ class MusicMetadataServiceTest {
         "Genre", 2026, null, false);
 
     MusicMetadataResult changed = service.edit(original.id(), update);
-    MusicMetadataResult undone = service.undo(changed.editId(), changed.observedToken());
+    String undoToken = changed.observedToken();
+    if (afterTransfer) {
+      var edit = applied.get();
+      undoToken = "a".repeat(64);
+      applied.set(new MusicMetadataEdit(edit.id(), edit.trackId(), edit.sourcePath(),
+          edit.backupFileName(), edit.backupSha256(), edit.originalObservedToken(),
+          edit.replacementObservedToken(), edit.originalAudioCodec(), edit.originalDurationSeconds(),
+          edit.editedByAccountId(), edit.createdAt(), edit.expiresAt(), edit.status(),
+          edit.undoneAt(), edit.version(), List.of(undoToken)));
+      assertThatThrownBy(() -> service.undo(changed.editId(), "b".repeat(64)))
+          .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409 CONFLICT");
+    }
+    MusicMetadataResult undone = service.undo(changed.editId(), undoToken);
 
     assertThat(changed.observedToken()).isNotEqualTo(original.observedToken());
     assertThat(undone.observedToken()).isNotEqualTo(changed.observedToken());
