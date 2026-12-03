@@ -160,6 +160,7 @@ app:
     artwork-cache-root: ${APP_MUSIC_ARTWORK_CACHE_ROOT:${app.shared-folder.system-root}/music-artwork}
     media-tools:
       root: ${APP_MUSIC_MEDIA_TOOLS_ROOT:${app.shared-folder.system-root}/shared-folder-media-tools}
+    verify-image-tools: ${APP_MUSIC_VERIFY_IMAGE_TOOLS:false}
     ffprobe-command: ${APP_MUSIC_FFPROBE_COMMAND:ffprobe}
     ffmpeg-command: ${APP_MUSIC_FFMPEG_COMMAND:ffmpeg}
     scan-batch-size: 100

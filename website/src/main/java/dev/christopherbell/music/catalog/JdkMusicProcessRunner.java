@@ -16,6 +16,9 @@ import java.util.concurrent.TimeoutException;
 
 /** JDK process boundary that drains both streams and caps retained output. */
 public final class JdkMusicProcessRunner implements MusicProcessRunner {
+  private static final List<String> LOCAL_MEDIA_INPUT_OPTIONS = List.of(
+      "-protocol_whitelist", "file",
+      "-format_whitelist", "aac,asf,flac,jpeg_pipe,matroska,mov,mp3,ogg,png_pipe,wav");
   private static final Duration TERMINATION_GRACE = Duration.ofSeconds(2);
   private final Duration timeout;
   private final int maxOutputBytes;
@@ -41,8 +44,7 @@ public final class JdkMusicProcessRunner implements MusicProcessRunner {
     }
     Process process;
     try {
-      var resolved = new ArrayList<>(command);
-      resolved.set(0, executables.resolve(command.getFirst()));
+      List<String> resolved = resolveCommand(command);
       process = new ProcessBuilder(resolved).start();
     } catch (IOException failure) {
       throw new MusicProbeException("Media process could not start.", failure);
@@ -68,6 +70,18 @@ public final class JdkMusicProcessRunner implements MusicProcessRunner {
       terminate(process);
       return new MusicProcessResult("", "", -1, true, false);
     }
+  }
+
+  private List<String> resolveCommand(List<String> command) {
+    var resolved = new ArrayList<String>();
+    resolved.add(executables.resolve(command.getFirst()));
+    for (String argument : command.subList(1, command.size())) {
+      if (executables.usesVerifiedLinuxImage() && argument.equals("-i")) {
+        resolved.addAll(LOCAL_MEDIA_INPUT_OPTIONS);
+      }
+      resolved.add(argument);
+    }
+    return resolved;
   }
 
   static BoundedOutput awaitOutput(Future<BoundedOutput> outputTask)

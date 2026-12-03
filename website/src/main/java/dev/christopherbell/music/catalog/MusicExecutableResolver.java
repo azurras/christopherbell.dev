@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -30,6 +31,7 @@ public final class MusicExecutableResolver {
       "ffmpegSha256", "ffprobeSha256");
 
   private final boolean enabled;
+  private final boolean verifiedLinuxImage;
   private final Map<String, String> commands;
 
   public MusicExecutableResolver(
@@ -38,14 +40,62 @@ public final class MusicExecutableResolver {
       String ffprobeCommand,
       MusicMediaToolProperties properties,
       ObjectMapper objectMapper) {
+    this(enabled, ffmpegCommand, ffprobeCommand, properties, objectMapper, false);
+  }
+
+  MusicExecutableResolver(
+      boolean enabled,
+      String ffmpegCommand,
+      String ffprobeCommand,
+      MusicMediaToolProperties properties,
+      ObjectMapper objectMapper,
+      boolean verifyImageTools) {
     this.enabled = enabled;
+    this.verifiedLinuxImage = enabled && verifyImageTools;
     if (!enabled) {
       commands = Map.of(ffmpegCommand, ffmpegCommand, ffprobeCommand, ffprobeCommand);
+      return;
+    }
+    if (verifiedLinuxImage) {
+      if (!ffmpegCommand.equals("ffmpeg") || !ffprobeCommand.equals("ffprobe")) {
+        throw new IllegalStateException("Music image tools require the default command names.");
+      }
+      verifyLinuxImageTools();
+      commands = Map.of("ffmpeg", "/usr/bin/ffmpeg", "ffprobe", "/usr/bin/ffprobe");
       return;
     }
     commands = Map.of(
         ffmpegCommand, resolveConfigured(ffmpegCommand, "ffmpeg.exe", properties, objectMapper),
         ffprobeCommand, resolveConfigured(ffprobeCommand, "ffprobe.exe", properties, objectMapper));
+  }
+
+  private void verifyLinuxImageTools() {
+    Path manifest = Path.of("/opt/music-tools/verified.sha256");
+    requireSafeRegularFile(manifest, "Music image tool manifest is unavailable or unsafe.");
+    Process verifier = null;
+    try {
+      verifier = new ProcessBuilder("/usr/bin/sha256sum", "--check", "--strict", "--quiet",
+          manifest.toString())
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .redirectError(ProcessBuilder.Redirect.DISCARD)
+          .start();
+      if (!verifier.waitFor(20, TimeUnit.SECONDS) || verifier.exitValue() != 0) {
+        throw new IllegalStateException("Music image tools failed identity verification.");
+      }
+    } catch (IOException failure) {
+      throw new IllegalStateException("Music image tool verification could not start.", failure);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Music image tool verification was interrupted.", interrupted);
+    } finally {
+      if (verifier != null && verifier.isAlive()) {
+        verifier.destroyForcibly();
+      }
+    }
+  }
+
+  boolean usesVerifiedLinuxImage() {
+    return verifiedLinuxImage;
   }
 
   public String resolve(String configuredCommand) {
