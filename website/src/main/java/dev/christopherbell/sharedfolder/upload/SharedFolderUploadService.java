@@ -4,6 +4,7 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.configuration.SharedFolderProperties;
 import dev.christopherbell.configuration.filter.RequestPayloadTooLargeException;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
+import dev.christopherbell.sharedfolder.fs.LinuxUploadPublication;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary.BoundaryUnavailableException;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary.FileAccess;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary;
@@ -21,6 +22,7 @@ import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -40,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -69,6 +72,7 @@ public class SharedFolderUploadService {
   private final SharedFolderProperties properties;
   private final WindowsSharedFolderMutationBoundary nativeBoundary;
   private final PortableSharedFolderPrivateBoundary privateBoundary;
+  private LinuxUploadPublication linuxPublication;
   private final String serviceInstanceId = UUID.randomUUID().toString();
   private final Object admissionLock = new Object();
   private final SharedFolderAuditRecorder audit;
@@ -450,7 +454,8 @@ public class SharedFolderUploadService {
     Account account = access.requireWrite();
     requireEnabled();
     SharedFolderUploadSession session = ownedActiveOrTerminal(id, account);
-    if (!nativeBoundary.nativeMode() && !nativeBoundary.testOnlyPortableMode()) {
+    if (!nativeBoundary.nativeMode() && !nativeBoundary.testOnlyPortableMode()
+        && !linuxPublicationMode()) {
       throw unavailable();
     }
     Boolean pendingReplace = session.getFinalizingReplace();
@@ -473,6 +478,12 @@ public class SharedFolderUploadService {
     }
     if (nativeBoundary.nativeMode()) {
       return completeNative(session, replace);
+    }
+    if (linuxPublicationMode()) {
+      if (replace) {
+        throw unavailable();
+      }
+      return completeLinuxNewFile(session);
     }
     try {
       verifyCompleteDigest(session);
@@ -1164,6 +1175,78 @@ public class SharedFolderUploadService {
     // Process death is outside Java control; tests inject it at the same durable boundary.
   }
 
+  @Value("${app.shared-folder.linux-upload-publication-enabled:false}")
+  void configureLinuxPublication(boolean enabled) {
+    if (!enabled || !properties.enabled()) {
+      return;
+    }
+    if (!LinuxUploadPublication.supportedPlatform() || nativeBoundary.nativeMode()
+        || nativeBoundary.testOnlyPortableMode()) {
+      throw new IllegalStateException("Linux upload publication provider is unavailable.");
+    }
+    try {
+      var provider = new LinuxUploadPublication(properties.systemRoot(), properties.root());
+      provider.verifyCapability();
+      linuxPublication = provider;
+    } catch (IOException | SecurityException | LinkageError failure) {
+      throw new IllegalStateException("Linux upload publication storage is unavailable.", failure);
+    }
+  }
+
+  private boolean linuxPublicationMode() {
+    return linuxPublication != null;
+  }
+
+  private LinuxUploadPublication.Prepared openLinuxPublication(SharedFolderUploadSession session)
+      throws IOException {
+    Path target = portableResolver().newChild(session.getParentPath(), session.getName());
+    return linuxPublication.open(properties.systemRoot().resolve(STAGING_DIRECTORY), target.getParent());
+  }
+
+  private SharedFolderUploadStatus completeLinuxNewFile(SharedFolderUploadSession session) {
+    try {
+      verifyCompleteDigest(session);
+      var expected = privateIdentity(privateMetadata(STAGING_DIRECTORY, session.getStagingKey()));
+      try (var publication = openLinuxPublication(session)) {
+        if (!expected.equals(publication.stagedIdentity(session.getStagingKey()))) {
+          throw conflict();
+        }
+        session = beginFinalizing(session, expected, false, null);
+        afterPhysicalFinalizationTransition(SharedFolderUploadFinalizationState.PREPARED);
+        renewFinalizationLease(session);
+        publication.publish(session.getStagingKey(), session.getName(), expected);
+        afterPhysicalFinalizationTransition(SharedFolderUploadFinalizationState.SOURCE_MOVED);
+        String lease = session.getFinalizationLeaseToken();
+        var persisted = transition(session, SharedFolderUploadState.COMPLETED);
+        if (persisted.getState() != SharedFolderUploadState.COMPLETED) {
+          persisted = reloadCompletedFinalization(session.getId(), lease);
+        }
+        return status(persisted);
+      }
+    } catch (FileAlreadyExistsException failure) {
+      transition(session, SharedFolderUploadState.ACTIVE);
+      throw conflict();
+    } catch (UnsafeSharedPathException failure) {
+      throw notFound();
+    } catch (IOException | SecurityException | LinkageError failure) {
+      throw unavailable();
+    }
+  }
+
+  private SharedFolderUploadSession reconcileLinuxNewFile(SharedFolderUploadSession session) {
+    try (var publication = openLinuxPublication(session)) {
+      renewFinalizationLease(session);
+      return switch (publication.recover(
+          session.getStagingKey(), session.getName(), session.getFinalizingIdentity())) {
+        case PUBLISHED -> transition(session, SharedFolderUploadState.COMPLETED);
+        case STAGED -> transition(session, SharedFolderUploadState.ACTIVE);
+        case UNCERTAIN -> session;
+      };
+    } catch (IOException | SecurityException | LinkageError failure) {
+      return session;
+    }
+  }
+
   private SharedFolderUploadSession reconcilePending(SharedFolderUploadSession session) {
     if (session.getState() == SharedFolderUploadState.CANCEL_PENDING) {
       if (!deletePendingStaging(session)) {
@@ -1174,7 +1257,11 @@ public class SharedFolderUploadService {
     if (session.getState() != SharedFolderUploadState.FINALIZING) {
       return session;
     }
-    if (!nativeBoundary.nativeMode() && !nativeBoundary.testOnlyPortableMode()) {
+    if (!nativeBoundary.nativeMode() && !nativeBoundary.testOnlyPortableMode()
+        && !linuxPublicationMode()) {
+      throw unavailable();
+    }
+    if (linuxPublicationMode() && !Boolean.FALSE.equals(session.getFinalizingReplace())) {
       throw unavailable();
     }
     String finalizationId = session.getId();
@@ -1185,6 +1272,9 @@ public class SharedFolderUploadService {
     session = claimed.orElseThrow();
     if (Boolean.TRUE.equals(session.getFinalizingReplace())) {
       return reconcileReplacementFinalization(session);
+    }
+    if (linuxPublicationMode()) {
+      return reconcileLinuxNewFile(session);
     }
     if (targetMatchesFinalizingIdentity(session)) {
       return transition(session, SharedFolderUploadState.COMPLETED);
