@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -2097,7 +2098,7 @@ class SharedFolderUploadServiceTest {
       }
     };
     ReflectionTestUtils.invokeMethod(interrupted, "configureLinuxPublication", true);
-    byte[] content = "original staged bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    byte[] content = "original staged bytes".getBytes(StandardCharsets.UTF_8);
     var upload = interrupted.create(new SharedFolderUploadCreateRequest(
         "", "fixture.txt", content.length, sha256(content), null));
     interrupted.append(upload.id(), 0, new ByteArrayInputStream(content), sha256(content));
@@ -2133,7 +2134,7 @@ class SharedFolderUploadServiceTest {
     var service = new SharedFolderUploadService(access, repository, config,
         boundary, mock(SharedFolderAuditRecorder.class), Clock.systemUTC());
     ReflectionTestUtils.invokeMethod(service, "configureLinuxPublication", true);
-    byte[] content = "recover these bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    byte[] content = "recover these bytes".getBytes(StandardCharsets.UTF_8);
     var upload = service.create(new SharedFolderUploadCreateRequest(
         "", "fixture.txt", content.length, sha256(content), null));
     service.append(upload.id(), 0, new ByteArrayInputStream(content), sha256(content));
