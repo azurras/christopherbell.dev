@@ -197,3 +197,16 @@ Unavailable` and never falls back to an unchecked production path.
 
 Update this README when resolver or native-handle guarantees, effective access rules, mutation
 conflict rules, upload state, audit fields, or shared-folder configuration changes.
+
+## Linux new-file upload publication
+
+Enable the Linux upload provider with
+`APP_SHAREDFOLDER_LINUXUPLOADPUBLICATIONENABLED=true` only after the rehearsal.
+It requires Linux x86-64 and one ext4 mount. Create separate app-owned visible
+and private subdirectories beneath the same mount. Do not mount either
+configured root directly. Keep other identities read-only. The JVM must be able
+to load its native library from its private temporary storage.
+
+Startup checks ownership, mount identity, no-overwrite rename and directory
+sync. The provider covers new files. Existing-target replacement remains
+unavailable through this Linux provider.

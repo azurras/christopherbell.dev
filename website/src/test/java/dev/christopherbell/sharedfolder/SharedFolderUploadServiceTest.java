@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -60,8 +61,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.unit.DataSize;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.mongodb.core.index.CompoundIndexes;
@@ -2068,13 +2073,97 @@ class SharedFolderUploadServiceTest {
     verify(boundary, org.mockito.Mockito.never()).createStaging(any());
   }
 
+  @EnabledOnOs(OS.LINUX)
+  @EnabledIfEnvironmentVariable(named = "SHARED_FOLDER_LINUX_PUBLICATION_TESTS", matches = "enabled")
+  @ParameterizedTest
+  @EnumSource(value = SharedFolderUploadFinalizationState.class, names = {"PREPARED", "SOURCE_MOVED"})
+  void linuxPublicationRecoversAcrossRestart(SharedFolderUploadFinalizationState crashAt)
+      throws Exception {
+    Path root = Files.createDirectory(temp.resolve("shared"));
+    var config = properties(root);
+    var access = mock(SharedFolderAccessService.class);
+    var account = new Account();
+    account.setId("linux-owner");
+    when(access.requireWrite()).thenReturn(account);
+    Map<String, SharedFolderUploadSession> stored = new ConcurrentHashMap<>();
+    var repository = repository(stored);
+    var boundary = WindowsSharedFolderMutationBoundary.unsupportedProvider();
+    var interrupted = new SharedFolderUploadService(access, repository, config,
+        boundary, mock(SharedFolderAuditRecorder.class), Clock.systemUTC()) {
+      @Override
+      protected void afterPhysicalFinalizationTransition(SharedFolderUploadFinalizationState state) {
+        if (state == crashAt) {
+          throw new AssertionError("simulated process stop");
+        }
+      }
+    };
+    ReflectionTestUtils.invokeMethod(interrupted, "configureLinuxPublication", true);
+    byte[] content = "original staged bytes".getBytes(StandardCharsets.UTF_8);
+    var upload = interrupted.create(new SharedFolderUploadCreateRequest(
+        "", "fixture.txt", content.length, sha256(content), null));
+    interrupted.append(upload.id(), 0, new ByteArrayInputStream(content), sha256(content));
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> interrupted.complete(upload.id(), false))
+        .isInstanceOf(AssertionError.class);
+    assertThat(stored.get(upload.id()).getState()).isEqualTo(SharedFolderUploadState.FINALIZING);
+    stored.get(upload.id()).setFinalizationLeaseExpiresAt(Instant.EPOCH);
+
+    var restarted = new SharedFolderUploadService(access, repository, config,
+        boundary, mock(SharedFolderAuditRecorder.class), Clock.systemUTC());
+    ReflectionTestUtils.invokeMethod(restarted, "configureLinuxPublication", true);
+    assertThat(restarted.complete(upload.id(), false).state())
+        .isEqualTo(SharedFolderUploadState.COMPLETED);
+    assertThat(restarted.complete(upload.id(), false).state())
+        .isEqualTo(SharedFolderUploadState.COMPLETED);
+    assertThat(Files.readAllBytes(root.resolve("fixture.txt"))).isEqualTo(content);
+  }
+
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  @EnabledIfEnvironmentVariable(named = "SHARED_FOLDER_LINUX_PUBLICATION_TESTS", matches = "enabled")
+  void linuxPublicationReportsConflictWhenCompletionCannotBeSaved() throws Exception {
+    Path root = Files.createDirectory(temp.resolve("shared"));
+    var config = properties(root);
+    var access = mock(SharedFolderAccessService.class);
+    var account = new Account();
+    account.setId("linux-owner");
+    when(access.requireWrite()).thenReturn(account);
+    Map<String, SharedFolderUploadSession> stored = new ConcurrentHashMap<>();
+    var failCompletion = new AtomicBoolean(true);
+    var repository = repository(stored, failCompletion);
+    var boundary = WindowsSharedFolderMutationBoundary.unsupportedProvider();
+    var service = new SharedFolderUploadService(access, repository, config,
+        boundary, mock(SharedFolderAuditRecorder.class), Clock.systemUTC());
+    ReflectionTestUtils.invokeMethod(service, "configureLinuxPublication", true);
+    byte[] content = "recover these bytes".getBytes(StandardCharsets.UTF_8);
+    var upload = service.create(new SharedFolderUploadCreateRequest(
+        "", "fixture.txt", content.length, sha256(content), null));
+    service.append(upload.id(), 0, new ByteArrayInputStream(content), sha256(content));
+
+    assertConflict(() -> service.complete(upload.id(), false));
+    assertThat(stored.get(upload.id()).getState()).isEqualTo(SharedFolderUploadState.FINALIZING);
+    assertThat(Files.readAllBytes(root.resolve("fixture.txt"))).isEqualTo(content);
+
+    failCompletion.set(false);
+    stored.get(upload.id()).setFinalizationLeaseExpiresAt(Instant.EPOCH);
+    assertThat(service.complete(upload.id(), false).state())
+        .isEqualTo(SharedFolderUploadState.COMPLETED);
+  }
+
   @SuppressWarnings("unchecked")
   private SharedFolderUploadSessionRepository repository(
       Map<String, SharedFolderUploadSession> sessions) {
+    return repository(sessions, new AtomicBoolean(false));
+  }
+
+  private SharedFolderUploadSessionRepository repository(
+      Map<String, SharedFolderUploadSession> sessions, AtomicBoolean failCompletion) {
     SharedFolderUploadSessionRepository repository = mock(SharedFolderUploadSessionRepository.class);
     when(repository.save(any(SharedFolderUploadSession.class))).thenAnswer(invocation -> {
       synchronized (sessions) {
         SharedFolderUploadSession candidate = invocation.getArgument(0);
+        if (candidate.getState() == SharedFolderUploadState.COMPLETED && failCompletion.get()) {
+          throw new IllegalStateException("simulated completion save failure");
+        }
         SharedFolderUploadSession existing = sessions.get(candidate.getId());
         if (existing != null && !Objects.equals(
             existing.getVersion(), candidate.getVersion())) {
