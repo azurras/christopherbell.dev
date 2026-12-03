@@ -142,6 +142,7 @@ app:
       refresh-after: 15s
       default-page-size: 25
     media:
+      handoff-root: ${APP_SHARED_FOLDER_MEDIA_HANDOFF_ROOT:}
       queue-capacity: 8
       per-account-queue-capacity: 2
       job-timeout: 2h
