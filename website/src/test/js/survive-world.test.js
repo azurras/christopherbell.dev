@@ -140,6 +140,23 @@ test('presence reconciliation starts one remote recoil and keeps its receipt tim
     await new Promise(resolve => setImmediate(resolve));
     fixture.frame(now + 16);
     assert.equal(drawn[0].hitAtSeconds, 2);
+    fixture.documentRoot.hidden = true;
+    fixture.documentRoot.emit('visibilitychange');
+    health = 7;
+    now = 33000;
+    fixture.documentRoot.hidden = false;
+    fixture.documentRoot.emit('visibilitychange');
+    fixture.frame(now);
+    await new Promise(resolve => setImmediate(resolve));
+    fixture.frame(now + 16);
+    assert.equal(drawn[0].hitAtSeconds, undefined);
+
+    health = 5;
+    now = 34000;
+    fixture.frame(now);
+    await new Promise(resolve => setImmediate(resolve));
+    fixture.frame(now + 16);
+    assert.equal(drawn[0].hitAtSeconds, 34);
   } finally { world.dispose(); }
 });
 

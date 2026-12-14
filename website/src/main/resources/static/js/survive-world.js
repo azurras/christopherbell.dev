@@ -447,8 +447,12 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   listen(view, 'blur', stopWalking);
   listen(documentRoot, 'visibilitychange', () => {
     stopWalking();
-    if (documentRoot.hidden) { connected = false; controller?.abort(); }
-    else nextPulseAt = 0;
+    if (documentRoot.hidden) {
+      requestGeneration++;
+      connected = false;
+      others = [];
+      controller?.abort();
+    } else nextPulseAt = 0;
   });
   listen(canvas, 'pointerdown', event => {
     if (event.button !== 0 || drag) return;
