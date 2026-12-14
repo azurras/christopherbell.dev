@@ -1,11 +1,11 @@
 /** Native WebGL renderer for the island terrain, adventurers and landmarks. */
-import { groundHeight, islandMesh, meshBuilder, MESH_VERTEX_FLOATS } from './survive-world-art.js';
+import { groundHeight, islandMesh, meshBuilder, MESH_VERTEX_FLOATS, SKY_MATERIAL, WAYSTATION_LANTERN } from './survive-world-art.js';
 import { createIslandMaterials } from './survive-world-materials.js';
 import { drawBoat, drawCampFlame, drawShelter } from './survive-world-props.js';
 import { actionPose, combatStance, hitRecoil } from './survive-action-pose.js';
 import { prepareActorArt } from './survive-authored-actors.js';
 import { createDynamicMesh } from './survive-dynamic-mesh.js';
-import { cameraMatrix, fishingHeading, projectPoint } from './survive-world-model.js';
+import { cameraMatrix, enemyFacing, fishingHeading, projectPoint } from './survive-world-model.js';
 import { fetchJson } from './lib/util.js';
 
 const VERTEX_SHADER = `
@@ -38,9 +38,12 @@ varying float depth;
 varying float surfaceMaterial;
 varying vec2 uv;
 uniform float daylight;
+uniform float night;
 uniform vec3 sky;
+uniform vec3 waystationLantern;
 uniform float time;
 uniform float fireTime;
+uniform float pickCode;
 uniform sampler2D grassTile;
 uniform sampler2D earthTile;
 uniform sampler2D stoneTile;
@@ -71,7 +74,33 @@ float spark(vec2 point, float seed) {
   return (1.0 - smoothstep(0.004, 0.022, length((point - ember) * vec2(1.0, 1.6))))
     * sin(rise * 3.14159);
 }
-void main() {
+vec3 lightBySky(vec3 color) {
+  return color * daylight * mix(vec3(1.0), vec3(0.73, 0.91, 1.28), night);
+}
+vec3 shadeGateStream() {
+  // Advance both wave layers downstream and keep their phase continuous across the clock wrap.
+  float cycle = time * (6.283185 / 120.0);
+  float crossCurrent = uv.x;
+  float waterDepth = uv.y;
+  float eddies = cloudNoise(vec2(surface.x * 0.75, crossCurrent * 2.2));
+  float longRipple = sin(7.1 * surface.x + 4.2 * crossCurrent + eddies * 1.65 - cycle * 61.0);
+  float shortRipple = sin(13.6 * surface.x - 2.4 * crossCurrent - cycle * 103.0);
+  float longCrest = smoothstep(0.70, 0.98, longRipple) * (0.24 + eddies * 0.76);
+  float shortCrest = smoothstep(0.77, 0.99, shortRipple) * smoothstep(0.31, 0.75, eddies);
+  float shallow = 1.0 - smoothstep(0.02, 0.23, waterDepth);
+  vec2 refraction = vec2(longRipple, shortRipple) * 0.035;
+  vec3 bed = texture2D(stoneTile, (surface.xz + refraction) * 0.52).rgb;
+  vec3 water = mix(vec3(0.065, 0.213, 0.205), bed * vec3(0.67, 0.85, 0.75), shallow * 0.82);
+  water *= 0.90 + eddies * 0.21 + longRipple * 0.08;
+  float crests = (longCrest * 0.39 + shortCrest * 0.18) * (1.0 - smoothstep(12.0, 28.0, depth));
+  float reflectedSky = 0.10 + crests * (1.0 - shallow * 0.55);
+  float bankFroth = shallow * shallow * smoothstep(0.48, 0.77, eddies) * (0.08 + 0.3 * longCrest);
+  water = mix(lightBySky(water), sky, reflectedSky + bankFroth);
+  // The timber deck dims both the bed and the glints where it covers the channel.
+  float underDeck = 1.0 - smoothstep(1.42, 2.30, abs(surface.x + 0.36));
+  return water * (1.0 - underDeck * 0.46);
+}
+void shadeSurface() {
   if (surfaceMaterial > 10.0 && surfaceMaterial < 11.0) {
     vec2 point = vec2(uv.x - 0.5, uv.y);
     float pulse = fireTime * 6.0;
@@ -90,21 +119,31 @@ void main() {
     gl_FragColor = vec4(tint, (1.0 - uv.x) * 0.48);
     return;
   }
-  if (length(surface.xz) > 100.0 && surface.y > 0.0 || surface.y > 34.0) {
+  if (surfaceMaterial > ${(SKY_MATERIAL - 0.5).toFixed(1)}) {
     float elevation = smoothstep(0.0, 105.0, surface.y);
     vec3 zenith = sky * vec3(0.60, 0.79, 1.08);
     vec2 cloudPosition = surface.xz * 0.025 + vec2(0.008, -0.004) * time;
     float cloudShape = cloudNoise(cloudPosition) * 0.73 + cloudNoise(cloudPosition * 2.3) * 0.27;
     float cloud = smoothstep(0.52, 0.74, cloudShape) * smoothstep(0.0, 28.0, surface.y);
     vec3 cloudColor = mix(sky, vec3(0.91, 0.93, 0.94), smoothstep(0.62, 1.06, daylight));
-    gl_FragColor = vec4(mix(mix(sky, zenith, elevation), cloudColor, cloud * 0.85), 1.0);
+    vec3 skyGradient = mix(sky, zenith, elevation);
+    float horizonHaze = (1.0 - smoothstep(2.0, 46.0, surface.y)) * night;
+    skyGradient += vec3(0.032, 0.042, 0.067) * horizonHaze;
+    gl_FragColor = vec4(mix(skyGradient, cloudColor, cloud * 0.85), 1.0);
+    return;
+  }
+  if (surfaceMaterial > 14.0) {
+    vec3 lamp = mix(tint * daylight, vec3(0.98, 0.67, 0.30), night);
+    gl_FragColor = vec4(mix(lamp, sky, smoothstep(36.0, 144.0, depth)), 1.0);
+    return;
+  }
+  if (surfaceMaterial > 13.0) {
+    gl_FragColor = vec4(mix(shadeGateStream(), sky, smoothstep(36.0, 144.0, depth)), 1.0);
     return;
   }
   float textureDetail = grain(floor(surface * 9.0)) * 0.14 + grain(floor(surface * 2.5)) * 0.13;
   vec3 albedo = tint * (0.88 + textureDetail);
-  if (surfaceMaterial > 13.0) {
-    albedo = vec3(0.14, 0.31, 0.30);
-  } else if (surfaceMaterial > 11.0) {
+  if (surfaceMaterial > 11.0) {
     albedo = tint * texture2D(authoredActorAtlas, uv).rgb;
   } else if (surfaceMaterial > 5.0) {
     float index = floor(surfaceMaterial) - 5.0;
@@ -116,6 +155,9 @@ void main() {
     vec4 leaves = texture2D(foliageCard, uv);
     if (leaves.a < 0.45) discard;
     albedo = leaves.rgb * (vec3(0.38, 0.46, 0.40) + tint * 0.67);
+  } else if (surfaceMaterial > 3.7) {
+    vec3 bark = texture2D(barkTile, uv).rgb;
+    albedo = bark * (vec3(0.35) + tint * 2.40);
   } else if (surfaceMaterial > 3.0) {
     albedo = mix(albedo, texture2D(barkTile, uv * vec2(0.73, 0.32)).rgb, 0.70);
   } else if (surfaceMaterial > 2.0) {
@@ -131,19 +173,35 @@ void main() {
     float wetSand = smoothstep(75.8, 79.0, length(surface.xz));
     albedo *= mix(vec3(1.0), vec3(0.58, 0.64, 0.65), wetSand);
   }
-  vec3 lit = albedo * daylight;
+  vec3 lit = lightBySky(albedo);
   if (abs(surface.x - 4.0) < 3.4 && abs(surface.z) < 3.4 && surface.y < 2.6) {
     float firelight = 1.0 - smoothstep(0.35, 3.4, distance(surface, vec3(4.0, 0.45, 0.0)));
     float flicker = 0.90 + 0.10 * sin(fireTime * 6.0);
     lit += albedo * vec3(0.82, 0.37, 0.11) * firelight * flicker * (1.42 - daylight);
   }
-  if (surface.y < -0.64 || surfaceMaterial > 13.0) {
+  if (night > 0.5) {
+    // The wall stops the lantern from lighting the back of the building.
+    vec3 fromLamp = surface - waystationLantern;
+    if (fromLamp.z >= -0.28 && all(lessThan(abs(fromLamp), vec3(5.6)))) {
+      float lamplight = 1.0 - smoothstep(0.2, 5.6, length(fromLamp));
+      lit += (albedo + vec3(0.14, 0.10, 0.07)) * vec3(0.74, 0.35, 0.11) * lamplight;
+    }
+  }
+  if (surface.y < -0.64) {
     float ripple = sin(surface.x * 1.6 + surface.z * 0.7 + time * 2.4)
       * sin(surface.z * 1.2 - surface.x * 0.4 - time * 1.8);
     float foam = (1.0 - smoothstep(0.1, 1.6, abs(length(surface.xz) - 78.8))) * (0.4 + ripple * 0.3);
-    lit = mix(lit * (1.0 + ripple * 0.12), vec3(0.62, 0.70, 0.68) * daylight, foam);
+    lit = mix(lit * (1.0 + ripple * 0.12), lightBySky(vec3(0.62, 0.70, 0.68)), foam);
   }
   gl_FragColor = vec4(mix(lit, sky, smoothstep(36.0, 144.0, depth)), 1.0);
+}
+void main() {
+  shadeSurface();
+  if (pickCode > 0.0) {
+    if (surfaceMaterial > 9.0 && surfaceMaterial < 10.0) discard;
+    float index = pickCode - 1.0;
+    gl_FragColor = vec4(mod(index, 16.0) / 15.0, floor(index / 16.0) / 15.0, 0.0, 1.0);
+  }
 }`;
 
 /** Allocates GPU resources once; the caller owns draw/dispose and context-loss recovery. */
@@ -156,9 +214,15 @@ export function createWorldRenderer(canvas) {
   const actorArt = {};
   const program = gl.createProgram();
   let materials;
+  let pickBuffer;
+  let pickColor;
+  let pickDepth;
   function dispose() {
     actorRequests.abort();
     materials?.dispose();
+    if (pickBuffer) gl.deleteFramebuffer(pickBuffer);
+    if (pickColor) gl.deleteRenderbuffer(pickColor);
+    if (pickDepth) gl.deleteRenderbuffer(pickDepth);
     for (const buffer of buffers) gl.deleteBuffer(buffer);
     for (const shader of shaders) gl.deleteShader(shader);
     gl.deleteProgram(program);
@@ -180,39 +244,103 @@ export function createWorldRenderer(canvas) {
         .then(data => { actorArt[kind] = prepareActorArt(data, { adventurer: kind === 'adventurer' }); })
         .catch(() => { /* The procedural model remains available. */ });
     }
-    const scenery = islandMesh();
     const staticBuffer = gl.createBuffer();
     const actorBuffer = gl.createBuffer();
     const dynamicMesh = createDynamicMesh(gl, actorBuffer);
     const fallbackActors = meshBuilder(undefined, dynamicMesh.append);
     const authoredActors = meshBuilder(actorArt, dynamicMesh.append);
     buffers.push(staticBuffer, actorBuffer);
-    gl.bindBuffer(gl.ARRAY_BUFFER, staticBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(scenery.vertices), gl.STATIC_DRAW);
+    let sceneryVertexCount;
+    {
+      const { vertices } = islandMesh();
+      gl.bindBuffer(gl.ARRAY_BUFFER, staticBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+      // The draw loop only needs the count once WebGL owns the static mesh.
+      sceneryVertexCount = vertices.length / MESH_VERTEX_FLOATS;
+    }
     const positionAttribute = gl.getAttribLocation(program, 'position');
     const colorAttribute = gl.getAttribLocation(program, 'color');
     const materialAttribute = gl.getAttribLocation(program, 'material');
     const uvAttribute = gl.getAttribLocation(program, 'texCoord');
     const cameraUniform = gl.getUniformLocation(program, 'camera');
     const daylightUniform = gl.getUniformLocation(program, 'daylight');
+    const nightUniform = gl.getUniformLocation(program, 'night');
+    gl.uniform3fv(gl.getUniformLocation(program, 'waystationLantern'), WAYSTATION_LANTERN);
     const skyUniform = gl.getUniformLocation(program, 'sky');
     const timeUniform = gl.getUniformLocation(program, 'time');
     const fireTimeUniform = gl.getUniformLocation(program, 'fireTime');
+    const pickUniform = gl.getUniformLocation(program, 'pickCode');
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const vertexBytes = MESH_VERTEX_FLOATS * Float32Array.BYTES_PER_ELEMENT;
     const attributes = [[positionAttribute, 3, 0], [colorAttribute, 3, 12], [materialAttribute, 1, 24], [uvAttribute, 2, 28]];
-    function drawBuffer(buffer, count) {
+    function drawBuffer(buffer, count, first = 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (const [attribute, components, offset] of attributes) {
         gl.enableVertexAttribArray(attribute);
         gl.vertexAttribPointer(attribute, components, gl.FLOAT, false, vertexBytes, offset);
       }
-      gl.drawArrays(gl.TRIANGLES, 0, count);
+      gl.drawArrays(gl.TRIANGLES, first, count);
+    }
+    const pickRanges = [];
+    function recordBody(id, first) {
+      pickRanges.push({ id, first, end: dynamicMesh.vertexCount });
+    }
+    // Replay the last frame into one pixel on click. The depth buffer and foliage cutouts
+    // select the visible surface, including where two animals overlap.
+    function pickTarget(clientX, clientY) {
+      if (!pickRanges.length) return null;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((clientX - rect.left) * canvas.width / rect.width);
+      const y = canvas.height - 1 - Math.floor((clientY - rect.top) * canvas.height / rect.height);
+      if (!(x >= 0 && x < canvas.width && y >= 0 && y < canvas.height)) return null;
+      if (!pickBuffer) {
+        pickBuffer = gl.createFramebuffer();
+        pickColor = gl.createRenderbuffer();
+        pickDepth = gl.createRenderbuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pickBuffer);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, pickColor);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, 1, 1);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, pickColor);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, pickDepth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1, 1);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, pickDepth);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, pickBuffer);
+      try {
+        gl.viewport(-x, -y, canvas.width, canvas.height);
+        gl.disable(gl.BLEND);
+        gl.disable(gl.DITHER);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniform1f(pickUniform, 1);
+        drawBuffer(staticBuffer, sceneryVertexCount);
+        let first = 0;
+        for (const [index, range] of pickRanges.entries()) {
+          if (range.first > first) drawBuffer(actorBuffer, range.first - first, first);
+          gl.uniform1f(pickUniform, index + 2);
+          drawBuffer(actorBuffer, range.end - range.first, range.first);
+          gl.uniform1f(pickUniform, 1);
+          first = range.end;
+        }
+        if (first < dynamicMesh.vertexCount) drawBuffer(actorBuffer, dynamicMesh.vertexCount - first, first);
+        const pixel = new Uint8Array(4);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return pickRanges[Math.round(pixel[0] / 17) + 16 * Math.round(pixel[1] / 17) - 1]?.id ?? null;
+      } finally {
+        gl.uniform1f(pickUniform, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.enable(gl.BLEND);
+        gl.enable(gl.DITHER);
+      }
     }
     return {
-      draw(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, cameraZoom, counter, defeatedEnemy) {
+      pickTarget,
+      draw(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, cameraZoom, counter, defeatedEnemy, fieldTargetId) {
+        pickRanges.length = 0;
         const pixelBudgetRatio = Math.sqrt(2200000 / Math.max(1, canvas.clientWidth * canvas.clientHeight));
         const pixelRatio = Math.min(2, pixelBudgetRatio, globalThis.devicePixelRatio || 1);
         const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
@@ -220,17 +348,19 @@ export function createWorldRenderer(canvas) {
         if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
         gl.viewport(0, 0, width, height);
         const matrix = cameraMatrix(position, yaw, width / height, groundHeight(position.x, position.z), cameraZoom, groundHeight);
-        const sky = state.phase === 'NIGHT' ? [0.09, 0.13, 0.20]
+        const night = state.phase === 'NIGHT';
+        const sky = night ? [0.09, 0.13, 0.20]
           : state.phase === 'DUSK' ? [0.61, 0.46, 0.39] : [0.58, 0.70, 0.83];
         gl.clearColor(...sky, 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(program);
         gl.uniformMatrix4fv(cameraUniform, false, matrix);
-        gl.uniform1f(daylightUniform, state.phase === 'NIGHT' ? 0.57 : state.phase === 'DUSK' ? 0.79 : 1.13);
+        gl.uniform1f(daylightUniform, night ? 0.57 : state.phase === 'DUSK' ? 0.79 : 1.13);
+        gl.uniform1f(nightUniform, Number(night));
         gl.uniform3fv(skyUniform, sky);
         gl.uniform1f(timeUniform, animationSeconds % 120);
         gl.uniform1f(fireTimeUniform, position.animate ? animationSeconds % 120 : 0);
-        drawBuffer(staticBuffer, scenery.vertices.length / MESH_VERTEX_FLOATS);
+        drawBuffer(staticBuffer, sceneryVertexCount);
         dynamicMesh.reset();
         const actors = materials.authoredActorsReady ? authoredActors : fallbackActors;
         const stride = avatar => avatar.moving ? Math.sin(animationSeconds * 11) : 0;
@@ -268,8 +398,11 @@ export function createWorldRenderer(canvas) {
         if (keeper) {
           const distance = Math.hypot(keeper.x - position.x, keeper.z - position.z);
           if (distance <= 32) {
+            if (keeper.id === fieldTargetId) drawTargetRing(actors, keeper, 0.75, [0.64, 0.48, 0.21]);
+            const first = dynamicMesh.vertexCount;
             actors.avatar(keeper.x, keeper.z, 0, [0.32, 0.43, 0.25], 'EXPLORING', 0,
               null, null, distance < 16, animationSeconds, [0.93, 0.91, 0.76], true);
+            recordBody(keeper.id, first);
           }
         }
         for (let index = 0; index < Math.min(8, state.shelters); index++) {
@@ -282,6 +415,8 @@ export function createWorldRenderer(canvas) {
           drawBoat(actors, 5 + index * 4, 80);
         }
         for (const animal of wildlife) {
+          if (animal.id === fieldTargetId) drawTargetRing(actors, animal, animal.kind === 'BEAR' ? 1.38 : 0.86, [0.64, 0.48, 0.21]);
+          const first = dynamicMesh.vertexCount;
           if (animal.kind === 'RAIDER') {
             actors.avatar(animal.x, animal.z, animal.heading, RAIDER_CLOTH, 'EXPLORING', stride(animal),
               'CLUB', null, true, animationSeconds, RAIDER_ARMOR_TINT);
@@ -289,15 +424,17 @@ export function createWorldRenderer(canvas) {
             actors.animal(animal.x, animal.z, animal.kind, animal.kind === 'BEAR' ? 1.6 : 1, animal.heading,
               stride(animal), 0, Math.hypot(animal.x - position.x, animal.z - position.z) < 16, animationSeconds);
           }
+          if (Math.hypot(animal.x - position.x, animal.z - position.z) <= 32) recordBody(animal.id, first);
         }
         if (state.status === 'COMBAT') {
           const scale = state.enemy === 'BEAR' ? 1.6 : 1;
           const radius = scale * 0.86;
           const ringColor = state.nextStrikeAt ? [0.67, 0.23, 0.15] : [0.64, 0.48, 0.21];
           drawTargetRing(actors, enemy, radius, ringColor);
-          const facing = Math.atan2(position.x - enemy.x, position.z - enemy.z);
+          const facing = enemyFacing(enemy, position, others, state.enemyAttention);
           const enemyX = enemy.x + Math.sin(facing) * (counter?.forward ?? 0);
           const enemyZ = enemy.z + Math.cos(facing) * (counter?.forward ?? 0);
+          const first = dynamicMesh.vertexCount;
           if (state.enemy === 'RAIDER') {
             actors.avatar(enemyX, enemyZ, facing, RAIDER_CLOTH, 'COMBAT', stride(enemy), 'CLUB',
               counter, true, animationSeconds, RAIDER_ARMOR_TINT);
@@ -306,6 +443,7 @@ export function createWorldRenderer(canvas) {
               !counter && pose?.kind === 'strike' ? pose.weight : 0,
               true, animationSeconds);
           }
+          recordBody(enemy.id ?? 'combat-enemy', first);
         }
         if (defeatedEnemy) {
           const { x, z, kind, heading, fall } = defeatedEnemy;

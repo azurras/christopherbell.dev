@@ -190,12 +190,26 @@ $allowed = @(
     'APP_MAIL_FROM',
     'CLIENT_IP_TRUSTED_PROXIES',
     'SPRING_MONGODB_URI',
-    'APP_SHARED_FOLDER_ENABLED'
+    'APP_SHARED_FOLDER_ENABLED',
+    'APP_DISK_FEATURES_BACKEND_ENABLED',
+    'APP_DISK_FEATURES_FRONTEND_ENABLED',
+    'APP_MUSIC_ENABLED',
+    'APP_SHARED_FOLDER_ROOT',
+    'APP_SHARED_FOLDER_SYSTEM_ROOT',
+    'APP_MUSIC_ROOT',
+    'APP_MUSIC_ARTWORK_CACHE_ROOT',
+    'APP_MUSIC_MEDIA_TOOLS_ROOT',
+    'APP_MUSIC_METADATA_PRIVATE_ROOT'
 )
+foreach ($key in @('APP_DISK_FEATURES_BACKEND_ENABLED','APP_DISK_FEATURES_FRONTEND_ENABLED',
+    'APP_MUSIC_ENABLED')) {
+    [Environment]::SetEnvironmentVariable($key, 'false', 'Process')
+}
 $loadedEnvironment = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $root 'config\app.env')) {
     if ($line -match '^([A-Z0-9_]+)=(.*)$' -and $allowed -contains $Matches[1]) {
-        if ($Matches[1] -in @('APP_MAIL_ENABLED','APP_SHARED_FOLDER_ENABLED') -and
+        if ($Matches[1] -in @('APP_MAIL_ENABLED','APP_SHARED_FOLDER_ENABLED',
+            'APP_DISK_FEATURES_BACKEND_ENABLED','APP_DISK_FEATURES_FRONTEND_ENABLED','APP_MUSIC_ENABLED') -and
             $Matches[2] -notin @('true','false')) {
             throw "$($Matches[1]) must be a Boolean."
         }

@@ -1,6 +1,7 @@
 package dev.christopherbell.view.content;
 
 import dev.christopherbell.view.ViewIndexingPolicy;
+import java.net.URI;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -76,15 +77,13 @@ public class ContentViewController {
     return "back-office.html";
   }
 
-  /**
-   * Serves the data-free admin command-center page shell.
-   *
-   * @return {@code command-center.html}
-   */
+  /** Preserves bookmarks for the Command Center section of Back Office. */
   @GetMapping(value = "/command-center")
-  public String getCommandCenterPage(Model model) {
-    ViewIndexingPolicy.noIndex(model);
-    return "command-center.html";
+  public ResponseEntity<Void> redirectCommandCenterToBackOffice() {
+    return ResponseEntity.status(HttpStatus.FOUND)
+        .location(URI.create("/back-office#command-center"))
+        .header("X-Robots-Tag", "noindex")
+        .build();
   }
 
   /**

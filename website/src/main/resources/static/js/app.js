@@ -10,6 +10,7 @@ import './components/nav.js';
 import './components/footer.js';
 import pubsub from './components/pubsub.js';
 import { API } from './lib/api.js';
+import { loadDiskFeatures } from './lib/disk-features.js';
 import { clearAuthState, fetchJson } from './lib/util.js';
 import { mountLazyComponent } from './lib/lazy-component.js';
 import { resumeSiteMediaIfPresent, stopSiteMediaPlayback } from './lib/site-media-loader.js';
@@ -48,7 +49,11 @@ async function bootstrapApp() {
             'photo-gallery',
             () => import('./components/gallery.js'),
         ),
-        resumeSiteMediaIfPresent(),
+        loadDiskFeatures().then(features => {
+            if (features.music || features.sharedFolder) {
+                return resumeSiteMediaIfPresent();
+            }
+        }),
     ]);
 }
 

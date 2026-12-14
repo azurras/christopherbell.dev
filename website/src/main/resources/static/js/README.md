@@ -6,7 +6,9 @@ Owns browser-side behavior for server-rendered pages.
 
 - `survive.js` renders the Java-owned shared survival world and serializes commands; it owns no game rules. See the `survive` Java package README for the API and lifetime contract.
 - The viewport vitals card shows an accepted partner's HP and TP from the same game snapshot. Invitations, ended parties and older snapshots without vitals clear the partner row.
-- `survive-world-materials.js` paints the adventurer's eyes, brows and lips on the mirrored face chart when staging the shared actor atlas. Keep the paint coordinates paired with `adventurer.json` and `authored-actors.jpg` when changing those assets.
+- `adventurer.json` bakes the sculpted brow, nose, jaw and swept-back hair into every adventurer animation frame. The face shares its edge vertices across cheeks and neck. `survive-authored-actors.js` softens the lighting over that skin chart. `survive-world-materials.js` paints those features on the mirrored face chart when staging the shared actor atlas. Keep the paint and shade coordinates paired with `adventurer.json` and `authored-actors.jpg` when changing those assets.
+- The same asset bakes tapered shoulder shells over smaller plates and a wider boot forefoot. The plate rims and boot welt sample painted colors in the atlas gutter. Keep the gutter swatches paired with the baked UVs.
+- Two beveled chest plates fit over the torso, and a leather belt follows the front and back with a brass clasp. The pose data attaches these layers to the underlying armor in each clip.
 
 - Nearby fighters briefly recoil after a confirmed combat health decrease. The world retains
   the receipt time across identical pulses, clears it with lost presence, and tolerates missing
@@ -30,9 +32,8 @@ Owns browser-side behavior for server-rendered pages.
 - Templates load one page entry module after `app.js`.
 - Page modules should own DOM selectors for that page and delegate reusable work
   to `lib` or `components`.
-- `home.js` renders the `/` homepage Signal Rail. It polls the public Void feed
-  every five seconds, picks the five posts with the highest likes plus direct
-  replies, and links each snapshot to that post page.
+- The homepage tool cards render in Thymeleaf. The shared nav shows
+  tools based on the current account capabilities on every route.
 - Shared modules should not assume a specific page exists. They should accept
   selectors, callbacks, or small context objects from page modules.
 - `messages.js` renders the `/messages` Signal Bridge interactions: conversation
@@ -138,8 +139,9 @@ Owns browser-side behavior for server-rendered pages.
   coordinate import, paged/searchable WFL inventory and duplicate previews,
   WFL import, Raising Canes Box Index collection and
   datapoint review, and vehicle VIN maintenance.
-- `command-center.js` gates the public data-free `/command-center` shell with a
-  fresh account-role check, then renders protected host metrics, explicit
+- `command-center.js` verifies the account role before it reveals the Command
+  Center section in Back Office. The bookmark scroll waits for both page modules.
+  The module renders protected host metrics, explicit
   stale/unavailable states, 15-minute sparklines, delayed logs, and challenged
   fixed recovery actions. It polls at five seconds with bounded backoff, pauses
   while the tab is hidden, serializes overlapping requests, and uses abortable
@@ -155,8 +157,8 @@ Owns browser-side behavior for server-rendered pages.
   pending machine action.
 - `lib/command-center.js` owns pure metric formatting, unavailable semantics,
   polling/backoff decisions, cursor-generation decisions, text-only log copying,
-  dialog clearing, and countdown helpers. Any 401/403—including one from a stale
-  request generation—tears down and hides the console before redirecting.
+  dialog clearing, and countdown helpers. Any 401 or 403 tears down and hides
+  the console, including replies from stale requests. Back Office owns page denial.
 - `shared-folder.js` owns the Shared Folder shell: it redirects visitors without a browser session marker,
   checks the current account's effective shared read capability, renders relative-path breadcrumbs
   and accessible button controls, copies same-origin `/shared?path=` links with actionable
@@ -232,10 +234,38 @@ bounded coverage, dashboard-only results and deferred billing/email delivery.
 
 ### Survive island
 
+`survive-main-menu.js` manages the two Main Menu pages and remembers the cursor on each.
+Left and Right change pages from the category list. Up and Down browse the active window.
+Confirm enters a category or advances from a carried item to its available commands.
+Cancel backs out one level, including the item drop confirmation. The controller uses the
+same navigation as the keyboard. The page arrows also support the mouse.
+Each category has a Back button that returns the cursor to its row. In Items,
+Confirm on a stack moves to its first available command and Cancel from a command
+returns to the stack. Confirming a drop still requires a separate decision.
+
+The North Gate ruin uses a continuous arch behind its face stones. Recessed joints
+and staggered wall courses give the masonry visible depth without adding a texture
+or changing the opening over the trail.
+
+The North Gate stream uses the terrain's bed depth to shade its water. The
+shallows show stone beneath the surface, ripples flow along the channel, and a
+shadow dims the water under the bridge's planks and timber supports. The
+material reuses the island's stone texture.
+
+Woodland trees use continuous bark across bent trunk rings. The roots sink into
+the terrain, with greener bark at the base and exposed root ridges on broadleaf
+trees. Branch heights and spread vary deterministically with each tree.
+Pines use shallow, tapering tiers with a painted needle bough. Broadleaf crowns
+and underbrush use the leaf cutout. Both regions share one foliage atlas and
+the same scenery buffer.
+
 The desktop Main Menu switches between the browser-filling game and the site
 page view without resetting the session.
 The North Gate waystation uses roof courses and a cloth pennant to mark the
 staffed building. The keeper wears a mantle and cap distinct from the player.
+At night, the waystation lantern lights the entrance with a warm pool of light.
+Cool ambient lighting and horizon haze distinguish night from dusk across the
+terrain and water.
 The North Gate road has grouped verge plants outside the walking line.
 Enemy counter animation follows a confirmed hit or spent guard in the combat
 snapshot. The player's attack pose stays separate, and reduced motion disables
@@ -253,6 +283,17 @@ Movement responses can include a claimed roaming animal. Party members in range
 can Engage it through Commands. Other players can select and Check the claim,
 and Hunt considers only free animals. Participants read the shared health from
 their game snapshots.
+The island resolves a body click against the last rendered frame using a
+one-pixel depth buffer allocated on the first pick. Scenery and nearer actors
+occlude targets. Dragging or cancelling a pointer gesture leaves selection alone.
+Tab and Shift+Tab wrap through visible targets. Escape on the canvas clears the
+field selection and lets the next Tab move keyboard focus out of the viewport.
+F8 selects the closest creature or NPC with a visible field label. L, keypad *
+or a left-stick click locks the camera to the selected actor, including from
+Commands. The player can walk up to it and Engage with the same camera lock.
+Unlock to cycle again. Losing the actor or pressing Home releases the lock.
+The combat snapshot identifies the animal before the next movement reply, so
+the roaming label and body give way to one combat marker and model.
 Commands uses the weapon skill name returned by the game snapshot. Impact
 opening and closing messages use the existing chat event stream.
 The Waystation Keeper uses the same field targeting controls as creatures.
@@ -264,7 +305,7 @@ same request path as game actions. Its roster and chat notices come from the
 requesting survivor's snapshot. Polls preserve the selected invite recipient.
 
 `survive-world-model.js` owns display-only landmark filtering, camera projection and
-movement prediction. `survive-world-art.js` generates terrain, layered tree
+movement prediction. The sky dome has its own material so its lower hemisphere uses the same horizon color as the upper sky. `survive-world-art.js` generates terrain, layered tree
 crowns, underbrush and actor
 meshes. `survive-world-materials.js` loads original grass, path, mossy stone,
 bark and foliage images from `static/images/survive` into WebGL textures.
@@ -278,6 +319,8 @@ The fishing bank groups textured rocks, driftwood and bent reeds around the dock
 leaving the central approach open. These props share the static scenery buffer.
 Sand extends below the ocean surface and darkens near the waterline.
 `survive-world-renderer.js` owns WebGL buffers, lighting, fog and disposal.
+After uploading the scenery it keeps the GPU buffer and its vertex count.
+Renderer initialization rebuilds the scenery when a new context is needed.
 The starting campfire uses one camera-facing quad for soft flames and embers.
 Local firelight falls off around the pit, and reduced motion freezes the effect.
 `survive-dynamic-mesh.js` reuses typed vertex and GPU buffer capacity across frames.
@@ -285,6 +328,7 @@ Local firelight falls off around the pit, and reduced motion freezes the effect.
 sequenced presence pulses, timeout/backoff, player labels and frame/listener cleanup.
 Nearby survivors render their confirmed main weapon, engagement and guard stance
 from the presence response. Standing combat poses stay visible with reduced motion.
+Equipment and weapon item details display the server-provided automatic attack delay.
 Fishing projects a line and bite cue on the water and offers Reel In during the
 server-timed window. The bobber remains visible when reduced motion is enabled.
 The connection label uses the island-wide online count, independent of nearby poses.
@@ -296,7 +340,7 @@ does not make the local adventurer swing.
 constants in `lib/api.js`; it never computes survival rewards. The SVG scene remains
 the fallback for unavailable/lost WebGL. Labels use text nodes, never HTML.
 
-`survive-world-feedback.js` renders the current enemy name, health and marker.
+`survive-world-feedback.js` renders the current enemy name, health and marker. Its heading distinguishes an available Engage from active automatic attacks.
 The Chat log is the only surface for command results. Roaming animals interpolate
 between server poses and approach the player visually on engagement.
 `survive-action-pose.js` maps confirmed commands to timed body and tool poses.
@@ -338,3 +382,20 @@ the neighboring menu control.
 
 Arrow keys move between available buttons and summaries within the active
 Survive menu panel, including the Main weapon picker.
+
+Shared enemies use the attention leader's survivor ID to face that fighter's
+interpolated pose. If the ally's pose is outside the visible area, the enemy
+keeps its encounter heading.
+
+Shared combat uses the acknowledged enemy position for both fighters.
+Personal encounters retain the local approach animation.
+
+Check stays available on a selected target during automatic combat. It reports
+the enemy's current health and threat description in the chat log.
+
+The Items panel confirms a permanent discard and shows the camp pack upgrade.
+The server owns the pack capacity and validates the selected item.
+
+The Survive camp menu lets players offer, review, and counter trades for supplies or packed weapons. Trade terms arrive through the normal survivor snapshot, and trade feedback goes to the participant's in-world chat log, including expiry or a partner leaving the camp roster.
+
+The Trade menu uses the server-confirmed range flags in the survivor snapshot to filter recipients and to show when an open trade partner is out of range.

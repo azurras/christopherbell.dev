@@ -14,6 +14,7 @@ import dev.christopherbell.survive.model.SurviveSnapshot.Phase;
 import dev.christopherbell.survive.model.SurviveSnapshot.Recipient;
 import dev.christopherbell.survive.model.SurviveSnapshot.Status;
 import dev.christopherbell.survive.model.SurviveStrike;
+import dev.christopherbell.survive.model.SurviveTrade;
 import dev.christopherbell.survive.model.SurviveWeapon;
 import dev.christopherbell.survive.model.SurviveWaystation;
 import dev.christopherbell.survive.model.SurviveWaystation.Assignment;
@@ -40,7 +41,8 @@ import java.util.function.Supplier;
  * loads the world, in the order they happened.
  */
 final class SurviveWorld {
-  static final int INVENTORY_CAPACITY = 10;
+  private static final int PACK_UPGRADE_WOOD = 4;
+  private static final int PACK_UPGRADE_STONE = 2;
   static final int BEDS_PER_SHELTER = 2;
   private static final int MAX_EVENTS = 30;
   private static final int MAX_STRUCTURES = 1000;
@@ -48,7 +50,6 @@ final class SurviveWorld {
   private static final int NIGHTS_PER_RAID_WEEK = 7;
   private static final int RAID_INJURY_TO_SLEEPERS = 2;
   private static final Duration SLEEP_PER_HEALTH = Duration.ofMinutes(2);
-  private static final Duration STRIKE_INTERVAL = Duration.ofSeconds(3);
   private static final int SKILL_COST = 100;
   private static final String HEAVY_STRIKE = "Heavy Strike";
   private static final String CRUSHING_BLOW = "Crushing Blow";
@@ -62,6 +63,7 @@ final class SurviveWorld {
   private static final Duration RAID_WINDOW = Duration.ofSeconds(60);
   final Map<String, SurvivePlayer> players = new LinkedHashMap<>();
   final SurviveParties parties = new SurviveParties();
+  final Map<String, SurviveTrade> trades = new LinkedHashMap<>();
   private final Map<String, SurviveFieldFight> fieldFights = new LinkedHashMap<>();
   private final ArrayDeque<String> events = new ArrayDeque<>();
   private int shelters;
@@ -88,6 +90,7 @@ final class SurviveWorld {
     world.activeRaidNight = saved.activeRaidNight();
     world.events.addAll(saved.events());
     world.parties.restore(saved.parties());
+    saved.trades().forEach(trade -> world.trades.put(trade.id(), trade));
     for (var fight : saved.fieldFights()) {
       world.fieldFights.put(fight.routeId(), fight);
     }
@@ -114,6 +117,7 @@ final class SurviveWorld {
       player.combatOutcome = stored.combatOutcome();
       player.weapon = stored.weapon();
       player.weaponDurability = stored.weaponDurability();
+      player.packExpansions = stored.packExpansions();
       player.packedWeapons.addAll(stored.packedWeapons());
       player.fishing = stored.fishing();
       player.guarding = stored.guarding();
@@ -135,21 +139,27 @@ final class SurviveWorld {
           player.status, player.revision, player.message, player.stone, player.hunger, player.enemy,
           player.weapon, player.weaponDurability, player.guarding, player.sleptAt, player.struckFirst,
           player.nextStrikeAt, player.tacticalPoints, player.defending, player.combatOutcome,
-          player.activeFullnessMilliseconds, player.waystationAssignment, player.packedWeapons, player.lastStrike, player.fishing);
+          player.activeFullnessMilliseconds, player.waystationAssignment, player.packedWeapons, player.lastStrike, player.fishing, player.packExpansions);
     }).toList();
     return new SurviveSavedWorld("shared", storageVersion, revision, shelters, boats, List.copyOf(events),
-        storedPlayers, settledBoundaries, activeRaidNight, parties.save(), List.copyOf(fieldFights.values()));
+        storedPlayers, settledBoundaries, activeRaidNight, parties.save(), List.copyOf(fieldFights.values()), List.copyOf(trades.values()));
   }
 
-  SurviveSnapshot snapshotFor(SurvivePlayer player, Instant now, Instant activeDeadline) {
+  SurviveSnapshot snapshotFor(SurvivePlayer player, Instant now, Instant activeDeadline, SurvivePresence presence) {
+    return snapshotFor(player, now, activeDeadline, presence, null);
+  }
+
+  SurviveSnapshot snapshotFor(SurvivePlayer player, Instant now, Instant activeDeadline, SurvivePresence presence,
+      SurviveWildlife.Animal fieldEncounter) {
     return new SurviveSnapshot(player.name, player.health, player.strength, player.stamina,
         player.experience, player.experienceToNextLevel, player.wood, player.food,
-        INVENTORY_CAPACITY, player.enemyHealth, player.status, player.revision, revision,
+        player.inventoryCapacity(), player.enemyHealth, player.status, player.revision, revision,
         shelters, boats, players.values().stream().filter(survivor -> survivor.lastSeen.isAfter(activeDeadline)).map(survivor -> survivor.name).toList(),
         List.copyOf(events), actionsFor(player, now), player.message, player.survivorId,
         player.status == Status.EXPLORING ? players.values().stream()
             .filter(recipient -> recipient != player && recipient.status == Status.EXPLORING && recipient.lastSeen.isAfter(activeDeadline))
-            .map(recipient -> new Recipient(recipient.survivorId, recipient.name)).toList() : List.of(), player.accountId != null,
+            .map(recipient -> new Recipient(recipient.survivorId, recipient.name,
+                presence.withinTradeRange(player.survivorId, recipient.survivorId, now))).toList() : List.of(), player.accountId != null,
         SurviveClock.phaseAt(now), SurviveClock.dayAt(now), SurviveClock.secondsToNextPhaseAt(now),
         player.hunger, player.stone, player.weapon, player.weaponDurability, player.enemy,
         bedsInUse(), shelters * BEDS_PER_SHELTER, player.guarding,
@@ -157,8 +167,9 @@ final class SurviveWorld {
         player.tacticalPoints, player.defending, player.combatOutcome, parties.viewFor(player, players.values(), now),
         weaponSkillFor(player.weapon), SurviveWaystation.KEEPER, player.waystationAssignment,
         player.packedWeapons.stream().map(SurviveSnapshot.WeaponChoice::from).toList(),
-        player.fishing == null ? null : player.fishing.timingAt(now),
-        player.lastStrike != null && player.lastStrike.visibleAt(now) ? player.lastStrike : null, enemyAttentionFor(player, now));
+        player.fishing == null ? null : player.fishing.timingAt(now), player.attackDelayMilliseconds(),
+        player.lastStrike != null && player.lastStrike.visibleAt(now) ? player.lastStrike : null, enemyAttentionFor(player, now),
+        tradeView(player, now), fieldEncounter);
   }
 
   /** Settles elapsed fights even when their participants did not send any requests. */
@@ -171,9 +182,9 @@ final class SurviveWorld {
       for (int round = 0; round < MAX_ELAPSED_ROUNDS && player.nextStrikeAt != null
           && !player.nextStrikeAt.isAfter(now); round++) {
         var strikeAt = player.nextStrikeAt;
-        player.nextStrikeAt = strikeAt.plus(STRIKE_INTERVAL);
         player.tacticalPoints = Math.min(MAX_TACTICAL_POINTS, player.tacticalPoints + 50);
         String outcome = attack(player, (player.attackDamage() + 1) / 2, null, strikeAt);
+        scheduleNextStrike(player, strikeAt);
         recordAction(player, outcome, true);
         changed = true;
       }
@@ -246,6 +257,67 @@ final class SurviveWorld {
     }
   }
 
+  /** Releases expired offers and offers whose participants no longer exist. */
+  boolean settleTradesUntil(Instant now) {
+    if (trades.isEmpty()) {
+      return false;
+    }
+    var survivorsById = new LinkedHashMap<String, SurvivePlayer>();
+    players.values().forEach(player -> survivorsById.put(player.survivorId, player));
+    return trades.values().removeIf(offer -> {
+      var sender = survivorsById.get(offer.senderId());
+      var recipient = survivorsById.get(offer.recipientId());
+      if (sender == null || recipient == null) {
+        var remaining = sender == null ? recipient : sender;
+        if (remaining != null) {
+          recordTradeMessage(remaining, "Your trade partner left camp. The trade offer ended.");
+        }
+        return true;
+      }
+      if (!now.isBefore(offer.expiresAt())) {
+        recordTradeMessage(sender, "The trade offer expired.");
+        recordTradeMessage(recipient, "The trade offer expired.");
+        return true;
+      }
+      return false;
+    });
+  }
+
+  private SurviveTrade.View tradeView(SurvivePlayer player, Instant now) {
+    return trades.values().stream()
+        .filter(offer -> offer.involves(player.survivorId) && now.isBefore(offer.expiresAt()))
+        .findFirst().flatMap(offer -> players.values().stream()
+            .filter(other -> other != player && offer.involves(other.survivorId))
+            .findFirst().map(other -> new SurviveTrade.View(offer, other.name, other.survivorId.equals(offer.senderId()))))
+        .orElse(null);
+  }
+
+  void recordTradeMessage(SurvivePlayer player, String message) {
+    player.message = message;
+    player.revision++;
+  }
+
+  /** Swaps both stacks after the service validates both packs. */
+  void completeTrade(SurviveTrade offer, SurvivePlayer sender, SurvivePlayer recipient) {
+    offer.offeredLots().forEach(lot -> transferTradeLot(sender, recipient, lot));
+    offer.requestedLots().forEach(lot -> transferTradeLot(recipient, sender, lot));
+    trades.remove(offer.id());
+    recordTradeMessage(sender, "You traded " + SurviveTrade.describe(offer.offeredLots()) + " for " + SurviveTrade.describe(offer.requestedLots())
+        + " with " + recipient.name + ".");
+    recordTradeMessage(recipient, "You traded " + SurviveTrade.describe(offer.requestedLots()) + " for " + SurviveTrade.describe(offer.offeredLots())
+        + " with " + sender.name + ".");
+  }
+
+  private static void transferTradeLot(SurvivePlayer sender, SurvivePlayer recipient, SurviveTrade.Lot lot) {
+    if (lot.packedWeapon() == null) {
+      addSupplies(sender, lot.resource(), -lot.quantity());
+      addSupplies(recipient, lot.resource(), lot.quantity());
+    } else {
+      sender.packedWeapons.remove(lot.packedWeapon());
+      recipient.packedWeapons.add(lot.packedWeapon());
+    }
+  }
+
   /** Applies a previously validated gift while the service holds the world's monitor. */
   void giveSupplies(SurvivePlayer sender, SurvivePlayer recipient, SurviveResource resource, int quantity) {
     addSupplies(sender, resource, -quantity);
@@ -256,6 +328,17 @@ final class SurviveWorld {
     sender.revision++;
     recipient.revision++;
     recordEvent(sender.name + " gave " + supplies + " to " + recipient.name + ".");
+  }
+
+  /** Discard one previously validated pack entry and publish the result. */
+  void dropItem(SurvivePlayer player, SurviveResource resource, SurvivePackedWeapon weapon) {
+    if (resource != null) {
+      addSupplies(player, resource, -1);
+      recordAction(player, "You dropped one " + resource.name().toLowerCase(Locale.ROOT) + ".", false);
+    } else {
+      player.packedWeapons.remove(weapon);
+      recordAction(player, "You dropped your " + weapon.weapon().displayName() + ".", false);
+    }
   }
 
   /** Supplies a survivor holds of one resource. */
@@ -307,6 +390,13 @@ final class SurviveWorld {
       case TALK_WAYSTATION -> talkAtWaystation(player);
       case EQUIP_WEAPON -> equipWeapon(player, selectedWeapon);
       case STOW_WEAPON -> stowWeapon(player);
+      case EXPAND_PACK -> {
+        player.wood -= PACK_UPGRADE_WOOD;
+        player.stone -= PACK_UPGRADE_STONE;
+        player.packExpansions++;
+        yield "Your pack now holds " + player.inventoryCapacity() + " items.";
+      }
+      case DROP_ITEM -> throw new IllegalArgumentException("Drop requires a selected item.");
     };
     if (action == SurviveAction.FLEE) {
       removeFromFieldFight(player);
@@ -360,6 +450,13 @@ final class SurviveWorld {
     }
     if (!player.packedWeapons.isEmpty()) {
       actions.add(SurviveAction.EQUIP_WEAPON);
+    }
+    if (player.inventoryCount() > 0) {
+      actions.add(SurviveAction.DROP_ITEM);
+    }
+    if (player.packExpansions < SurviveSavedWorld.Player.MAX_PACK_EXPANSIONS
+        && player.wood >= PACK_UPGRADE_WOOD && player.stone >= PACK_UPGRADE_STONE) {
+      actions.add(SurviveAction.EXPAND_PACK);
     }
     if (player.wood >= 5 && shelters < MAX_STRUCTURES) {
       actions.add(SurviveAction.BUILD_SHELTER);
@@ -543,8 +640,7 @@ final class SurviveWorld {
 
   private static String revealAnimal(SurvivePlayer player, SurviveEnemy animal) {
     player.startFighting(animal);
-    return "A wild " + animal.displayName() + " appears! It has " + animal.health()
-        + " health. Select it to check or engage, or flee to camp.";
+    return "You spot a " + animal.displayName() + " with " + animal.health() + " health.";
   }
 
   private static String fish(SurvivePlayer player, IntSupplier rollPercent) {
@@ -693,9 +789,9 @@ final class SurviveWorld {
           break;
         }
         var strikeAt = attacker.nextStrikeAt;
-        attacker.nextStrikeAt = strikeAt.plus(STRIKE_INTERVAL);
         attacker.tacticalPoints = Math.min(MAX_TACTICAL_POINTS, attacker.tacticalPoints + 50);
         recordAction(attacker, strikeFieldEnemy(fight, attacker, (attacker.attackDamage() + 1) / 2, null, strikeAt), true);
+        scheduleNextStrike(attacker, strikeAt);
         changed = true;
       }
     }
@@ -778,7 +874,7 @@ final class SurviveWorld {
       return null;
     }
     return leadingFighter(fight, fighters, fight.enmity(), now)
-        .map(leader -> new SurviveSnapshot.EnemyAttention(leader.name, leader == viewer)).orElse(null);
+        .map(leader -> new SurviveSnapshot.EnemyAttention(leader.survivorId, leader.name, leader == viewer)).orElse(null);
   }
 
   private static Optional<SurvivePlayer> leadingFighter(
@@ -849,7 +945,7 @@ final class SurviveWorld {
       }
       case ACTIVE -> "North Gate Patrol: Land a hit and survive a victory in a shared party fight.";
       case RETURN -> {
-        if (INVENTORY_CAPACITY - survivor.inventoryCount() < 2) {
+        if (survivor.inventoryCapacity() - survivor.inventoryCount() < 2) {
           yield "North Gate Patrol: Free two inventory slots to claim your reward.";
         }
         survivor.food += 2;
@@ -862,7 +958,7 @@ final class SurviveWorld {
   }
 
   private static int awardFieldFood(SurvivePlayer player, int availableFood) {
-    int food = Math.min(availableFood, INVENTORY_CAPACITY - player.inventoryCount());
+    int food = Math.min(availableFood, player.inventoryCapacity() - player.inventoryCount());
     player.food += food;
     return food;
   }
@@ -879,7 +975,7 @@ final class SurviveWorld {
   }
 
   private static String engage(SurvivePlayer player, Instant now) {
-    player.nextStrikeAt = now.plus(STRIKE_INTERVAL);
+    player.nextStrikeAt = now.plusMillis(player.attackDelayMilliseconds());
     player.combatOutcome = null;
     return "You engage the " + player.enemy.displayName() + ". Attacks continue while you are away.";
   }
@@ -901,8 +997,16 @@ final class SurviveWorld {
   private String useWeaponSkill(SurvivePlayer player, Instant now) {
     String skill = weaponSkillFor(player.weapon);
     player.tacticalPoints -= SKILL_COST;
-    player.nextStrikeAt = now.plus(STRIKE_INTERVAL);
-    return attack(player, player.attackDamage() + 2, skill, now);
+    String outcome = attack(player, player.attackDamage() + 2, skill, now);
+    scheduleNextStrike(player, now);
+    return outcome;
+  }
+
+  /** Recompute after impact so a broken weapon uses the unarmed delay on the next round. */
+  private static void scheduleNextStrike(SurvivePlayer player, Instant strikeAt) {
+    if (player.nextStrikeAt != null) {
+      player.nextStrikeAt = strikeAt.plusMillis(player.attackDelayMilliseconds());
+    }
   }
 
   private static String weaponSkillFor(SurviveWeapon weapon) {
@@ -947,7 +1051,7 @@ final class SurviveWorld {
       return hit + damage + " damage." + biteNote + weaponNote;
     }
     player.stopFighting();
-    int foodGained = Math.min(enemy.foodReward(), INVENTORY_CAPACITY - player.inventoryCount());
+    int foodGained = Math.min(enemy.foodReward(), player.inventoryCapacity() - player.inventoryCount());
     player.food += foodGained;
     String reward = enemy == SurviveEnemy.RAIDER ? "" : foodGained == 0
         ? " Your full inventory could not hold its food."

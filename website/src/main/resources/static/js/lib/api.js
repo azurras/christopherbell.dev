@@ -12,12 +12,15 @@ function discoveryPageUrl(path, cursor, size) {
  * Keep endpoints here to avoid repetition and make upgrades simple.
  */
 export const API = {
+  diskFeatures: '/api/disk-features',
   survive: {
     movement: '/api/survive/v1/movement',
     leaveIsland: '/api/survive/v1/movement/leave',
     game: '/api/survive/v1/game',
     actions: '/api/survive/v1/actions',
     gifts: '/api/survive/v1/gifts',
+    trades: '/api/survive/v1/trades',
+    tradeReply: '/api/survive/v1/trades/reply',
     party: '/api/survive/v1/party',
   },
   siteMonitor: {

@@ -30,9 +30,9 @@ Owns application-wide Spring and web infrastructure.
   cache. Operators normally leave `ASSET_VERSION` unset; it is available only
   as an explicit emergency cache-namespace override.
 - Public tool pages such as `/zip-coordinates`.
-- The public `/command-center` route serves only a data-free page shell. No
-  `/api/admin/command-center/**` route is public; every API method requires both
-  ADMIN JWT authority and a fresh persisted ADMIN, ACTIVE account.
+- The public `/command-center` route redirects to the data-free Back Office shell.
+  Each `/api/admin/command-center/**` method requires ADMIN JWT authority and a
+  fresh persisted ADMIN, ACTIVE account.
 - Public read-only WFL routes, including nearby restaurant lookup by browser
   coordinates or ZIP code.
 - JWT authentication filter wiring under `security`. Explicit bearer headers

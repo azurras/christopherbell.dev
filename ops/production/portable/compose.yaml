@@ -1,0 +1,113 @@
+services:
+  mongo:
+    image: mongo@sha256:c4089dd2455d3fb673b8858c9db4bba193eb0e9b92abeb7db3b820cf9b393f05
+    restart: unless-stopped
+    command: [mongod, --bind_ip, 127.0.0.1, --port, '27017']
+    ports:
+      - '127.0.0.1:${CBELL_HTTP_PORT:-18085}:8080'
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    stop_grace_period: 30s
+
+  prepare-storage:
+    image: ${CBELL_WEBSITE_IMAGE:?Set a verified website image}
+    user: '0:0'
+    network_mode: none
+    read_only: true
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        install -d -m 0700 -o 10001 -g 10001 /state/logs /state/shared /state/private /state/music
+        chmod 0755 /control
+    volumes:
+      - website-state:/state
+      - writer-control:/control
+
+  website:
+    image: ${CBELL_WEBSITE_IMAGE:?Set a verified website image}
+    user: '10001:10001'
+    network_mode: service:mongo
+    restart: unless-stopped
+    read_only: true
+    depends_on:
+      mongo:
+        condition: service_healthy
+      prepare-storage:
+        condition: service_completed_successfully
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ "$$(cat /control/owner 2>/dev/null || true)" != "linux $$GIT_COMMIT" ]; then
+          echo 'Website writer is held' >&2
+          exit 78
+        fi
+        exec java -jar /app/website.jar
+    env_file:
+      - path: ./website.env
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_MONGODB_URI: mongodb://127.0.0.1:27017/christopherbell
+      COMMAND_CENTER_ENABLED: 'false'
+      COMMAND_CENTER_ACTIONS_MODE: SIMULATED
+      COMMAND_CENTER_SENSOR_LIBRARIES_ENABLED: 'false'
+      LOGGING_FILE_NAME: /state/logs/application.json.log
+      APP_SHARED_FOLDER_ROOT: /state/shared
+      APP_SHARED_FOLDER_SYSTEM_ROOT: /state/private
+      APP_MUSIC_ROOT: /state/music
+      JAVA_TOOL_OPTIONS: -Djna.tmpdir=/native
+    volumes:
+      - website-state:/state
+      - writer-control:/control:ro
+    tmpfs:
+      - /tmp:rw,size=128m,mode=1777
+      - /native:rw,exec,size=16m,uid=10001,gid=10001,mode=0700
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" == 'HTTP/1.1 200 '* ]]
+      timeout: 4s
+      interval: 10s
+      retries: 12
+
+  writer-control:
+    profiles: [operator]
+    image: ${CBELL_WEBSITE_IMAGE:?Set a verified website image}
+    user: '0:0'
+    network_mode: none
+    read_only: true
+    entrypoint: [/bin/sh, -ec]
+    command: ['cat /control/owner']
+    volumes:
+      - writer-control:/control
+
+  cloudflared:
+    profiles: [ingress]
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: [tunnel, --no-autoupdate, run]
+    restart: unless-stopped
+    depends_on:
+      website:
+        condition: service_healthy
+    env_file:
+      - path: ./tunnel.env
+        required: false
+        format: raw
+
+volumes:
+  mongo-data:
+  mongo-config:
+  website-state:
+  writer-control:

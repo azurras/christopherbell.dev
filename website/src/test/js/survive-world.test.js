@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advancePosition, actionsAt, cameraMatrix, LANDMARKS, projectPoint, targetActionsFor } from '../../main/resources/static/js/survive-world-model.js';
+import { advancePosition, actionsAt, cameraMatrix, enemyFacing, LANDMARKS, projectPoint, targetActionsFor } from '../../main/resources/static/js/survive-world-model.js';
 
 test('the island offers Check and Engage after selection and weapon skills only when confirmed', () => {
   const encounter = { status: 'COMBAT', actions: ['ATTACK', 'ENGAGE', 'DEFEND', 'FLEE'] };
@@ -8,9 +8,9 @@ test('the island offers Check and Engage after selection and weapon skills only 
   assert.deepEqual(targetActionsFor(encounter, true), ['CHECK_TARGET', 'ENGAGE', 'FLEE']);
   const engaged = { ...encounter, nextStrikeAt: '2026-11-05T14:00:00Z',
     actions: ['DISENGAGE', 'DEFEND', 'FLEE'] };
-  assert.deepEqual(targetActionsFor(engaged, true), ['DEFEND', 'DISENGAGE', 'FLEE']);
+  assert.deepEqual(targetActionsFor(engaged, true), ['DEFEND', 'CHECK_TARGET', 'DISENGAGE', 'FLEE']);
   assert.deepEqual(targetActionsFor({ ...engaged, actions: [...engaged.actions, 'WEAPON_SKILL'] }, true),
-    ['WEAPON_SKILL', 'DEFEND', 'DISENGAGE', 'FLEE']);
+    ['WEAPON_SKILL', 'DEFEND', 'CHECK_TARGET', 'DISENGAGE', 'FLEE']);
 });
 import { mountSurviveWorld } from '../../main/resources/static/js/survive-world.js';
 
@@ -191,6 +191,53 @@ test('zoom resets and a locked camera tracks the acknowledged enemy without orbi
   } finally { world.dispose(); }
 });
 
+test('F8 selects the closest visible field target and lock follows its identity into combat', async () => {
+  const fixture = worldFixture();
+  const animals = [
+    { id: 'far', kind: 'HOG', x: -7, z: -7 },
+    { id: 'behind', kind: 'HOG', x: 0, z: 1 },
+    { id: 'near', kind: 'HOG', x: -3, z: -4 },
+  ];
+  const byId = id => fixture.documentRoot.getElementById(id);
+  const press = code => byId('surviveWorldCanvas').emit('keydown', { code, preventDefault() {} });
+  let selectedId;
+  let cameraYaw;
+  const actions = [];
+  const world = mountSurviveWorld(fixture.documentRoot, async () => ({
+    self: { survivorId: 'alice', x: 0, z: 0, heading: 0, sequence: 1 }, others: [], accepted: true, wildlife: animals,
+  }), action => actions.push(action), () => ({ ...fixture.renderer, draw(...args) {
+    cameraYaw = args[1];
+    selectedId = args.at(-1);
+    return { project: ([, , z]) => ({ visible: z < 0, x: 0, y: 0 }) };
+  } }));
+  try {
+    byId('surviveWorldActions').hidden = true;
+    world.setState(worldState);
+    fixture.frame(0);
+    await new Promise(resolve => setImmediate(resolve));
+    fixture.frame(16);
+    press('F8');
+    fixture.frame(32);
+    assert.equal(selectedId, 'near');
+    assert.equal(byId('surviveWorldActions').hidden, true);
+    press('KeyL');
+    press('Numpad0');
+    world.setState({ ...worldState, revision: 2 });
+    fixture.frame(48);
+    assert.equal(selectedId, 'near');
+    assert.equal(cameraYaw, Math.atan2(3, 4));
+    const combat = { ...worldState, status: 'COMBAT', enemy: 'HOG', enemyHealth: 5 };
+    world.setState({ ...combat, fieldEncounter: { ...animals[2], x: -4, z: -3, claimed: true } });
+    fixture.frame(64);
+    assert.equal(cameraYaw, Math.atan2(4, 3));
+    world.setState({ ...combat, fieldEncounter: animals[0] });
+    press('KeyR');
+    fixture.frame(80);
+    assert.equal(cameraYaw, Math.atan2(4, 3) + 0.12);
+    assert.deepEqual(actions, []);
+  } finally { world.dispose(); }
+});
+
 test('field targeting sends the selected creature ID after a fresh movement pulse', async () => {
   const fixture = worldFixture();
   const sent = [];
@@ -216,11 +263,102 @@ test('field targeting sends the selected creature ID after a fresh movement puls
     fixture.frame(16);
     press('Tab');
     press('Tab');
+    press('Tab');
+    press('Tab');
     press('Enter');
     assert.deepEqual(commands.children.map(button => button.textContent), ['Check', 'Engage']);
     commands.emit('click', { target: { closest: () => commands.children[1] } });
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(sent, [['ENGAGE', 'selected-hog']]);
+  } finally { world.dispose(); }
+});
+
+test('a field encounter keeps one selected animal before the next movement reply', async () => {
+  const fixture = worldFixture();
+  const hog = { id: 'meadow-hog', kind: 'HOG', x: -3, z: 2, heading: 0 };
+  const otherHog = { ...hog, id: 'shore-hog', x: 9 };
+  let drawn;
+  const world = mountSurviveWorld(fixture.documentRoot, async () => ({
+    self: { survivorId: 'alice', sequence: 1, x: 0, z: 0, heading: 0 }, others: [], accepted: true, wildlife: [hog, otherHog],
+  }), () => {}, () => ({ ...fixture.renderer,
+    draw(_pose, _yaw, _state, _others, _time, wildlife, enemy) {
+      drawn = { ids: wildlife.map(animal => animal.id), enemy };
+      return { project: () => ({ visible: true, x: 0, y: 0 }) };
+    },
+  }));
+  const byId = id => fixture.documentRoot.getElementById(id);
+  try {
+    world.setState(worldState);
+    fixture.frame(0);
+    await new Promise(resolve => setImmediate(resolve));
+    byId('surviveWorldLabels').emit('click', { target: { closest: () => ({ dataset: { fieldTarget: hog.id } }) } });
+    const combat = { ...worldState, status: 'COMBAT', fieldEncounter: hog, enemy: 'HOG', enemyHealth: 5, actions: ['ENGAGE', 'FLEE'] };
+    world.setState(combat);
+    fixture.frame(16);
+    assert.deepEqual(drawn.ids, [otherHog.id]);
+    assert.deepEqual(drawn.enemy, hog);
+    assert.equal(byId('surviveWorldEnemyMarker').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(byId('surviveWorldActions').children.map(b => b.dataset.worldAction), ['CHECK_TARGET', 'ENGAGE', 'FLEE']);
+    assert.ok(!byId('surviveWorldLabels').children.some(label => label.dataset.fieldTarget === hog.id));
+  } finally { world.dispose(); }
+});
+
+test('an aggro pulse keeps the attacker in view until the combat reply takes over', async () => {
+  const fixture = worldFixture();
+  const wolf = { id: 'pine-wolf', kind: 'WOLF', x: -3, z: 4 };
+  let frame;
+  const world = mountSurviveWorld(fixture.documentRoot, async () => ({
+    self: { survivorId: 'alice', status: 'COMBAT', sequence: 1, x: 0, z: 0, heading: 0 },
+    others: [], accepted: true, wildlife: [], encounter: wolf,
+  }), () => {}, () => ({ ...fixture.renderer,
+    draw(_pose, _yaw, _state, _others, _time, animals, enemy) {
+      frame = { ids: animals.map(animal => animal.id), enemy };
+      return { project: () => ({ visible: true, x: 0, y: 0 }) };
+    },
+  }));
+  try {
+    world.setState(worldState);
+    fixture.frame(0);
+    await new Promise(resolve => setImmediate(resolve));
+    fixture.frame(16);
+    assert.deepEqual(frame.ids, [wolf.id]);
+    world.setState({ ...worldState, status: 'COMBAT', fieldEncounter: wolf, enemy: 'WOLF', enemyHealth: 8, nextStrikeAt: 'now' });
+    fixture.frame(32);
+    assert.deepEqual(frame.ids, []);
+    assert.equal(frame.enemy.id, wolf.id);
+  } finally { world.dispose(); }
+});
+
+test('clicking a visible body selects it while an orbit drag or a miss leaves selection alone', async () => {
+  const fixture = worldFixture();
+  const hog = { id: 'meadow-hog', kind: 'HOG', x: -2, z: 1 };
+  const picked = [];
+  const world = mountSurviveWorld(fixture.documentRoot, async () => ({
+    self: { survivorId: 'alice', sequence: 1, x: 0, z: 0, heading: 0 }, others: [], accepted: true, wildlife: [hog],
+  }), () => {}, () => ({ ...fixture.renderer,
+    pickTarget(x, y) { picked.push([x, y]); return x === 40 && y === 30 ? hog.id : null; },
+  }));
+  const byId = id => fixture.documentRoot.getElementById(id);
+  const canvas = byId('surviveWorldCanvas');
+  const commands = byId('surviveWorldActions');
+  const point = (type, x, y) => canvas.emit(type, { pointerId: 1, button: 0, clientX: x, clientY: y });
+  try {
+    commands.hidden = true;
+    world.setState(worldState);
+    fixture.frame(0);
+    await new Promise(resolve => setImmediate(resolve));
+    point('pointerdown', 40, 30);
+    point('pointermove', 52, 30);
+    point('pointerup', 40, 30);
+    assert.deepEqual(picked, []);
+    point('pointerdown', 95, 3);
+    point('pointerup', 95, 3);
+    assert.equal(commands.hidden, true);
+    point('pointerdown', 40, 30);
+    point('pointerup', 40, 30);
+    assert.deepEqual(picked, [[95, 3], [40, 30]]);
+    assert.deepEqual(commands.children.map(b => b.dataset.worldAction), ['CHECK_TARGET', 'ENGAGE']);
+    assert.equal(commands.hidden, false);
   } finally { world.dispose(); }
 });
 
@@ -378,6 +516,42 @@ test('Arrow Down moves from the Main weapon row to an available weapon choice', 
   try {
     shell.emit('keydown', { code: 'ArrowDown', target: main, preventDefault() {} });
     assert.equal(focused, weapon);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('shared enemies face the server-selected survivor by identity', () => {
+  const enemy = { x: 0, z: 0, heading: Math.PI };
+  const local = { x: 0, z: 4 };
+  const others = [{ survivorId: 'other', x: 4, z: 0 }, { survivorId: 'guard', x: -4, z: 0 }];
+  assert.equal(enemyFacing(enemy, local, others, { self: false, survivorId: 'guard' }), -Math.PI / 2);
+  assert.equal(enemyFacing(enemy, local, [], { self: false, survivorId: 'guard' }), Math.PI);
+  assert.equal(enemyFacing(enemy, local, others, { self: true, survivorId: 'scout' }), 0);
+  assert.equal(enemyFacing(enemy, local, others, null), 0);
+});
+
+test('a shared enemy stays at its acknowledged position as the local fighter engages', async () => {
+  const fixture = worldFixture();
+  const encounter = { id: 'ridge-bear', x: -4, z: -4, claimed: true };
+  const drawn = [];
+  const world = mountSurviveWorld(fixture.documentRoot, async () => ({
+    self: { survivorId: 'alice', x: 0, z: 0, heading: 0, sequence: 1, status: 'COMBAT' },
+    others: [], accepted: true, encounter,
+  }), () => {}, () => ({
+    ...fixture.renderer,
+    draw(_position, _yaw, _state, _others, _time, _wildlife, enemy) {
+      drawn.push(enemy);
+      return { project: () => ({ visible: false }) };
+    },
+  }));
+  try {
+    world.setState({ ...worldState, status: 'COMBAT', enemy: 'BEAR', nextStrikeAt: '2026-11-05T14:00:00Z' });
+    fixture.frame(0);
+    await new Promise(resolve => setImmediate(resolve));
+    fixture.frame(16);
+    fixture.frame(1800);
+    assert.deepEqual(drawn.at(-1), encounter);
   } finally {
     world.dispose();
   }

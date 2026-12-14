@@ -2,6 +2,7 @@ Import-Module (Join-Path $PSScriptRoot '..\modules\Production.Common.psm1') -Glo
 Import-Module (Join-Path $PSScriptRoot '..\modules\Production.WriterStart.psm1') -Global -Force
 Import-Module (Join-Path $PSScriptRoot '..\modules\Production.Install.psm1') -Global -Force
 Import-Module (Join-Path $PSScriptRoot '..\modules\Production.MusicRuntime.psm1') -Global -Force
+Import-Module (Join-Path $PSScriptRoot '..\modules\Production.SharedFolder.psm1') -Global -Force
 Import-Module (Join-Path $PSScriptRoot '..\modules\Production.Deploy.psm1') -Force
 
 Describe 'native Windows deployment' {
@@ -233,6 +234,7 @@ Describe 'native Windows deployment' {
             Mock Enter-DeploymentLock { throw 'unsafe config-derived lock was reached' }
             Mock Read-ProductionMusicSchemaDirection { throw 'marker read must not run' }
             Mock New-ProductionBackup { throw 'database effect must not run' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { throw 'candidate effect must not run' }
             Mock Set-AtomicJunction { throw 'junction effect must not run' }
             Mock Start-Service { throw 'service effect must not run' }
@@ -1796,6 +1798,7 @@ Describe 'native Windows deployment' {
             Mock Resolve-OriginMainRelease { '0123456789abcdef0123456789abcdef01234567' }
             Mock New-ReleaseFromOriginMain { 'C:\data\releases\new' }
             Mock Get-JunctionTarget { 'C:\data\releases\1111111111111111111111111111111111111111' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { [void]$script:deployEvents.Add('candidate-cleaned') }
             Mock Switch-ProductionRelease { [void]$script:deployEvents.Add('live-writer-stop-and-cutover') }
             Mock Write-ProductionMusicSchemaDirection { }
@@ -1826,6 +1829,7 @@ Describe 'native Windows deployment' {
             Mock New-ReleaseFromOriginMain { 'C:\data\releases\target' }
             Mock Read-ProductionReleaseDomainSchema { 'TARGET' }
             Mock Get-JunctionTarget { 'C:\data\releases\1111111111111111111111111111111111111111' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { throw 'candidate must not run' }
 
             { Invoke-ProductionDeploy } | Should -Throw '*mongo-consolidate*'
@@ -1911,6 +1915,7 @@ Describe 'native Windows deployment' {
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$next" }
             Mock Read-ProductionReleaseMusicSchema { 'TARGET' }
             Mock Read-ProductionReleaseDomainSchema { 'TARGET' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { }
             Mock Switch-ProductionRelease { }
             Mock Write-ProductionMusicSchemaDirection { throw 'v2 deploy must not downgrade marker' }
@@ -1973,6 +1978,7 @@ Describe 'native Windows deployment' {
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$candidate" }
             Mock Read-ProductionReleaseMusicSchema { 'TARGET' }
             Mock Read-ProductionReleaseDomainSchema { 'TARGET' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { }
             Mock Ensure-ProductionWriterStartGuardUnderHeldLock { }
             Mock Stop-ProductionWebsiteService {
@@ -2058,6 +2064,7 @@ Describe 'native Windows deployment' {
             Mock Resolve-OriginMainRelease { $next }
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$next" }
             Mock Read-ProductionReleaseMusicSchema { 'LEGACY' }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { }
             Mock Switch-ProductionRelease { }
             Mock Remove-ExpiredReleases { }
@@ -2081,6 +2088,7 @@ Describe 'native Windows deployment' {
             Mock Read-ProductionMusicSchemaDirection { [pscustomobject]@{ state='LEGACY_ACTIVE_RECONCILIATION_REQUIRED'; targetRelease=$target; legacyRelease=$legacy } }
             Mock Resolve-OriginMainRelease { $target }
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$target" }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { [void]$events.Add('candidate') }
             Mock Assert-ReleasePath { $Release }
             Mock Get-JunctionTarget { "C:\data\releases\$legacy" }
@@ -2113,6 +2121,7 @@ Describe 'native Windows deployment' {
             Mock Read-ProductionMusicSchemaDirection { [pscustomobject]@{ state='LEGACY_ACTIVE_RECONCILIATION_REQUIRED'; targetRelease=$target; legacyRelease=$legacy } }
             Mock Resolve-OriginMainRelease { $target }
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$target" }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { }
             Mock Assert-ReleasePath { $Release }
             Mock Get-JunctionTarget { "C:\data\releases\$legacy" }
@@ -2266,6 +2275,7 @@ Describe 'native Windows deployment' {
             Mock Assert-ReleasePath { $Path }
             Mock Resolve-OriginMainRelease { $target }
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$target" }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { [void]$events.Add('candidate') }
             Mock Ensure-ProductionWriterStartGuardUnderHeldLock {
                 [void]$events.Add('guard-upgrade')
@@ -2430,6 +2440,7 @@ Describe 'native Windows deployment' {
             Mock Get-JunctionTarget { "C:\data\releases\$legacy" }
             Mock Resolve-OriginMainRelease { $target }
             Mock New-ReleaseFromOriginMain { "C:\data\releases\$target" }
+            Mock Install-SharedFolderRuntime { }
             Mock Invoke-CandidateReleaseValidation { }
             Mock Switch-ProductionRelease { }
             Mock Write-ProductionMusicSchemaDirection {

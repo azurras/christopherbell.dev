@@ -66,7 +66,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   let sequence = 0;
   let yaw = 0;
   let cameraZoom = 1;
-  let cameraLocked = false;
+  let lockedTargetId = null;
   let others = [];
   let wildlife = [];
   let encounter = null;
@@ -87,6 +87,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   let lastActionSignature = '';
   let lastActionsBlocked;
   let drag = null;
+  let leaveCanvasOnTab = false;
   let requestGeneration = 0;
   let desiredNameLabels = [];
 
@@ -124,6 +125,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   async function sendPulse() {
     if (pulsePromise || !isVisible() || disposed) return pulsePromise;
     const generation = requestGeneration;
+    const submittedState = state;
     const submitted = { ...position };
     const sentAt = Date.now();
     controller = new AbortController();
@@ -135,6 +137,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
           body: JSON.stringify({ ...submitted, sequence: ++sequence }),
         });
         if (disposed || generation !== requestGeneration) return;
+        if (submittedState.status !== state?.status || submittedState.fieldEncounter?.id !== state?.fieldEncounter?.id) return;
         if (!snapshot?.self || snapshot.self.survivorId !== state?.survivorId) throw new Error('The island session changed. Refresh your survivor.');
         sequence = Math.max(sequence, snapshot.self.sequence);
         confirmed = { x: snapshot.self.x, z: snapshot.self.z, heading: snapshot.self.heading };
@@ -151,13 +154,19 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
             strike: acceptRemoteStrike(previous?.strike, other.appearance?.strike, receivedAtSeconds) };
         });
         const previousWildlife = new Map(wildlife.map(animal => [animal.id, animal]));
-        wildlife = (snapshot.wildlife || []).map(animal => ({ ...animal,
+        const roaming = snapshot.wildlife || [];
+        // Aggro can arrive on the movement channel before the combat status refresh.
+        const fieldAnimals = state.status === 'EXPLORING' && snapshot.encounter && snapshot.self.status === 'COMBAT'
+          && !roaming.some(animal => animal.id === snapshot.encounter.id)
+          ? [...roaming, snapshot.encounter] : roaming;
+        const combatTarget = state.status === 'COMBAT' ? state.fieldEncounter ?? snapshot.encounter : null;
+        wildlife = fieldAnimals.filter(animal => animal.id !== combatTarget?.id).map(animal => ({ ...animal,
           drawX: previousWildlife.get(animal.id)?.drawX ?? animal.x,
           drawZ: previousWildlife.get(animal.id)?.drawZ ?? animal.z,
         }));
         if (fieldTargetId !== state.waystationKeeper?.id && !wildlife.some(animal => animal.id === fieldTargetId)) fieldTargetId = null;
-        if (snapshot.encounter?.id !== encounter?.id) approachStartedAt = null;
-        encounter = snapshot.encounter || null;
+        if (combatTarget?.id !== encounter?.id) approachStartedAt = null;
+        encounter = combatTarget;
         if (snapshot.self.status === 'COMBAT' && state?.status === 'EXPLORING') {
           stopWalking();
           onAggro();
@@ -171,7 +180,6 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         position = { ...confirmed };
         others = [];
         wildlife = [];
-        fieldTargetId = null;
         syncNameLabels();
         stopWalking();
         pulseInterval = Math.min(15000, Math.max(1500, pulseInterval * 2));
@@ -194,16 +202,19 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     openCommands();
   }
 
-  function cycleFieldTarget(direction, wrap) {
+  function chooseFieldTarget(direction) {
     if (state?.status !== 'EXPLORING' || busy || !connected || mainMenu.open || !actionList.hidden) return false;
+    if (lockedTargetId) return true;
     const visible = desiredNameLabels.filter(label => (label.kind || label.npc) && !label.element.hidden);
     if (!visible.length) return false;
+    if (direction === 0) {
+      const distance = label => Math.hypot(label.x - position.x, label.z - position.z);
+      fieldTargetId = visible.reduce((nearest, label) => distance(label) < distance(nearest) ? label : nearest).id;
+      leaveCanvasOnTab = false;
+      return true;
+    }
     const current = visible.findIndex(label => label.id === fieldTargetId);
     const next = current < 0 ? (direction > 0 ? 0 : visible.length - 1) : current + direction;
-    if (!wrap && (next < 0 || next >= visible.length)) {
-      fieldTargetId = null;
-      return false;
-    }
     fieldTargetId = visible[(next + visible.length) % visible.length].id;
     return true;
   }
@@ -211,6 +222,20 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   function closeCommands() {
     actionList.hidden = true;
     commandButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleTargetLock(event) {
+    if (event.code !== 'KeyL' && event.code !== 'NumpadMultiply') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || !isVisible() || mainMenu.open) return;
+    const id = state.status === 'COMBAT' ? encounter?.id : fieldTargetId;
+    if (!lockedTargetId && (!connected || !id)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    lockedTargetId = lockedTargetId ? null : id;
+    if (!actionList.hidden) {
+      closeCommands();
+      canvas.focus({ preventScroll: true });
+    }
   }
 
   function openCommands() {
@@ -317,12 +342,17 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     if (button) void interact(button.dataset.worldAction);
   });
   listen(target, 'click', selectTarget);
-  listen(labels, 'click', event => {
-    const id = event.target.closest('[data-field-target]')?.dataset.fieldTarget;
-    if (id && state?.status === 'EXPLORING' && connected && !busy) {
+  function selectFieldTarget(id) {
+    if (lockedTargetId && lockedTargetId !== id) return;
+    if (id && state?.status === 'EXPLORING' && connected && !busy
+        && (id === state.waystationKeeper?.id || wildlife.some(animal => animal.id === id))) {
+      leaveCanvasOnTab = false;
       fieldTargetId = id;
       openCommands();
     }
+  }
+  listen(labels, 'click', event => {
+    selectFieldTarget(event.target.closest('[data-field-target]')?.dataset.fieldTarget);
   });
   listen(commandButton, 'click', () => {
     if (actionList.hidden) openCommands();
@@ -336,6 +366,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       mapSection.open = false;
     }
   });
+  listen(actionList, 'keydown', toggleTargetLock);
   listen(shell, 'keydown', event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
         || event.target.closest('input, select, textarea')) return;
@@ -343,8 +374,8 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       event.preventDefault();
       if (event.repeat) return;
       mainMenu.open = !mainMenu.open;
-      const focusTarget = mainMenu.open ? mainMenu.querySelector('.survive-main-menu-list summary') : canvas;
-      focusTarget.focus({ preventScroll: true });
+      if (!mainMenu.open) canvas.focus({ preventScroll: true });
+      else if (!mainMenu.dataset.paged) mainMenu.querySelector('.survive-main-menu-list summary').focus();
     } else if (event.code === 'Escape' && !event.target.closest('.survive-game-log')
         && (mainMenu.open || !actionList.hidden)) {
       event.preventDefault();
@@ -382,10 +413,12 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     if (direction) { event.preventDefault(); pressed.add(direction); }
     if (event.code === 'Tab' || event.code === 'Numpad0' || event.code === 'NumpadDecimal') {
       const step = event.shiftKey || event.code === 'NumpadDecimal' ? -1 : 1;
-      if (cycleFieldTarget(step, event.code !== 'Tab')) event.preventDefault();
+      if (event.code === 'Tab' && leaveCanvasOnTab) leaveCanvasOnTab = false;
+      else if (chooseFieldTarget(step)) event.preventDefault();
     }
-    if (event.code === 'KeyQ') { event.preventDefault(); if (!cameraLocked) yaw -= 0.12; }
-    if (event.code === 'KeyR') { event.preventDefault(); if (!cameraLocked) yaw += 0.12; }
+    if (event.code === 'F8' && chooseFieldTarget(0)) event.preventDefault();
+    if (event.code === 'KeyQ') { event.preventDefault(); if (!lockedTargetId) yaw -= 0.12; }
+    if (event.code === 'KeyR') { event.preventDefault(); if (!lockedTargetId) yaw += 0.12; }
     if (event.code === 'PageUp' || event.code === 'PageDown') {
       event.preventDefault();
       zoomCamera(event.code === 'PageUp' ? -0.13 : 0.13);
@@ -393,13 +426,10 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     if (event.code === 'Home') {
       event.preventDefault();
       cameraZoom = 1;
-      cameraLocked = false;
+      lockedTargetId = null;
       yaw = position.x === 0 && position.z === 0 ? 0 : position.heading + Math.PI;
     }
-    if ((event.code === 'NumpadMultiply' || event.code === 'KeyL') && !event.repeat && state?.status === 'COMBAT' && encounter) {
-      event.preventDefault();
-      cameraLocked = !cameraLocked;
-    }
+    toggleTargetLock(event);
     if ((event.code === 'Enter' || event.code === 'KeyE') && !event.repeat) {
       event.preventDefault();
       if (state?.status === 'COMBAT') selectTarget();
@@ -408,6 +438,8 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     if (event.code === 'Escape') {
       stopWalking();
       fieldTargetId = null;
+      lockedTargetId = null;
+      leaveCanvasOnTab = true;
     }
   });
   listen(view, 'keyup', event => pressed.delete(directionKeys.get(event.code)));
@@ -419,17 +451,29 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     else nextPulseAt = 0;
   });
   listen(canvas, 'pointerdown', event => {
+    if (event.button !== 0 || drag) return;
     canvas.focus({ preventScroll: true });
-    drag = { id: event.pointerId, x: event.clientX };
+    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, moved: false };
     canvas.setPointerCapture(event.pointerId);
   });
   listen(canvas, 'pointermove', event => {
     if (drag?.id !== event.pointerId) return;
-    if (!cameraLocked) yaw -= (event.clientX - drag.x) * 0.006;
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+    drag.moved = true;
+    if (!lockedTargetId) yaw -= (event.clientX - drag.x) * 0.006;
     drag.x = event.clientX;
   });
-  listen(canvas, 'pointerup', () => { drag = null; });
-  listen(canvas, 'pointercancel', () => { drag = null; });
+  listen(canvas, 'pointerup', event => {
+    if (drag?.id !== event.pointerId) return;
+    const clicked = !drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4;
+    drag = null;
+    if (!clicked || !connected || busy || !isVisible()) return;
+    const id = renderer.pickTarget(event.clientX, event.clientY);
+    if (id && state.status === 'COMBAT' && id === (encounter?.id ?? 'combat-enemy')) selectTarget();
+    else selectFieldTarget(id);
+  });
+  listen(canvas, 'lostpointercapture', event => { if (drag?.id === event.pointerId) drag = null; });
+  listen(canvas, 'pointercancel', event => { if (drag?.id === event.pointerId) drag = null; });
   listen(canvas, 'wheel', event => {
     if (documentRoot.activeElement !== canvas || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
@@ -456,7 +500,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     previousFrameAt = timestamp;
     if (isVisible()) {
       const previousPosition = position;
-      if (!cameraLocked) yaw += controllerAxes.camera * seconds * 2.4;
+      if (!lockedTargetId) yaw += controllerAxes.camera * seconds * 2.4;
       if (controllerAxes.zoom) zoomCamera(controllerAxes.zoom * seconds * 0.8);
       if (connected && !busy && state.status === 'EXPLORING') {
         const right = Number(pressed.has('right')) - Number(pressed.has('left')) + controllerAxes.right;
@@ -481,7 +525,15 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         lastCombatEnemy = { x: enemy.x, z: enemy.z, kind: state.enemy,
           heading: Math.atan2(position.x - enemy.x, position.z - enemy.z) };
       }
-      if (cameraLocked && encounter) yaw = Math.atan2(position.x - enemy.x, position.z - enemy.z);
+      if (lockedTargetId) {
+        const focus = state.status === 'COMBAT' ? enemy
+          : wildlife.find(animal => animal.id === lockedTargetId) ?? state.waystationKeeper;
+        if (focus?.id === lockedTargetId && (state.status === 'COMBAT' || Math.hypot(focus.x - position.x, focus.z - position.z) <= 32)) {
+          yaw = Math.atan2(position.x - (focus.drawX ?? focus.x), position.z - (focus.drawZ ?? focus.z));
+        } else {
+          lockedTargetId = null;
+        }
+      }
       const pose = gesture && !motionPreference?.matches ? { action: gesture.action, ageSeconds: (Date.now() - gesture.at) / 1000 } : null;
       const counter = enemyCounter && !motionPreference?.matches
         ? enemyCounterPose((Date.now() - enemyCounter.at) / 1000, enemyCounter.landed) : null;
@@ -492,7 +544,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       const rendered = renderer.draw({ ...position, moving, fishing, animate: !motionPreference?.matches }, yaw, state,
         others.map(other => ({ ...other, x: other.drawX, z: other.drawZ })), timestamp / 1000,
         wildlife.map(animal => ({ ...animal, x: animal.drawX, z: animal.drawZ })), enemy, pose, cameraZoom, counter,
-        fall ? { ...defeatedEnemy, fall } : null);
+        fall ? { ...defeatedEnemy, fall } : null, fieldTargetId);
       worldFeedback.draw(rendered.project, enemy);
       if (fishingCue) {
         const float = fishing ? rendered.project(fishingFloat(position.x, position.z)) : null;
@@ -533,6 +585,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
 
   function encounterPosition(player, cameraYaw, timestamp) {
     if (!encounter) return combatPosition(player, cameraYaw);
+    if (encounter.claimed) return encounter;
     if (state.nextStrikeAt) approachStartedAt ??= timestamp;
     const dx = player.x - encounter.x;
     const dz = player.z - encounter.z;
@@ -580,14 +633,15 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       if (nextState?.status !== 'COMBAT' || state?.survivorId !== nextState.survivorId || state?.enemy !== nextState.enemy) {
         enemyCounter = null;
         targetSelected = false;
-        cameraLocked = false;
         target.setAttribute('aria-pressed', 'false');
       }
-      if (nextState?.nextStrikeAt) {
+      if (nextState?.fieldEncounter || nextState?.nextStrikeAt) {
         targetSelected = true;
         target.setAttribute('aria-pressed', 'true');
       }
       if (nextState?.status !== 'EXPLORING') fieldTargetId = null;
+      const nextTargetId = nextState?.status === 'COMBAT' ? (nextState.fieldEncounter ?? encounter)?.id : fieldTargetId;
+      if (!sameSurvivor || lockedTargetId !== nextTargetId) lockedTargetId = null;
       if (state?.survivorId !== nextState?.survivorId) {
         requestGeneration++;
         controller?.abort();
@@ -608,6 +662,17 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         defeatedEnemy = null;
         stopWalking();
         nextPulseAt = 0;
+      }
+      if (nextState?.status !== 'COMBAT') {
+        encounter = null;
+        approachStartedAt = null;
+      } else if (nextState.fieldEncounter) {
+        if (encounter?.id !== nextState.fieldEncounter.id) approachStartedAt = null;
+        encounter = nextState.fieldEncounter;
+        if (wildlife.some(animal => animal.id === encounter.id)) {
+          wildlife = wildlife.filter(animal => animal.id !== encounter.id);
+          syncNameLabels();
+        }
       }
       if (state !== nextState) {
         const now = Date.now();

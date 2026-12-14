@@ -689,6 +689,8 @@ function Test-CandidateRelease {
     foreach ($name in $AdditionalEnvironment.Keys) {
         $environment[$name] = $AdditionalEnvironment[$name]
     }
+    $environment.APP_DISK_FEATURES_BACKEND_ENABLED = 'false'
+    $environment.APP_DISK_FEATURES_FRONTEND_ENABLED = 'false'
     if (-not [string]::IsNullOrWhiteSpace($Database)) {
         $environment.SPRING_MONGODB_DATABASE = $Database
     }
@@ -1663,6 +1665,7 @@ function Invoke-ProductionDeploy {
             throw 'Schema-sensitive deploy requires an exact target-schema release.'
         }
         Invoke-CandidateReleaseValidation -Config $config -Release $release -Sha $sha
+        Install-SharedFolderRuntime -ProductionRoot $config.programDataRoot -Configuration $config
         if ($direction -and [string]$direction.state -eq 'LEGACY_ACTIVE_RECONCILIATION_REQUIRED') {
             Switch-ProductionReleaseAfterMusicReconciliation `
                 -Config $config `

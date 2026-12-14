@@ -37,10 +37,11 @@ feature.
 ## Configuration
 
 `app.shared-folder` binds the roots, upload and cache limits, retention periods, and enablement
-flag. Local and test profiles use build-owned paths; production roots use environment-overridable
-`A:/Shared` and `A:/Shared-System` defaults. Production remains disabled until the protected
-`app.env` sets `APP_SHARED_FOLDER_ENABLED=true`; the production parser and service wrapper accept
-only Boolean values for that optional switch.
+flag. Local and test profiles use build-owned paths. Set the production roots with
+APP_SHARED_FOLDER_ROOT and APP_SHARED_FOLDER_SYSTEM_ROOT in the protected app.env.
+APP_DISK_FEATURES_BACKEND_ENABLED and APP_SHARED_FOLDER_ENABLED must both be true
+for the website and worker to access the roots. Set APP_DISK_FEATURES_FRONTEND_ENABLED
+to also expose the site navigation and page.
 
 Both configured roots must exist before the application starts. The system root is an ordinary,
 non-linked, non-reparse, non-mount directory on the same filesystem as the visible root; the
@@ -196,3 +197,16 @@ Unavailable` and never falls back to an unchecked production path.
 
 Update this README when resolver or native-handle guarantees, effective access rules, mutation
 conflict rules, upload state, audit fields, or shared-folder configuration changes.
+
+## Linux new-file upload publication
+
+Enable the Linux upload provider with
+`APP_SHAREDFOLDER_LINUXUPLOADPUBLICATIONENABLED=true` only after the rehearsal.
+It requires Linux x86-64 and one ext4 mount. Create separate app-owned visible
+and private subdirectories beneath the same mount. Do not mount either
+configured root directly. Keep other identities read-only. The JVM must be able
+to load its native library from its private temporary storage.
+
+Startup checks ownership, mount identity, no-overwrite rename and directory
+sync. The provider covers new files. Existing-target replacement remains
+unavailable through this Linux provider.

@@ -61,6 +61,25 @@ class MusicExecutableResolverTest {
     assertThat(resolver.resolve("ffprobe")).isEqualTo("ffprobe");
   }
 
+  @Test
+  void disabledMusicDoesNotRequireTheLinuxImageManifest() {
+    var resolver = new MusicExecutableResolver(
+        false, "ffmpeg", "ffprobe", new MusicMediaToolProperties(tempDir),
+        new ObjectMapper(), true);
+
+    assertThat(resolver.usesVerifiedLinuxImage()).isFalse();
+    assertThat(resolver.resolve("ffmpeg")).isEqualTo("ffmpeg");
+  }
+
+  @Test
+  void linuxImageModeRejectsAnExecutableOverrideBeforeToolVerification() {
+    assertThatThrownBy(() -> new MusicExecutableResolver(
+        true, tempDir.resolve("ffmpeg").toString(), "ffprobe",
+        new MusicMediaToolProperties(tempDir), new ObjectMapper(), true))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("default command names");
+  }
+
   private String sha256(Path path) throws Exception {
     return HexFormat.of().withUpperCase().formatHex(
         MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));

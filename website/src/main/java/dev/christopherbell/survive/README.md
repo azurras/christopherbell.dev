@@ -186,7 +186,9 @@ a weathered stone gate and shore details
 with native WebGL and a third-person
 camera. WASD/arrows walk, dragging rotates the camera, and Q/R turn it. Page Up,
 Page Down and the mouse wheel zoom. Home resets the camera and L or keypad *
-locks it onto the current combat target. The controller right stick turns and
+locks it onto a selected field or combat target. F8 selects the closest visible
+creature or NPC. A camera lock follows that actor from the field into combat.
+The controller right stick turns and
 zooms. Clicking the left stick locks the target and the right stick resets the
 camera. The gate north of camp leads through raised banks and over a stream to
 the waystation, shown on the island map. Enter or E
@@ -195,8 +197,11 @@ closes a window or stops walking. The map displays the current position and
 landmarks without moving the player. The viewport shows the island calendar and
 time of day. Pine forest (-24,-15), stone ridge (30,-12),
 hunting grounds (-36,25), camp (0,0), boat shore (0,62) and the fishing bank
-(-13,70) are landmarks. Click a roaming creature's label or cycle visible
-creatures with Tab, keypad 0, or the controller's left and right D-pad buttons.
+(-13,70) are landmarks. Click a roaming creature or its label, or cycle visible
+targets with Tab, Shift+Tab, keypad 0, or the controller's left and right D-pad buttons.
+Combat snapshots include the field encounter's route ID and position for both
+solo and party encounters. Hunt, Engage and aggro keep that animal selected
+through combat and Disengage. Text-only encounters have no field position.
 Check reports its threat in chat. Engage within five metres to start timed
 combat with the chosen creature. If it moves away or another player claims it,
 the command fails without switching targets. Untargeted Hunt remains available
@@ -263,7 +268,11 @@ shared routes. Hunt can reveal the nearest unclaimed animal within five metres.
 The animal stays claimed until the encounter ends and then respawns after 35
 seconds. Solo field routes and claims are process-local. The older text adventure still
 uses its hunt and ambush rolls. Select the target, Check it, or Engage. Engaging starts a server-timed
-exchange every three seconds. Each automatic attack builds 50 TP up to 300.
+exchange using the held weapon's delay. Bare hands take 3 seconds, clubs 3.2,
+stone axes 3.8 and spears 4.2. Each automatic attack builds 50 TP up to 300.
+Equipment and packed weapon details show the delay. Existing saved strike
+deadlines finish at their saved time, then use the current weapon's cadence.
+A weapon that breaks uses the bare-hand delay for the next strike.
 Weapon skills spend 100 TP and restart the attack interval. Defend guards the
 next exchange. Disengage stops automatic attacks and leaves the animal in place.
 Flee ends the encounter at the existing cost. The text controls expose the same
@@ -337,3 +346,14 @@ Active shared fighters receive the current enmity leader in their private
 snapshot once the encounter has recorded damage. The viewport shows that
 fighter in the vitals panel. The label reflects current enmity and may change
 as it fades or a fighter leaves.
+
+Items can permanently discard one supply or packed weapon after confirmation.
+Camp pack upgrades cost four wood and two stone for five slots, up to thirty.
+Older saves start with ten slots. Gathering, rewards and gifts use the
+recipient's current capacity.
+
+### Player trade
+
+Open **Camp & sharing → Trade** to offer one stack of wood, food or stone for a different supply, or offer one packed weapon in exchange for supplies. The offer shows the exact weapon condition and acceptance transfers that copy with its remaining uses. The recipient sees the exact quantities and can accept, decline or counter with their own stack or packed weapon. A counteroffer retains the exact item originally offered and replaces the old terms. The original sender must review and accept the new offer. The sender can withdraw. An offer lasts two minutes and does not reserve stock. Each survivor can have one pending offer. Expired offers and offers whose partner leaves the camp roster release that slot automatically. Both players must be free to trade. On the island, they must be within five metres when proposing, countering or accepting an offer. Text-mode players share the camp. The Trade menu lists only partners in range and shows when an open offer is out of range. The server checks both inventories and their space after outgoing items are removed. Acceptance transfers both stacks in one versioned save. Offers and results appear in the participants' chat logs. Gifts remain available for one-way transfers.
+
+Use **Add another item** to build a bundle of up to eight unique supply stacks or packed weapons. A counteroffer can exchange a bundle for the exact bundle originally offered. Acceptance validates the complete exchange against both packs before transferring any lot.

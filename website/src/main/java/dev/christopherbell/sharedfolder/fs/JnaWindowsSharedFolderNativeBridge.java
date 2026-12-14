@@ -91,6 +91,12 @@ final class JnaWindowsSharedFolderNativeBridge implements WindowsSharedFolderNat
         FILE_SHARE_READ_WRITE);
   }
 
+  NativeHandle openRelativeForExclusiveRead(
+      NativeHandle parent, String name, int objectAttributes) {
+    return open(name, nativeHandle(parent), OpenKind.FILE, objectAttributes, FILE_OPEN, false,
+        FILE_SHARE_READ);
+  }
+
   @Override
   public NativeHandle openRelativeForMutation(
       NativeHandle parent, String name, OpenKind kind, int objectAttributes) {
@@ -130,13 +136,7 @@ final class JnaWindowsSharedFolderNativeBridge implements WindowsSharedFolderNat
       throw win32Failure("native file metadata query failed");
     }
     basic.read();
-    WinBase.FILE_STANDARD_INFO standard = new WinBase.FILE_STANDARD_INFO();
-    if (!Kernel32.INSTANCE.GetFileInformationByHandleEx(
-        handle, WinBase.FileStandardInfo, standard.getPointer(),
-        new DWORD(WinBase.FILE_STANDARD_INFO.sizeOf()))) {
-      throw win32Failure("native file size query failed");
-    }
-    standard.read();
+    WinBase.FILE_STANDARD_INFO standard = standardInfo(handle);
     int attributes = basic.FileAttributes;
     boolean directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 || standard.Directory;
     boolean reparse = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
@@ -146,6 +146,21 @@ final class JnaWindowsSharedFolderNativeBridge implements WindowsSharedFolderNat
         !directory && !reparse,
         Math.max(0, standard.EndOfFile.getValue()),
         toInstant(basic.LastWriteTime.getValue()));
+  }
+
+  int linkCount(NativeHandle file) {
+    return standardInfo(nativeHandle(file)).NumberOfLinks;
+  }
+
+  private WinBase.FILE_STANDARD_INFO standardInfo(HANDLE handle) {
+    WinBase.FILE_STANDARD_INFO standard = new WinBase.FILE_STANDARD_INFO();
+    if (!Kernel32.INSTANCE.GetFileInformationByHandleEx(
+        handle, WinBase.FileStandardInfo, standard.getPointer(),
+        new DWORD(WinBase.FILE_STANDARD_INFO.sizeOf()))) {
+      throw win32Failure("native file size query failed");
+    }
+    standard.read();
+    return standard;
   }
 
   @Override

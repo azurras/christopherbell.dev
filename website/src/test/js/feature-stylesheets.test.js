@@ -31,7 +31,7 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
   ]);
   const ownership = [
     ['.void-discovery-hero', voidDiscovery],
-    ['.command-center-page', commandCenter],
+    ['.command-center-section', commandCenter],
     ['.shared-folder-main', sharedFolder],
     ['.site-media-player-host', siteMediaPlayer],
     ['.lunch-void-page', whatsForLunch],
@@ -46,7 +46,7 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
 
 test('feature templates link their versioned dedicated stylesheets', async () => {
   const templates = [
-    ['templates/command-center.html', 'command-center.css'],
+    ['templates/back-office.html', 'command-center.css'],
     ['templates/shared-folder.html', 'shared-folder.css'],
     ['templates/void/explore.html', 'void-discovery.css'],
     ['templates/void/topic.html', 'void-discovery.css'],
@@ -63,7 +63,7 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
 });
 
 test('command center preserves the shared Void shell cascade', async () => {
-  const source = await resource('templates/command-center.html');
+  const source = await resource('templates/back-office.html');
   const featureStylesheet = source.indexOf('href="/css/command-center.css"');
   const sharedStylesheet = source.indexOf('href="/css/main.css"');
 

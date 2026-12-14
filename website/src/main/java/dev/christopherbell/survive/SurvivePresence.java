@@ -17,6 +17,7 @@ import java.util.Map;
 final class SurvivePresence {
   private static final Duration VISIBLE_TIMEOUT = Duration.ofSeconds(30);
   private static final Duration SESSION_TIMEOUT = Duration.ofHours(2);
+  private static final double TRADE_RANGE_METRES = 5;
   private static final int CAPACITY = 1000;
   private static final double SPEED_PER_SECOND = 6.5;
   // The renderer draws players out to 60 m. This margin lets it interpolate boundary crossings.
@@ -87,6 +88,17 @@ final class SurvivePresence {
     return poses.containsKey(survivorId);
   }
 
+  /** Spatial trades require two recent poses. Text-mode players share the camp. */
+  boolean withinTradeRange(String senderId, String recipientId, Instant now) {
+    if (!tracks(senderId) && !tracks(recipientId)) {
+      return true;
+    }
+    var sender = activePose(senderId, now);
+    var recipient = activePose(recipientId, now);
+    return sender != null && recipient != null
+        && near(sender.x(), sender.z(), recipient.x(), recipient.z(), TRADE_RANGE_METRES);
+  }
+
   /** Older text clients retain their rules; spatial sessions execute at their last verified landmark. */
   boolean permits(String survivorId, SurviveAction action, Instant now) {
     if (action == SurviveAction.TALK_WAYSTATION) {
@@ -108,9 +120,9 @@ final class SurvivePresence {
       case HUNT -> true;
       case FISH, REEL_IN -> atFishingBank(x, z);
       case BUILD_BOAT, ESCAPE -> near(x, z, 0, 62, 13);
-      case BUILD_SHELTER, REST, GUARD, SLEEP, CRAFT_CLUB, CRAFT_AXE, CRAFT_SPEAR -> near(x, z, 0, 0, 15);
+      case BUILD_SHELTER, REST, GUARD, SLEEP, CRAFT_CLUB, CRAFT_AXE, CRAFT_SPEAR, EXPAND_PACK -> near(x, z, 0, 0, 15);
       case EAT, ATTACK, ENGAGE, DISENGAGE, WEAPON_SKILL, DEFEND, FLEE, WAKE, TALK_WAYSTATION, EQUIP_WEAPON, STOW_WEAPON,
-          CANCEL_FISHING -> true;
+          CANCEL_FISHING, DROP_ITEM -> true;
     };
   }
 

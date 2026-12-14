@@ -1,3 +1,4 @@
 org.springframework.context.ApplicationContextInitializer=\
 dev.christopherbell.configuration.FederationSecretApplicationContextInitializer,\
-dev.christopherbell.configuration.ProductionSettingsApplicationContextInitializer
+dev.christopherbell.configuration.ProductionSettingsApplicationContextInitializer,\
+dev.christopherbell.configuration.DiskFeaturesApplicationContextInitializer

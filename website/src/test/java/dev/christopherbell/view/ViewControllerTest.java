@@ -30,9 +30,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+@TestPropertySource(properties = {
+    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
+    "app.music.enabled=true", "app.shared-folder.enabled=true"
+})
 @WebMvcTest(controllers = {
     AccountViewController.class,
     ContentViewController.class,
@@ -101,7 +106,7 @@ public class ViewControllerTest {
   @ValueSource(strings = {
       "/login", "/signup", "/forgot-password", "/reset-password",
       "/profile", "/messages", "/notifications", "/report", "/shared", "/music",
-      "/back-office", "/command-center", "/void/login", "/void/signup"
+      "/back-office", "/void/login", "/void/signup"
   })
   void privateAuthenticationAndAdministrativeShellsRenderNoIndex(String route) throws Exception {
     mockMvc.perform(get(route))
@@ -138,24 +143,23 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Home page renders social preview metadata")
-  public void getHomePage_rendersSocialPreviewMetadata() throws Exception {
-    mockMvc
-        .perform(get("/"))
+  @DisplayName("Home page renders public tools and a secondary Void link")
+  void homePageRendersPublicTools() throws Exception {
+    mockMvc.perform(get("/"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("summary_large_image")))
-        .andExpect(
-            content()
-                .string(
-                    containsString(
-                        "https://www.christopherbell.dev/images/previews/christopherbell-dev.png")))
-        .andExpect(content().string(containsString("The Void preview for christopherbell.dev")))
-        .andExpect(content().string(containsString("Drop into the Void.")))
-        .andExpect(content().string(containsString("Enter Void")))
-        .andExpect(content().string(containsString("home-void-gateway")))
-        .andExpect(content().string(containsString("homeActivePost")))
-        .andExpect(content().string(containsString("Signal Rail")))
-        .andExpect(content().string(not(containsString("Secondary signals"))));
+        .andExpect(content().string(containsString("href=\"/wfl\"")))
+        .andExpect(content().string(containsString("href=\"/canes-box-tracker\"")))
+        .andExpect(content().string(containsString("href=\"/vin-decoder\"")))
+        .andExpect(content().string(containsString("href=\"/zip-coordinates\"")))
+        .andExpect(content().string(containsString("href=\"/site-monitor\"")))
+        .andExpect(content().string(containsString("href=\"/survive\"")))
+        .andExpect(content().string(containsString("href=\"/void\"")))
+        .andExpect(content().string(not(containsString("href=\"/back-office\""))))
+        .andExpect(content().string(not(containsString("href=\"/command-center\""))))
+        .andExpect(content().string(not(containsString("href=\"/shared\""))))
+        .andExpect(content().string(not(containsString("href=\"/music\""))))
+        .andExpect(content().string(not(containsString("/js/home.js"))));
   }
 
   @Test
@@ -426,16 +430,26 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Command center renders a hidden data-free public shell")
-  public void getCommandCenterPage_rendersHiddenShell() throws Exception {
+  @DisplayName("Back Office renders both hidden admin workspaces")
+  void getBackOfficePage_rendersBothAdminWorkspaces() throws Exception {
     mockMvc
-        .perform(get("/command-center"))
+        .perform(get("/back-office"))
         .andExpect(status().isOk())
-        .andExpect(content().string(containsString("CB | Mission Control")))
+        .andExpect(content().string(containsString("id=\"backOfficeContent\"")))
+        .andExpect(content().string(containsString("href=\"#command-center\"")))
+        .andExpect(content().string(containsString("/js/back-office.js")))
         .andExpect(content().string(containsString("id=\"commandCenterRoot\"")))
         .andExpect(content().string(containsString("d-none")))
         .andExpect(content().string(not(containsString("applicationVersion"))))
         .andExpect(content().string(containsString("/js/command-center.js")));
+  }
+
+  @Test
+  void oldCommandCenterUrlRedirectsToBackOfficeSection() throws Exception {
+    mockMvc.perform(get("/command-center"))
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location", "/back-office#command-center"))
+        .andExpect(header().string("X-Robots-Tag", "noindex"));
   }
 
   @Test

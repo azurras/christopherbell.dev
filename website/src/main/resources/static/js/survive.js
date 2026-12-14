@@ -3,7 +3,8 @@ import { API } from './lib/api.js';
 import { fetchJson } from './lib/util.js';
 import { appendSurviveLogMessage, syncSurviveLog } from './survive-log.js';
 import { mountSurviveController } from './survive-controller.js';
-import { renderSurviveItems } from './survive-items.js';
+import { mountMainMenu } from './survive-main-menu.js';
+import { attackDelayLabel, renderSurviveItems } from './survive-items.js';
 import { keepFocusInActionBar, mountActionMenus, syncActionMenus } from './survive-menus.js';
 import { mountPanelSections, summarizeCamp } from './survive-panel.js';
 import { mountSurviveParty } from './survive-party.js';
@@ -83,8 +84,8 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
   setText('surviveInventoryCount', `${carried} / ${state.inventoryCapacity}`);
   renderSurviveItems(documentRoot, state, mutationPending);
   setText('surviveWeapon', state.weapon
-    ? `${WEAPON_LABELS[state.weapon] || state.weapon} · ${state.weaponDurability} uses left`
-    : 'Bare hands');
+    ? `${WEAPON_LABELS[state.weapon] || state.weapon}${attackDelayLabel(state.attackDelayMilliseconds)} · ${state.weaponDurability} uses left`
+    : `Bare hands${attackDelayLabel(state.attackDelayMilliseconds)}`);
   renderWeaponChoices(documentRoot, packedWeapons, state.actions, mutationPending);
   setText('surviveShelters', state.shelters);
   setText('surviveBeds', `${state.bedsInUse} / ${state.beds}`);
@@ -121,23 +122,7 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
   documentRoot.getElementById('survivePlayers').replaceChildren(...players);
   syncSurviveLog(documentRoot, state);
   const recipientPicker = documentRoot.getElementById('surviveRecipient');
-  const previousRecipient = recipientPicker.value;
-  const recipientSignature = JSON.stringify(state.recipients);
-  // Preserve the native chooser and input focus when a poll has no recipient changes.
-  if (recipientPicker.dataset.recipientSignature !== recipientSignature) {
-    const chooseRecipient = documentRoot.createElement('option');
-    chooseRecipient.value = '';
-    chooseRecipient.textContent = 'Choose a survivor';
-    recipientPicker.replaceChildren(chooseRecipient, ...state.recipients.map(recipient => {
-      const option = documentRoot.createElement('option');
-      option.value = recipient.survivorId;
-      option.textContent = `${recipient.name} · ${recipient.survivorId.slice(0, 8)}`;
-      return option;
-    }));
-    recipientPicker.dataset.recipientSignature = recipientSignature;
-  }
-  recipientPicker.value = state.recipients.some(recipient => recipient.survivorId === previousRecipient)
-    ? previousRecipient : '';
+  renderRecipientOptions(documentRoot, recipientPicker, state.recipients);
   const unavailable = !state.recipients.length || carried === 0;
   for (const id of ['surviveRecipient', 'surviveGiftResource', 'surviveGiftQuantity']) {
     documentRoot.getElementById(id).disabled = mutationPending || unavailable;
@@ -146,6 +131,94 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
   setText('surviveGiftHint', !state.recipients.length
     ? 'You and another survivor must be at camp to share supplies.'
     : 'Give supplies to help another survivor. Their inventory must have room.');
+  renderTrade(documentRoot, state, pending);
+}
+
+function renderRecipientOptions(documentRoot, recipientPicker, recipients) {
+  const previousRecipient = recipientPicker.value;
+  const recipientSignature = JSON.stringify(recipients);
+  // Preserve the native chooser and input focus when a poll has no recipient changes.
+  if (recipientPicker.dataset.recipientSignature !== recipientSignature) {
+    const chooseRecipient = documentRoot.createElement('option');
+    chooseRecipient.value = '';
+    chooseRecipient.textContent = 'Choose a survivor';
+    recipientPicker.replaceChildren(chooseRecipient, ...recipients.map(recipient => {
+      const option = documentRoot.createElement('option');
+      option.value = recipient.survivorId;
+      option.textContent = `${recipient.name} · ${recipient.survivorId.slice(0, 8)}`;
+      return option;
+    }));
+    recipientPicker.dataset.recipientSignature = recipientSignature;
+  }
+  recipientPicker.value = recipients.some(recipient => recipient.survivorId === previousRecipient)
+    ? previousRecipient : '';
+}
+
+function tradeOption(documentRoot, value, label) {
+  const option = documentRoot.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  return option;
+}
+
+function tradeLotLabel(lot) {
+  return lot.description ?? `${lot.quantity} ${lot.resource.toLowerCase()}`;
+}
+
+function tradeSideLabel(first, additional = []) {
+  return [first, ...additional].map(tradeLotLabel).join(', ');
+}
+
+function renderTrade(documentRoot, state, pending) {
+  const picker = documentRoot.getElementById('surviveTradePartner');
+  if (!picker) return;
+  const offeredItems = documentRoot.getElementById('surviveTradeOffered');
+  const weapons = state.packedWeapons ?? [];
+  const weaponSignature = JSON.stringify(weapons);
+  if (offeredItems.dataset.weapons !== weaponSignature) {
+    const selection = offeredItems.value;
+    const options = ['Wood', 'Food', 'Stone'].map(name => tradeOption(documentRoot, name.toUpperCase(), name));
+    options.push(...weapons.map(weapon =>
+      tradeOption(documentRoot, weapon.id, `${weapon.name} (${weapon.durability} uses left)`)));
+    offeredItems.replaceChildren(...options);
+    offeredItems.value = options.some(option => option.value === selection) ? selection : 'WOOD';
+    offeredItems.dataset.weapons = weaponSignature;
+    documentRoot.getElementById('surviveTradeOfferedQuantity').disabled = weapons.some(weapon => weapon.id === offeredItems.value);
+  }
+  const offer = state.trade;
+  const offerForm = documentRoot.getElementById('surviveTradeOffer');
+  const countering = Boolean(offer?.incoming);
+  offerForm.hidden = Boolean(offer) && !countering;
+  documentRoot.getElementById('surviveTradePartnerFields').hidden = countering;
+  documentRoot.getElementById('surviveTradeRequestedFields').hidden = countering;
+  picker.disabled = countering;
+  documentRoot.getElementById('surviveTradeOfferedLabel').textContent = countering ? 'Offer instead' : 'You offer';
+  const nearby = state.recipients.filter(recipient => recipient.withinTradeRange);
+  const partnerInRange = !offer || nearby.some(recipient => recipient.survivorId ===
+    (offer.incoming ? offer.offer.senderId : offer.offer.recipientId));
+  renderRecipientOptions(documentRoot, picker, nearby);
+  const hint = documentRoot.getElementById('surviveTradeRange');
+  hint.hidden = offer ? partnerInRange : nearby.length > 0;
+  hint.textContent = offer ? 'Move within five metres of your trade partner.'
+    : 'Move within five metres of another survivor to trade.';
+  const send = documentRoot.getElementById('surviveTradeSend');
+  send.textContent = countering ? 'Send counteroffer' : 'Send offer';
+  send.disabled = pending || (countering ? !partnerInRange : nearby.length === 0);
+  documentRoot.getElementById('surviveTradePending').hidden = !offer;
+  if (!offer) return;
+  const { offered, requested, additionalOffered, additionalRequested } = offer.offer;
+  const offeredLabel = tradeSideLabel(offered, additionalOffered);
+  const requestedLabel = tradeSideLabel(requested, additionalRequested);
+  const give = offer.incoming ? requestedLabel : offeredLabel;
+  const receive = offer.incoming ? offeredLabel : requestedLabel;
+  documentRoot.getElementById('surviveTradeTerms').textContent =
+    `Trade with ${offer.partner}. Give ${give} and receive ${receive}.`;
+  const accept = documentRoot.getElementById('surviveTradeAccept');
+  accept.hidden = !offer.incoming;
+  accept.disabled = pending || !partnerInRange;
+  const end = documentRoot.getElementById('surviveTradeEnd');
+  end.textContent = offer.incoming ? 'Decline offer' : 'Withdraw offer';
+  end.disabled = pending;
 }
 
 function renderWeaponChoices(documentRoot, weapons, actions, pending) {
@@ -160,7 +233,7 @@ function renderWeaponChoices(documentRoot, weapons, actions, pending) {
       button.type = 'button';
       button.dataset.equipmentAction = 'EQUIP_WEAPON';
       button.dataset.itemId = weapon.id;
-      button.textContent = `Equip ${weapon.name} · +${weapon.damageBonus} damage · ${weapon.durability} uses left`;
+      button.textContent = `Equip ${weapon.name} · +${weapon.damageBonus} damage${attackDelayLabel(weapon.attackDelayMilliseconds)} · ${weapon.durability} uses left`;
       row.append(button);
       return row;
     });
@@ -201,6 +274,13 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
   const itemList = documentRoot.getElementById('surviveItemList');
   const itemSort = documentRoot.getElementById('surviveItemSort');
   const itemUse = documentRoot.getElementById('surviveItemUse');
+  const itemDrop = documentRoot.getElementById('surviveItemDrop');
+  const dropConfirm = documentRoot.getElementById('surviveDropConfirm');
+  const dropPrompt = documentRoot.getElementById('surviveDropPrompt');
+  const confirmDrop = documentRoot.getElementById('surviveConfirmDrop');
+  const cancelDrop = documentRoot.getElementById('surviveCancelDrop');
+  const expandPack = documentRoot.getElementById('surviveExpandPack');
+  let pendingDrop;
   const playShell = documentRoot.getElementById('survivePlayShell');
   const gameViewToggle = documentRoot.getElementById('surviveGameViewToggle');
   const game = documentRoot.getElementById('surviveGame');
@@ -208,6 +288,7 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
   const logToggle = documentRoot.getElementById('surviveLogToggle');
   const logScrollback = documentRoot.getElementById('surviveLogScrollback');
   const world = mountSurviveWorld(documentRoot, requestJson, performAction, undefined, () => readWorld());
+  const removeMainMenu = mountMainMenu(documentRoot);
   const controller = mountSurviveController(documentRoot, world, () => { if (state) readWorld(); });
   const party = mountSurviveParty(documentRoot, (command, targetId) => {
     void sendRequest(API.survive.party, { method: 'POST', body: JSON.stringify({ command, targetId }) });
@@ -251,7 +332,12 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
   }
 
   function acceptState(serverState) {
+    const previous = state;
     state = serverState?.name ? serverState : null;
+    if (tradeBundle && (previous?.survivorId !== state?.survivorId || previous?.trade?.offer.id !== state?.trade?.offer.id)) {
+      bundle.clear();
+      showTradeBundle();
+    }
     documentRoot.getElementById('surviveGame').hidden = !state;
     joinForm.hidden = Boolean(state);
     cancel.hidden = !state;
@@ -261,6 +347,20 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
         : state.fishing ? Math.min(5000, state.fishing.millisecondsUntilEscape + 50) : 5000;
       nextWorldPollAt = Date.now() + delay;
       renderSurviveState(documentRoot, state, pending, mutationPending);
+      if (previous?.survivorId === state.survivorId) {
+        if (state.trade && state.trade.offer.id !== previous.trade?.offer.id) {
+          const { offered, requested, additionalOffered, additionalRequested } = state.trade.offer;
+          const terms = `${tradeSideLabel(offered, additionalOffered)} for ${tradeSideLabel(requested, additionalRequested)}`;
+          appendSurviveLogMessage(documentRoot, state.trade.incoming
+            ? `${state.trade.partner} offered ${terms}. Open Trade in the camp menu to respond.`
+            : `You offered ${terms} to ${state.trade.partner}.`);
+        } else if (previous.trade && !state.trade) {
+          const tradeResult = state.message?.startsWith('You traded ') || state.message?.endsWith(' ended the trade offer.')
+            || state.message === 'Your trade partner left camp. The trade offer ended.'
+            || state.message === 'The trade offer expired.';
+          appendSurviveLogMessage(documentRoot, tradeResult ? state.message : 'The trade offer is no longer available.');
+        }
+      }
     }
     party?.render(state, mutationPending);
     world.setState(state, mutationPending);
@@ -324,6 +424,7 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
   equipment?.addEventListener('click', useEquipment);
   const updateItems = () => {
     if (state) renderSurviveItems(documentRoot, state, mutationPending);
+    if (pendingDrop && pendingDrop.id !== itemList.value) clearDrop();
   };
   const sortItems = () => {
     itemList.dataset.sort = itemList.dataset.sort === 'name' ? 'type' : 'name';
@@ -334,6 +435,41 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
   };
   itemList?.addEventListener('change', updateItems);
   itemSort?.addEventListener('click', sortItems);
+  function clearDrop() {
+    pendingDrop = undefined;
+    dropConfirm.hidden = true;
+  }
+  const itemWindow = itemList?.closest?.('details');
+  const clearClosedDrop = () => { if (!itemWindow.open && pendingDrop) clearDrop(); };
+  itemWindow?.addEventListener('toggle', clearClosedDrop);
+  function closeDrop() {
+    clearDrop();
+    itemList.focus({ preventScroll: true });
+  }
+
+  function openDrop() {
+    if (mutationPending || !state?.actions.includes('DROP_ITEM') || !itemList.value) return;
+    pendingDrop = { id: itemList.value, survivorId: state.survivorId };
+    dropPrompt.textContent = 'Permanently discard one ' + itemList.selectedOptions[0].textContent.split(' ×')[0] + '?';
+    dropConfirm.hidden = false;
+    cancelDrop.focus({ preventScroll: true });
+  }
+
+  function dropItem() {
+    const selected = pendingDrop;
+    closeDrop();
+    if (selected && selected.survivorId === state?.survivorId && selected.id === itemList.value
+        && state?.actions.includes('DROP_ITEM') && !mutationPending) performAction('DROP_ITEM', selected.id);
+  }
+
+  function upgradePack() {
+    if (!mutationPending && state?.actions.includes('EXPAND_PACK')) performAction('EXPAND_PACK');
+  }
+
+  itemDrop?.addEventListener('click', openDrop);
+  confirmDrop?.addEventListener('click', dropItem);
+  cancelDrop?.addEventListener('click', closeDrop);
+  expandPack?.addEventListener('click', upgradePack);
   itemUse?.addEventListener('click', useItem);
   const toggleGameView = () => {
     const showPage = playShell.dataset.windowed !== 'true';
@@ -368,6 +504,87 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
       }),
     }, 'GIVE');
   };
+  const tradePanel = documentRoot.getElementById('surviveTrade');
+  const tradeOfferForm = documentRoot.getElementById('surviveTradeOffer');
+  const tradeBundle = documentRoot.getElementById('surviveTradeBundle');
+  const addTradeItem = documentRoot.getElementById('surviveTradeAdd');
+  const bundle = new Map();
+  function selectedTradeItem() {
+    const picker = documentRoot.getElementById('surviveTradeOffered');
+    const weapon = state.packedWeapons?.find(item => item.id === picker.value);
+    return weapon
+      ? { weaponId: weapon.id, quantity: 1 }
+      : { resource: picker.value, quantity: Number(documentRoot.getElementById('surviveTradeOfferedQuantity').value) };
+  }
+  function showTradeBundle() {
+    tradeBundle.replaceChildren(...Array.from(bundle, ([key, entry]) => {
+      const row = documentRoot.createElement('li');
+      const remove = documentRoot.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${entry.label}`);
+      remove.addEventListener('click', () => {
+        bundle.delete(key);
+        showTradeBundle();
+        addTradeItem.focus();
+      });
+      row.append(entry.label + ' ', remove);
+      return row;
+    }));
+    addTradeItem.disabled = bundle.size >= 8;
+  }
+  const addSelectedTradeItem = () => {
+    if (!state || pending) return;
+    const item = selectedTradeItem();
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 30) return;
+    const key = item.weaponId ?? item.resource;
+    const weapon = state.packedWeapons?.find(owned => owned.id === item.weaponId);
+    const label = weapon ? `${weapon.name} (${weapon.durability} uses left)` : tradeLotLabel(item);
+    bundle.set(key, { item, label });
+    showTradeBundle();
+  };
+  addTradeItem?.addEventListener('click', addSelectedTradeItem);
+  const sendTrade = event => {
+    event.preventDefault();
+    if (!state || pending || (state.trade && !state.trade.incoming)) return;
+    const incoming = state.trade?.offer;
+    const fields = new FormData(tradeOfferForm);
+    const [first, ...additionalOffered] = bundle.size
+      ? Array.from(bundle.values(), entry => entry.item) : [selectedTradeItem()];
+    void sendRequest(API.survive.trades, {
+      method: 'POST', body: JSON.stringify({
+        recipientId: incoming?.senderId ?? fields.get('recipientId'),
+        counterOfferId: incoming?.id,
+        offered: first.resource,
+        offeredWeaponId: first.weaponId,
+        offeredQuantity: first.quantity,
+        additionalOffered,
+        requested: incoming ? null : fields.get('requested'),
+        requestedQuantity: incoming ? null : Number(fields.get('requestedQuantity')),
+        revision: state.revision,
+      }),
+    });
+  };
+  const replyToTrade = event => {
+    const reply = event.target.closest('[data-trade-reply]');
+    if (!reply || !state?.trade || pending) return;
+    void sendRequest(API.survive.tradeReply, {
+      method: 'POST', body: JSON.stringify({
+        offerId: state.trade.offer.id,
+        accept: reply.dataset.tradeReply === 'accept',
+        revision: state.revision,
+      }),
+    });
+  };
+  const syncTradeQuantity = () => {
+    const offered = documentRoot.getElementById('surviveTradeOffered').value;
+    const quantity = documentRoot.getElementById('surviveTradeOfferedQuantity');
+    quantity.disabled = Boolean(state?.packedWeapons?.some(weapon => weapon.id === offered));
+    if (quantity.disabled) quantity.value = '1';
+  };
+  tradeOfferForm?.addEventListener('change', syncTradeQuantity);
+  tradeOfferForm?.addEventListener('submit', sendTrade);
+  tradePanel?.addEventListener('click', replyToTrade);
   giftForm.addEventListener('submit', give);
   documentRoot.getElementById('surviveRecipient').addEventListener('change', chooseRecipient);
   joinForm.addEventListener('submit', join);
@@ -415,10 +632,16 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
       party?.dispose();
       equipment?.removeEventListener('click', useEquipment);
       itemList?.removeEventListener('change', updateItems);
+      itemWindow?.removeEventListener('toggle', clearClosedDrop);
       itemSort?.removeEventListener('click', sortItems);
+      itemDrop?.removeEventListener('click', openDrop);
+      confirmDrop?.removeEventListener('click', dropItem);
+      cancelDrop?.removeEventListener('click', closeDrop);
+      expandPack?.removeEventListener('click', upgradePack);
       itemUse?.removeEventListener('click', useItem);
       gameViewToggle?.removeEventListener('click', toggleGameView);
       controller.dispose();
+      removeMainMenu();
       world.dispose();
       documentRoot.getElementById('surviveCampScene').removeEventListener('click', act);
       restart.removeEventListener('click', showJoin);
@@ -426,6 +649,10 @@ export function mountSurvive(documentRoot = document, requestJson = fetchJson) {
       refresh.removeEventListener('click', readWorld);
       logToggle.removeEventListener('click', toggleLog);
       game.removeEventListener('keydown', useLogShortcut);
+      addTradeItem?.removeEventListener('click', addSelectedTradeItem);
+      tradeOfferForm?.removeEventListener('change', syncTradeQuantity);
+      tradeOfferForm?.removeEventListener('submit', sendTrade);
+      tradePanel?.removeEventListener('click', replyToTrade);
       giftForm.removeEventListener('submit', give);
       documentRoot.getElementById('surviveRecipient').removeEventListener('change', chooseRecipient);
     },

@@ -13,8 +13,8 @@ Owns site styling for server-rendered pages and frontend components.
 - `whats-for-lunch.css` owns the `/wfl` Void decision console, accessible binary
   vote controls, and public restaurant-profile presentation; shared Favorites
   and Top Liked list primitives remain in `main.css`.
-- `command-center.css` owns the private Mission Control console and loads before
-  `main.css` so the shared Void shell retains its established page background.
+- `command-center.css` owns the Command Center controls within Back Office.
+  `main.css` supplies the shared Void page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer.
 - `site-media-player.css` owns the persistent site media player and navigation
   frame; its loader adds the stylesheet only when the player runtime is needed.
@@ -34,8 +34,8 @@ Owns site styling for server-rendered pages and frontend components.
   row, Void brand mark, compact nav pills, auth actions, dark dropdowns, and
   notification/profile menu styling. The green `.void-signal-dot` uses a slow
   blink animation to read like an old router status light.
-- The home page uses `.home-void-*` classes for the Void-first gateway, primary
-  `/void` call to action, and live five-item Signal Rail.
+- The homepage uses `.home-tools` and `.home-tool-*` classes for its responsive
+  public tools grid and `.home-feed-link` for its secondary Void link.
 - The Void feed composer uses `.composer-preview-*` classes for the live draft
   preview, including mention links, clickable URLs, and shared rich media embeds.
 - Void survival messaging uses `.void-rules`; feed cards use
@@ -61,9 +61,8 @@ Owns site styling for server-rendered pages and frontend components.
   latest-price summary, responsive data-quality summary grids, chart panels,
   selected-metro trend panel, official API curl verification block, and
   clickable metro sample table.
-- Mission Control styling is owned by the `.command-*` classes in
-  `command-center.css`:
-  the initially hidden admin-gated shell, phone-first telemetry grid, explicit
+- The `.command-*` classes in `command-center.css` style the initially hidden
+  Command Center controls, the responsive telemetry grid, explicit
   available/stale/unavailable states, 15-minute sparklines, alert strip, delayed
   text log console, pending-action countdown, native accessible challenge dialog,
   and visually separate danger zone. Its responsive rules preserve readable log
@@ -132,6 +131,9 @@ the existing HUD and game menus in view.
 The Survive viewport vitals panel shows enemy attention during shared combat,
 using the private enmity leader from the survivor snapshot.
 
-The Survive Main Menu keeps its category list visible while the selected panel
+The Survive Main Menu styles its page arrows and focused cursor inside the category window.
+Its panel headings stay visible while scrolling. The item inspector groups the
+selected stack, its description and the actions available for that stack.
+It keeps its category list visible while the selected panel
 opens beside it in the desktop world view. Narrow viewports and page view show
 the same panel beneath its category.

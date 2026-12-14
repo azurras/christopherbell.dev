@@ -6,6 +6,7 @@ import dev.christopherbell.survive.model.SurviveParty;
 import dev.christopherbell.survive.model.SurviveSnapshot;
 import dev.christopherbell.survive.model.SurviveSnapshot.Status;
 import dev.christopherbell.survive.model.SurviveResource;
+import dev.christopherbell.survive.model.SurviveTrade;
 import dev.christopherbell.survive.model.SurviveRequests;
 import java.time.Clock;
 import dev.christopherbell.survive.model.SurviveSavedWorld;
@@ -80,6 +81,7 @@ public class SurviveService {
     if (replacingPlayer) {
       presence.remove(world.players.get(ownerKey).survivorId);
       world.players.remove(ownerKey);
+      world.settleTradesUntil(clock.instant());
     }
     String token = UUID.randomUUID().toString();
     var player = new SurvivePlayer(name, clock.instant(), accountId, UUID.randomUUID().toString());
@@ -136,11 +138,16 @@ public class SurviveService {
     boolean fieldEngage = targetId != null && action == SurviveAction.ENGAGE && player.status == Status.EXPLORING;
     boolean talkAtWaystation = action == SurviveAction.TALK_WAYSTATION && player.status == Status.EXPLORING;
     boolean equipping = action == SurviveAction.EQUIP_WEAPON;
-    if (action == null || targetId != null && !fieldEngage && !equipping
+    boolean dropping = action == SurviveAction.DROP_ITEM;
+    if (action == null || targetId != null && !fieldEngage && !equipping && !dropping
         || !fieldEngage && !talkAtWaystation && !world.actionsFor(player, now).contains(action)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That action is unavailable in the current state.");
     }
-    var selectedWeapon = equipping ? player.packedWeapons.stream().filter(weapon -> weapon.id().equals(targetId))
+    var dropResource = dropping ? dropResource(targetId) : null;
+    if (dropResource != null && SurviveWorld.suppliesOf(player, dropResource) == 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That supply is no longer in your pack.");
+    }
+    var selectedWeapon = equipping || dropping && dropResource == null ? player.packedWeapons.stream().filter(weapon -> weapon.id().equals(targetId))
         .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "That weapon is no longer in your pack.")) : null;
     if (!presence.permits(player.survivorId, action, now)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Walk to the action's landmark first.");
@@ -177,6 +184,8 @@ public class SurviveService {
         world.startPartyFight(player, partyId, hunted, now, false);
       } else if (fieldEngage) {
         world.engageFieldTarget(player, hunted.kind(), now);
+      } else if (dropping) {
+        world.dropItem(player, dropResource, selectedWeapon);
       } else {
         world.perform(action, player, now, rollPercent, pose != null, hunted == null ? null : hunted.kind(), selectedWeapon);
       }
@@ -189,6 +198,19 @@ public class SurviveService {
       presence.returnToCamp(player.survivorId);
     }
     return snapshotFor(player);
+  }
+
+  private static SurviveResource dropResource(String itemId) {
+    if ("wood".equals(itemId)) {
+      return SurviveResource.WOOD;
+    }
+    if ("food".equals(itemId)) {
+      return SurviveResource.FOOD;
+    }
+    if ("stone".equals(itemId)) {
+      return SurviveResource.STONE;
+    }
+    return null;
   }
 
   /** Acknowledges movement and commits a new hostile encounter only after verified proximity. */
@@ -236,11 +258,9 @@ public class SurviveService {
     if (fishingInterrupted) {
       commitWorld();
     }
-    var claimedFight = world.fieldFightFor(player);
     var animals = new ArrayList<>(wildlife.roaming(now, world.raiderApproaching(now), world.reservedFieldRoutes()));
     animals.addAll(world.visibleFieldClaims(player, now));
-    var encounter = claimedFight == null ? wildlife.encounter(player.survivorId) : SurviveWorld.fieldAnimal(claimedFight, false);
-    return view.withScene(player.status, describeVisiblePlayers(view.others(), now), animals, encounter);
+    return view.withScene(player.status, describeVisiblePlayers(view.others(), now), animals, fieldEncounterFor(player));
   }
 
   /** Resolve appearance from the settled world, even when the visible player has not sent another pulse. */
@@ -293,6 +313,7 @@ public class SurviveService {
     var idleDeadline = clock.instant().minus(IDLE_TIMEOUT);
     boolean removed = world.players.values().removeIf(player -> player.accountId == null && !player.lastSeen.isAfter(idleDeadline));
     if (removed) {
+      world.settleTradesUntil(clock.instant());
       world.recordEvent("Inactive survivors left camp.");
     }
   }
@@ -315,7 +336,7 @@ public class SurviveService {
     if (sender.revision != expectedRevision) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Your survivor changed. Refresh before giving supplies.");
     }
-    if (resource == null || quantity < 1 || quantity > SurviveWorld.INVENTORY_CAPACITY) {
+    if (resource == null || quantity < 1 || quantity > 10) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give 1 to 10 wood, food or stone.");
     }
     var recipient = world.players.values().stream()
@@ -327,7 +348,7 @@ public class SurviveService {
     if (SurviveWorld.suppliesOf(sender, resource) < quantity) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You do not have enough supplies to give.");
     }
-    if (recipient.inventoryCount() + quantity > SurviveWorld.INVENTORY_CAPACITY) {
+    if (recipient.inventoryCount() + quantity > recipient.inventoryCapacity()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That survivor's inventory has no room for this gift.");
     }
     world.observeActivity(sender, clock.instant());
@@ -336,6 +357,150 @@ public class SurviveService {
     }
     commitWorld();
     return snapshotFor(sender);
+  }
+
+  /** Records the sender's consent to one exact exchange without moving items. */
+  public synchronized SurviveSnapshot offerTrade(String token, String accountId, SurviveRequests.TradeOffer request) {
+    var sender = loadTradeActor(token, accountId, request.revision());
+    var now = clock.instant();
+    var recipient = activeTradePartner(request.recipientId().toString(), now);
+    requireTradeLocation(sender, recipient, now);
+    var offered = tradeLot(sender, request.offered(), request.offeredQuantity(), request.offeredWeaponId());
+    var additionalOffered = request.additionalOffered() == null ? List.<SurviveTrade.Lot>of()
+        : request.additionalOffered().stream()
+            .map(item -> tradeLot(sender, item.resource(), item.quantity(), item.weaponId())).toList();
+    var counteredOffer = request.counterOfferId() == null ? null
+        : requireCounteredOffer(request.counterOfferId(), sender, recipient);
+    var requested = counteredOffer == null ? requestedSupplyLot(request) : counteredOffer.offered();
+    var additionalRequested = counteredOffer == null ? List.<SurviveTrade.Lot>of() : counteredOffer.additionalOffered();
+    SurviveTrade offer;
+    try {
+      offer = new SurviveTrade(UUID.randomUUID().toString(), sender.survivorId, recipient.survivorId,
+          offered, requested, now.plus(Duration.ofMinutes(2)), additionalOffered, additionalRequested);
+    } catch (IllegalArgumentException invalid) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
+    }
+    var requestedKeys = offer.requestedLots().stream().map(SurviveTrade.Lot::itemKey).collect(Collectors.toSet());
+    if (offer.offeredLots().stream().anyMatch(lot -> requestedKeys.contains(lot.itemKey()))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each item can appear on only one side of the trade.");
+    }
+    offer.offeredLots().forEach(lot -> requireTradeStock(sender, lot));
+    if (counteredOffer != null) {
+      offer.requestedLots().forEach(lot -> requireTradeStock(recipient, lot));
+      world.trades.remove(counteredOffer.id());
+    } else if (world.trades.values().stream().anyMatch(pending -> pending.involves(sender.survivorId)
+        || pending.involves(recipient.survivorId))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "One of you already has a pending trade.");
+    }
+    world.trades.put(offer.id(), offer);
+    world.recordTradeMessage(sender, "You offered " + SurviveTrade.describe(offer.offeredLots()) + " for " + SurviveTrade.describe(offer.requestedLots())
+        + " to " + recipient.name + ".");
+    world.recordTradeMessage(recipient, sender.name + " offered you " + SurviveTrade.describe(offer.offeredLots()) + " for "
+        + SurviveTrade.describe(offer.requestedLots()) + ". Open Trade in the camp menu to respond.");
+    commitWorld();
+    return snapshotFor(sender);
+  }
+
+  private static SurviveTrade.Lot tradeLot(SurvivePlayer owner, SurviveResource resource, int quantity, UUID weaponId) {
+    if ((resource == null) == (weaponId == null) || weaponId != null && quantity != 1) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Offer a supply stack or a single packed weapon per slot.");
+    }
+    if (weaponId == null) {
+      return new SurviveTrade.Lot(resource, quantity);
+    }
+    var weapon = owner.packedWeapons.stream().filter(item -> item.id().equals(weaponId.toString()))
+        .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+            "That weapon is no longer in your pack."));
+    return new SurviveTrade.Lot(null, 1, weapon);
+  }
+
+  private SurviveTrade requireCounteredOffer(UUID offerId, SurvivePlayer countering, SurvivePlayer originalSender) {
+    var offer = world.trades.get(offerId.toString());
+    if (offer == null || !offer.recipientId().equals(countering.survivorId)
+        || !offer.senderId().equals(originalSender.survivorId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That incoming trade offer is unavailable.");
+    }
+    return offer;
+  }
+
+  private static SurviveTrade.Lot requestedSupplyLot(SurviveRequests.TradeOffer request) {
+    if (request.requested() == null || request.requestedQuantity() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the supplies you want to receive.");
+    }
+    return new SurviveTrade.Lot(request.requested(), request.requestedQuantity());
+  }
+
+  /** Only the recipient can accept; either participant can end an offer. */
+  public synchronized SurviveSnapshot replyToTrade(String token, String accountId, SurviveRequests.TradeReply request) {
+    var player = loadTradeActor(token, accountId, request.revision());
+    var now = clock.instant();
+    var offer = world.trades.get(request.offerId().toString());
+    if (offer == null || !offer.involves(player.survivorId) || !now.isBefore(offer.expiresAt())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That trade offer is unavailable.");
+    }
+    if (request.accept()) {
+      if (!offer.recipientId().equals(player.survivorId)) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the recipient can accept this trade.");
+      }
+      var sender = activeTradePartner(offer.senderId(), now);
+      requireTradeLocation(sender, player, now);
+      offer.offeredLots().forEach(lot -> requireTradeStock(sender, lot));
+      offer.requestedLots().forEach(lot -> requireTradeStock(player, lot));
+      requireTradeSpace(sender, offer.offeredLots(), offer.requestedLots());
+      requireTradeSpace(player, offer.requestedLots(), offer.offeredLots());
+      world.completeTrade(offer, sender, player);
+    } else {
+      world.trades.remove(offer.id());
+      world.players.values().stream().filter(participant -> offer.involves(participant.survivorId))
+          .forEach(participant -> world.recordTradeMessage(participant, player.name + " ended the trade offer."));
+    }
+    commitWorld();
+    return snapshotFor(player);
+  }
+
+  private SurvivePlayer loadTradeActor(String token, String accountId, long revision) {
+    loadSettledWorld();
+    expireInactivePlayers();
+    var player = world.players.get(ownerKey(token, accountId));
+    if (player == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Your survivor expired. Join the camp again.");
+    }
+    if (player.revision != revision) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Your survivor changed. Refresh before trading.");
+    }
+    return player;
+  }
+
+  private SurvivePlayer activeTradePartner(String survivorId, Instant now) {
+    return world.players.values().stream()
+        .filter(player -> player.survivorId.equals(survivorId) && player.lastSeen.isAfter(now.minus(IDLE_TIMEOUT)))
+        .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That survivor left camp."));
+  }
+
+  private void requireTradeLocation(SurvivePlayer sender, SurvivePlayer recipient, Instant now) {
+    if (sender == recipient || sender.status != Status.EXPLORING || recipient.status != Status.EXPLORING) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Both survivors must be free to trade.");
+    }
+    if (!presence.withinTradeRange(sender.survivorId, recipient.survivorId, now)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Move within five metres of your trade partner.");
+    }
+  }
+
+  private static void requireTradeStock(SurvivePlayer player, SurviveTrade.Lot lot) {
+    boolean hasStock = lot.packedWeapon() == null
+        ? SurviveWorld.suppliesOf(player, lot.resource()) >= lot.quantity()
+        : player.packedWeapons.contains(lot.packedWeapon());
+    if (!hasStock) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, player.name + " no longer has the items for this trade.");
+    }
+  }
+
+  private static void requireTradeSpace(SurvivePlayer player, List<SurviveTrade.Lot> outgoing, List<SurviveTrade.Lot> incoming) {
+    int outgoingCount = outgoing.stream().mapToInt(SurviveTrade.Lot::quantity).sum();
+    int incomingCount = incoming.stream().mapToInt(SurviveTrade.Lot::quantity).sum();
+    if (player.inventoryCount() - outgoingCount + incomingCount > player.inventoryCapacity()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, player.name + " needs more pack space for this trade.");
+    }
   }
 
   /** Applies a party command using the private owner identity and the exact invitation or target ID. */
@@ -382,7 +547,8 @@ public class SurviveService {
     boolean worldAdvanced = world.settleUntil(now);
     boolean combatAdvanced = world.settleCombatUntil(now);
     boolean fishingAdvanced = world.settleFishingUntil(now);
-    if (worldAdvanced || combatAdvanced || fishingAdvanced) {
+    boolean tradesAdvanced = world.settleTradesUntil(now);
+    if (worldAdvanced || combatAdvanced || fishingAdvanced || tradesAdvanced) {
       commitWorld();
     }
   }
@@ -421,7 +587,16 @@ public class SurviveService {
 
   private SurviveSnapshot snapshotFor(SurvivePlayer player) {
     var now = clock.instant();
-    return world.snapshotFor(player, now, now.minus(IDLE_TIMEOUT));
+    return world.snapshotFor(player, now, now.minus(IDLE_TIMEOUT), presence, fieldEncounterFor(player));
+  }
+
+  /** Both command and movement replies identify the same animal from the first combat frame. */
+  private SurviveWildlife.Animal fieldEncounterFor(SurvivePlayer player) {
+    if (player.status != Status.COMBAT) {
+      return null;
+    }
+    var fight = world.fieldFightFor(player);
+    return fight == null ? wildlife.encounter(player.survivorId) : SurviveWorld.fieldAnimal(fight, false);
   }
 
   /** Internal join result: the controller writes the credential only to a private cookie. */

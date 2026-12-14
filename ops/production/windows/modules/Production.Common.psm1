@@ -508,7 +508,12 @@ function Read-ProductionEnvironment {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing environment file: $Path" }
     $required = @('APP_JWT_SECRET','SPRING_MONGODB_URI')
     $optional = @('APP_MAIL_ENABLED','RESEND_API_KEY','APP_MAIL_FROM','APP_SHARED_FOLDER_ENABLED',
-        'CLIENT_IP_TRUSTED_PROXIES')
+        'CLIENT_IP_TRUSTED_PROXIES',
+        'APP_DISK_FEATURES_BACKEND_ENABLED', 'APP_DISK_FEATURES_FRONTEND_ENABLED',
+        'APP_MUSIC_ENABLED', 'APP_SHARED_FOLDER_ROOT',
+        'APP_SHARED_FOLDER_SYSTEM_ROOT', 'APP_MUSIC_ROOT',
+        'APP_MUSIC_ARTWORK_CACHE_ROOT', 'APP_MUSIC_MEDIA_TOOLS_ROOT',
+        'APP_MUSIC_METADATA_PRIVATE_ROOT')
     $allowed = @($required) + @($optional)
     $values = @{}
     foreach ($line in Get-Content -LiteralPath $Path) {
@@ -528,9 +533,25 @@ function Read-ProductionEnvironment {
         $values.APP_MAIL_ENABLED -in @('true','false')) {
         $values.APP_MAIL_ENABLED
     } else { 'true' }
-    foreach ($booleanKey in @('APP_MAIL_ENABLED','APP_SHARED_FOLDER_ENABLED')) {
+    foreach ($booleanKey in @('APP_MAIL_ENABLED','APP_SHARED_FOLDER_ENABLED',
+        'APP_DISK_FEATURES_BACKEND_ENABLED','APP_DISK_FEATURES_FRONTEND_ENABLED','APP_MUSIC_ENABLED')) {
         if ($values.ContainsKey($booleanKey) -and $values[$booleanKey] -notin @('true','false')) {
             $violations += "$booleanKey must be a Boolean"
+        }
+    }
+    if ($values['APP_DISK_FEATURES_BACKEND_ENABLED'] -eq 'true' -and
+        ($values['APP_SHARED_FOLDER_ENABLED'] -eq 'true' -or $values['APP_MUSIC_ENABLED'] -eq 'true')) {
+        foreach ($rootKey in @('APP_SHARED_FOLDER_ROOT','APP_SHARED_FOLDER_SYSTEM_ROOT')) {
+            if (-not $values[$rootKey]) {
+                $violations += "$rootKey is required when disk-backed features are enabled"
+            }
+        }
+    }
+    foreach ($rootKey in @('APP_SHARED_FOLDER_ROOT','APP_SHARED_FOLDER_SYSTEM_ROOT','APP_MUSIC_ROOT',
+        'APP_MUSIC_ARTWORK_CACHE_ROOT','APP_MUSIC_MEDIA_TOOLS_ROOT','APP_MUSIC_METADATA_PRIVATE_ROOT')) {
+        if ($values.ContainsKey($rootKey) -and
+            (-not $values[$rootKey] -or -not (Test-ProductionAbsolutePath $values[$rootKey]))) {
+            $violations += "$rootKey must be an absolute path"
         }
     }
     if ($mailEnabled -eq 'true') {

@@ -64,11 +64,16 @@ import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.server.ResponseStatusException;
 
+@TestPropertySource(properties = {
+    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
+    "app.music.enabled=true", "app.shared-folder.enabled=true"
+})
 @WebMvcTest(SharedFolderReadController.class)
 @Import({ControllerExceptionHandler.class,
     SharedFolderNoStoreFilter.class,

@@ -29,10 +29,15 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+@TestPropertySource(properties = {
+    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
+    "app.music.enabled=true", "app.shared-folder.enabled=true"
+})
 @WebMvcTest(ProgressiveMediaController.class)
 @Import({ControllerExceptionHandler.class, SharedFolderNoStoreFilter.class,
     ProgressiveMediaControllerTest.Security.class})
