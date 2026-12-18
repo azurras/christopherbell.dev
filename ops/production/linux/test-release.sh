@@ -10,6 +10,8 @@ docker compose -f ../portable/compose.yaml -f live.yaml --profile ingress config
 cat > "$scratch/test.yaml" <<'EOF'
 services:
   mongo:
+    # MongoDB 8.3.2 exits on Ubuntu 26.04 kernels. Test with 8.3.18 on those hosts.
+    image: ${PROOF_MONGO_IMAGE:?}
     command: [mongod, --bind_ip, 127.0.0.1, --port, '37171']
     healthcheck:
       test: [CMD, mongosh, --quiet, --port, '37171', --eval, "quit(db.adminCommand('ping').ok ? 0 : 1)"]
@@ -23,10 +25,18 @@ services:
       APP_SHARED_FOLDER_ENABLED: 'false'
       APP_MAIL_ENABLED: 'false'
 EOF
+export PROOF_MONGO_IMAGE
+PROOF_MONGO_IMAGE=$(awk '/image: mongo@/ {print $2}' ../portable/compose.yaml)
+case "$(uname -r)" in
+    6.19.*|7.*) PROOF_MONGO_IMAGE=mongo@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236 ;;
+esac
+echo "Kernel $(uname -r), fixture $PROOF_MONGO_IMAGE"
 project=cbell-proof-$(openssl rand -hex 8)
 stack=(docker compose -p "$project" -f ../portable/compose.yaml -f "$scratch/test.yaml")
 cleanup() {
+    result=$?
     unset -f docker curl || true
+    if (( result != 0 )); then "${stack[@]}" logs --tail 15 mongo; fi
     "${stack[@]}" down -v
     rm -rf -- "$scratch"
 }
