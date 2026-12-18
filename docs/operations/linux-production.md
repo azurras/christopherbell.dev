@@ -2,6 +2,32 @@
 
 Verified on December 3, 2026. Use this runbook for the live Linux installation. All Windows storage and backups in this procedure use C:. The Windows production services are the retired source.
 
+## Release the website
+
+Use this procedure after installing the launcher. Sections 1 to 9 describe the legacy cutover and manual recovery. Keep the old writer disabled. Do not use the old systemd start command after Compose takes ownership.
+
+1. Install root-owned copies of `ops/production/linux/{backup.sh,release.sh,inventory.js,live.yaml}` and `ops/production/portable/compose.yaml` in `/opt/cbell`. Set mode 0755 on both scripts. Use LF line endings. Keep the existing project and directories in section 2. Keep the original files for recovery. Update installed tools separately after review.
+2. Copy `Deploy.ps1` to a private Windows directory under `%LOCALAPPDATA%\ChristopherBell\release`. Create `host.json` there with the guest MAC address in `mac`, SSH account in `user`, pinned alias in `alias`, and absolute identity and known-hosts paths in `key` and `knownHosts`. Verify the MAC and pinned key at the console. Require one matching IPv4 neighbor. Use PowerShell 7.4 or newer and authenticated GitHub CLI.
+3. After main CI succeeds, make the website package public in GitHub Packages. Confirm anonymous pull by digest. Create a shortcut to `pwsh.exe -NoProfile -File "<installed path>\Deploy.ps1"`. Run it during a maintenance window. It stops the website for a coordinated backup and container replacement. Confirm the exact SHA on both public names.
+4. For the existing tunnel with a 127.0.0.1:8080 origin, place the private TUNNEL_TOKEN in a root-only `tunnel.env` in the project. Start the ingress profile with the command below. Check connector registration, stop Windows Cloudflared and verify both public names. Restore Windows ingress if verification fails. Disable the old forwarding tasks and relay only after verifying a container restart and independent SSH discovery.
+5. After a recovery rehearsal and verified release, schedule the shortcut command every five minutes as the same Windows user. Prevent overlapping runs. Disable the schedule for maintenance. Production Watch checks the public routes and deployment lag.
+
+Run Compose as root from the production directory after the first successful switch. Omit the ingress profile until the token is installed.
+
+~~~bash
+docker compose -p christopherbell-production --project-directory "$PWD" \
+  --env-file control/current.env -f /opt/cbell/compose.yaml -f /opt/cbell/live.yaml \
+  --profile ingress up -d --wait --wait-timeout 180
+~~~
+
+### Recover a release
+
+Each checkpoint is a gzip tar archive protected with Windows DPAPI CurrentUser. Use the same account and machine to call ProtectedData.Unprotect with CurrentUser. Compare the SHA-256 of the decrypted archive to the filename. Keep plaintext private. The archive includes db.gz, source.json, application files, config and release controls. Restore db.gz as shown in section 7 and compare the inventory before admission. Keep a separately recoverable off-host copy. The launcher rejects compressed checkpoints over 256 MiB. Monitor free space and retain verified recovery points.
+
+A pending marker blocks retries. Inspect the running image, database lock, owner, logs and backup before intervention. If capture failed, check that MongoDB is unlocked. If the new writer never ran, restore the previous environment and held owner together. Start the prior service and verify its revision. After admission, preserve new writes. Resolve the failure and verify the public build before archiving pending. Never clear a hold to bypass a mismatch.
+
+For a previous registry release, confirm schema and file compatibility and stop the schedule. Run the launcher with `-Rollback -CompatibilityVerified`. This also works after failed admission if pending matches the installed container and owner and MongoDB is healthy. Keep pending in place for this check. The launcher targets only the recorded previous digest, takes a new backup and leaves control/paused in place. Remove that pause only after resolving the original failure. The first switch from a local image requires manual legacy recovery. A data restore needs separate authorization.
+
 ## 1. Quick checks
 
 Run on Windows in PowerShell.

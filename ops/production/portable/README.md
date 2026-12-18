@@ -33,7 +33,7 @@ For Cloudflare, configure the intended tunnel hostname to use `http://mongo:8080
 - `docker compose ps` shows service health. `docker compose logs --tail=100 website` shows startup output. Treat raw logs as private.
 - `docker compose stop website` holds the local writer during maintenance. For a move, also remove its ownership marker before letting either host reboot or reconcile. Confirm the old writer stays stopped before transferring ownership. Keep the MongoDB data volume available for backup. Avoid removing project volumes during normal operations.
 - Transfer a verified logical archive, canonical inventory, and the coordinated files from `website-state`. Re-encrypt Windows DPAPI archives on the original Windows machine with a portable recovery format before transferring. Carry forward the protected application settings and keys separately from the source repository.
-- Keep the currently serving Windows-hosted deployment in service until this package passes the destination checks. The live ingress has its own Windows forwarding setup. This package's connector path is independent of that setup.
+- Keep the existing Linux deployment in service until this package passes the destination checks. The legacy ingress uses Windows forwarding. The Linux live override joins the connector to the MongoDB network namespace for the existing loopback origin. This package's connector path is independent of that setup.
 - This package covers the baseline site with Command Center disabled. Optional Music tools and the Shared Folder media worker require separately verified images, permissions and end-to-end checks on the destination architecture before enabling them.
 
 ## Verification to date

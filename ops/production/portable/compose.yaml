@@ -6,7 +6,7 @@ services:
     ports:
       - '127.0.0.1:${CBELL_HTTP_PORT:-18085}:8080'
     volumes:
-      - mongo-data:/data/db
+      - ${CBELL_DATA:-mongo-data}:/data/db
       - mongo-config:/data/configdb
     healthcheck:
       test: [CMD, mongosh, --quiet, --eval, "quit(db.adminCommand('ping').ok ? 0 : 1)"]
@@ -27,7 +27,7 @@ services:
         chmod 0755 /control
     volumes:
       - website-state:/state
-      - writer-control:/control
+      - ${CBELL_CONTROL:-writer-control}:/control
 
   website:
     image: ${CBELL_WEBSITE_IMAGE:?Set a verified website image}
@@ -49,11 +49,12 @@ services:
         fi
         exec java -jar /app/website.jar
     env_file:
-      - path: ./website.env
+      - path: ${CBELL_SETTINGS:-./website.env}
         format: raw
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_MONGODB_URI: mongodb://127.0.0.1:27017/christopherbell
+      COMMAND_CENTER_ACTIONS_POWER_ACTIONS_ENABLED: 'false'
       COMMAND_CENTER_ENABLED: 'false'
       COMMAND_CENTER_ACTIONS_MODE: SIMULATED
       COMMAND_CENTER_SENSOR_LIBRARIES_ENABLED: 'false'
@@ -64,7 +65,7 @@ services:
       JAVA_TOOL_OPTIONS: -Djna.tmpdir=/native
     volumes:
       - website-state:/state
-      - writer-control:/control:ro
+      - ${CBELL_CONTROL:-writer-control}:/control:ro
     tmpfs:
       - /tmp:rw,size=128m,mode=1777
       - /native:rw,exec,size=16m,uid=10001,gid=10001,mode=0700
@@ -91,7 +92,7 @@ services:
     entrypoint: [/bin/sh, -ec]
     command: ['cat /control/owner']
     volumes:
-      - writer-control:/control
+      - ${CBELL_CONTROL:-writer-control}:/control
 
   cloudflared:
     profiles: [ingress]

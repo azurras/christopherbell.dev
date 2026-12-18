@@ -1,0 +1,12 @@
+# Mount the existing host directories over the portable state subdirectories.
+services:
+  prepare-storage:
+    volumes: &files
+      - ./shared:/state/shared
+      - ./private:/state/private
+      - ./music:/state/music
+      - ./logs:/state/logs
+  website:
+    volumes: *files
+  cloudflared:
+    network_mode: service:mongo
