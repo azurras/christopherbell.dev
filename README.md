@@ -473,7 +473,13 @@ Change page behavior:
 
 ## Production
 
-Production runs natively on Windows through the `MongoDB`,
+Use the [Linux runbook](docs/operations/linux-production.md) for the live site.
+The [release launcher](ops/production/linux/Deploy.ps1) verifies main CI and the registry digest.
+Keep the retired Windows site, MongoDB and deployment task disabled.
+
+### Historical Windows installation
+
+The previous installation ran natively on Windows through the `MongoDB`,
 `ChristopherBellDev`, and `cloudflared` Windows services. All three use
 Automatic startup. WSL contains no website, database, proxy, tunnel, or
 deployment dependency.
@@ -597,9 +603,7 @@ comparison.
 
 ## Troubleshooting
 
-Run `.\prod.cmd status` first for production failures and `.\prod.cmd logs` for
-application and WinSW wrapper output. Confirm all three Windows services are running
-and `SPRING_MONGODB_URI` targets `mongodb://127.0.0.1:27017`.
+For production check the Linux runbook, guest readiness and public build revision.
 
 Gradle on Windows fails with "A new daemon was started but could not be
 connected to":
@@ -640,8 +644,7 @@ uploads the file as an artifact. Review the components, then apply the file
 with the commands in that summary; a person's push reruns the required checks.
 
 Production Watch runs every 15 minutes and on demand. From outside the host it
-checks readiness, `/`, `/blog` and `/actuator/info`, the latest `Production`
-deployment status, and whether `main` has gone more than 45 minutes without
+checks readiness, `/`, `/blog` and `/actuator/info`, and whether `main` has gone more than 45 minutes without
 going live, either after passing CI or because no CI run finished for it. If
 GitHub never starts CI for a `main` commit, run **CI Build** on `main` from the
 Actions tab; auto-deploy accepts that manual run. Failures open or update one `production-alert`

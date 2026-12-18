@@ -286,8 +286,11 @@ function Get-ProductionWatchVerdict {
     } else {
         $checks.Add($buildInfoProbe.Check)
     }
-    $checks.Add((Test-LatestProductionDeployment -Repository $Repository -Token $Token))
-    $checks.Add((Test-DeploymentTokenExpiry -Repository $Repository -Token $Token -Now $Now))
+    # Only the retired Windows poller records GitHub deployments and token expiry.
+    if ($env:CBELL_RELEASE_PLATFORM -ne 'linux') {
+        $checks.Add((Test-LatestProductionDeployment -Repository $Repository -Token $Token))
+        $checks.Add((Test-DeploymentTokenExpiry -Repository $Repository -Token $Token -Now $Now))
+    }
     $checks.Add((Test-DeploymentLag -Repository $Repository -Token $Token -LiveCommit $liveCommit `
         -ThresholdMinutes $DeployLagThresholdMinutes -Now $Now))
     return [pscustomobject]@{

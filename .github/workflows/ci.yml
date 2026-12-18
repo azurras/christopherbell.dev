@@ -136,3 +136,53 @@ jobs:
             test "$GIT_COMMIT" = "$1"
             grep -Fq "\"sha\":\"$1\"" /app/release.json
           ' sh "$revision"
+
+      - name: Exercise backup recovery and release guards
+        run: bash ops/production/linux/test-release.sh
+
+      - name: Save the verified image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: docker save "cbelldev-ci:$GITHUB_SHA" -o website.tar
+
+      - name: Transfer image to publisher
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: website-image
+          path: website.tar
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    needs: [build, linux-image]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      packages: write
+    steps:
+      - name: Publish the tested main image
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n website-image
+          docker load -i website.tar
+          image="ghcr.io/$GITHUB_REPOSITORY:$GITHUB_SHA"
+          docker tag "cbelldev-ci:$GITHUB_SHA" "$image"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" |
+            grep -F "ghcr.io/$GITHUB_REPOSITORY@sha256:")
+          [[ "$digest" == "ghcr.io/$GITHUB_REPOSITORY@sha256:"* ]]
+          printf '%s %s\n' "$GITHUB_SHA" "$digest" > release.txt
+
+      - name: Record immutable release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-release
+          path: release.txt
+          overwrite: true
+          if-no-files-found: error
