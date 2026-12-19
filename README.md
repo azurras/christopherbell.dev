@@ -623,13 +623,15 @@ Static JS changes are not visible:
 
 ## Repository Automation
 
-Pull requests and main run the Java 25 build on Windows, including the
-shared-folder, operations and automation Pester suites. CI caches Gradle state
-and Pester 5.9.0, retries a failed PowerShell Gallery install, and writes a test
-summary (totals per results directory, failed tests and the slowest suites) to
-every run's job summary. Java, JavaScript, Pester and Gradle diagnostic reports
-are retained for 14 days when the job fails. Browser tests write JUnit XML under
+Pull requests and main run the Java 25 build, browser tests and GitHub script
+tests on Ubuntu. The image publisher waits for the build and Linux image checks.
+CI caches Gradle and Pester 5.9.0, writes a test summary and retains failure
+reports for 14 days. Browser tests write JUnit XML under
 `website/build/test-results/jsTest/`.
+
+GitHub Actions runs no Windows jobs. For changes to legacy Windows tools or
+native filesystem support, run `.\gradlew.bat build` on Windows with Pester
+5.9.0 to include the Windows Java, worker, installer and automation tests.
 
 The `main` ruleset requires the `build`, `Analyze (java-kotlin)`,
 `Analyze (javascript-typescript)`, `Analyze (actions)` and `dependency-review`
