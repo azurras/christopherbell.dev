@@ -66,20 +66,21 @@ class GitHubAutomationConfigurationTest {
   }
 
   @Test
-  void ciBuildsOnlyOnWindowsWithoutGeneratedDatabaseSources() throws IOException {
+  void ciBuildsAndPublishesOnLinuxWithoutGeneratedDatabaseSources() throws IOException {
     var workflow = readYaml(".github/workflows/ci.yml");
     var build = workflow.at("/jobs/build");
     var buildSteps = build.path("steps");
 
     assertThat(workflow.at("/jobs/jooq-codegen").isMissingNode()).isTrue();
     assertThat(build.path("needs").isMissingNode()).isTrue();
-    assertThat(build.path("runs-on").asText()).isEqualTo("windows-latest");
+    assertThat(workflow.path("jobs").findValuesAsText("runs-on")).containsOnly("ubuntu-latest");
+    assertThat(textValues(workflow.at("/jobs/publish/needs")))
+        .containsExactlyInAnyOrder("build", "linux-image");
+    assertThat(workflow.at("/jobs/publish/if").asText())
+        .isEqualTo("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'");
     assertThat(build.path("strategy").isMissingNode()).isTrue();
     assertThat(stepNamed(buildSteps, "Build and Test").path("run").asText())
-        .isEqualTo(".\\gradlew.bat build");
-    assertThat(stepNamed(buildSteps, "Build and Test on Windows").isMissingNode()).isTrue();
-    assertThat(stepNamed(buildSteps, "Grant execute permission for Gradle").isMissingNode())
-        .isTrue();
+        .isEqualTo("./gradlew build");
   }
 
   @Test
@@ -102,7 +103,7 @@ class GitHubAutomationConfigurationTest {
   }
 
   @Test
-  void ciRunsPinnedWindowsPesterAndRetainsItsNunitResults() throws IOException {
+  void ciTestsGitHubScriptsWithPinnedPester() throws IOException {
     var workflow = readYaml(".github/workflows/ci.yml");
     var steps = workflow.at("/jobs/build/steps");
     var install = stepNamed(steps, "Install Pester 5.9.0");
@@ -111,10 +112,10 @@ class GitHubAutomationConfigurationTest {
     assertThat(install.path("timeout-minutes").asInt()).isEqualTo(5);
     assertThat(install.path("run").asText())
         .contains("Install-Module", "-RequiredVersion 5.9.0", "Import-Module Pester");
-    assertThat(stepNamed(steps, "Build and Test").path("run").asText())
-        .contains("gradlew.bat build");
+    assertThat(stepNamed(steps, "Test GitHub scripts").path("run").asText())
+        .contains("Invoke-Pester", ".github/scripts/tests", "-RequiredVersion 5.9.0");
     assertThat(stepUsing(steps, UPLOAD_ARTIFACT).at("/with/path").asText())
-        .contains("**/build/test-results/shared-folder-pester/*.xml");
+        .contains("**/build/test-results/**");
   }
 
   @Test
@@ -125,7 +126,7 @@ class GitHubAutomationConfigurationTest {
 
     assertThat(cache.path("uses").asText()).startsWith(CACHE + "@");
     assertThat(cache.at("/with/path").asText())
-        .isEqualTo("~/Documents/PowerShell/Modules/Pester/5.9.0");
+        .isEqualTo("~/.local/share/powershell/Modules/Pester/5.9.0");
     assertThat(cache.at("/with/key").asText()).isEqualTo("pester-5.9.0-${{ runner.os }}");
     assertThat(cache.path("timeout-minutes").asInt()).isEqualTo(5);
     assertThat(stepIndex(steps, "Cache Pester 5.9.0"))
@@ -248,10 +249,10 @@ class GitHubAutomationConfigurationTest {
     assertThat(textValues(workflow.at("/on/pull_request/paths")))
         .contains("**/*.gradle.kts", "gradle/**");
     assertThat(job.path("if").asText()).isEqualTo("github.actor == 'dependabot[bot]'");
-    assertThat(job.path("runs-on").asText()).isEqualTo("windows-latest");
+    assertThat(job.path("runs-on").asText()).isEqualTo("ubuntu-latest");
     assertThat(job.path("timeout-minutes").asInt()).isEqualTo(30);
     assertThat(stepNamed(steps, "Regenerate verification metadata").path("run").asText())
-        .contains("--write-verification-metadata sha256");
+        .contains("./gradlew --write-verification-metadata sha256");
     var upload = stepUsing(steps, UPLOAD_ARTIFACT);
     assertThat(upload.path("if").asText())
         .isEqualTo("steps.metadata.outputs.changed == 'true'");

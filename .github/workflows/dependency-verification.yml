@@ -20,7 +20,7 @@ concurrency:
 jobs:
   regenerate-verification-metadata:
     if: github.actor == 'dependabot[bot]'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
@@ -47,13 +47,12 @@ jobs:
         with:
           cache-read-only: true
 
-      # The full build resolves the detached test configurations that CI verifies. Test or
-      # Pester failures do not matter here; only the regenerated metadata does.
+      # Resolve detached test configurations even if tests fail. Report only the metadata diff.
       - name: Regenerate verification metadata
         shell: pwsh
         timeout-minutes: 20
         run: |
-          .\gradlew.bat --write-verification-metadata sha256 --continue build
+          ./gradlew --write-verification-metadata sha256 --continue build
           Write-Output "Gradle exited with code $LASTEXITCODE; this job reports only the metadata diff."
           exit 0
 

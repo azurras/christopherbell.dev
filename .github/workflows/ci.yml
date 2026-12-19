@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
@@ -51,7 +51,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/Documents/PowerShell/Modules/Pester/5.9.0
+          path: ~/.local/share/powershell/Modules/Pester/5.9.0
           key: pester-5.9.0-${{ runner.os }}
 
       - name: Install Pester 5.9.0
@@ -85,9 +85,19 @@ jobs:
             throw 'Required Pester 5.9.0 module failed to load.'
           }
 
+      - name: Test GitHub scripts
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          Import-Module Pester -RequiredVersion 5.9.0
+          Invoke-Pester -Configuration @{
+            Run = @{ Path = '.github/scripts/tests'; Exit = $true }
+            TestResult = @{ Enabled = $true; OutputPath = 'build/test-results/pester/github.xml' }
+          }
+
       - name: Build and Test
         timeout-minutes: 20
-        run: .\gradlew.bat build
+        run: ./gradlew build
 
       - name: Summarize test results
         if: always()
@@ -100,13 +110,12 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: test-reports-windows-java-25
+          name: test-reports-linux-java-25
           if-no-files-found: warn
           retention-days: 14
           path: |
             **/build/reports/tests/**
             **/build/test-results/**
-            **/build/test-results/shared-folder-pester/*.xml
             **/build/reports/problems/**
 
   linux-image:
