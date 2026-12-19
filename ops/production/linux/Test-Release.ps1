@@ -1,20 +1,22 @@
 #Requires -Version 7.4
-. "$PSScriptRoot/Deploy.ps1"
+# Exercise only the optional shortcut. Never open an SSH session in a unit test.
+$ErrorActionPreference = 'Stop'
+function Get-NetNeighbor { [pscustomobject]@{ State = 'Permanent'; IPAddress = '127.0.0.1' } }
+function ssh.exe { $args -join ' ' }
 $folder = [IO.Directory]::CreateTempSubdirectory('cbell-proof-')
 try {
-    $data = [Text.Encoding]::UTF8.GetBytes('synthetic checkpoint')
-    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()
-    $header = "backup $($data.Length) $hash"
-    $reply = Save-Checkpoint ([IO.MemoryStream]::new($data)) $header $folder.FullName
-    if ($reply -cne $hash) { throw 'Wrong acknowledgement' }
-    $data[0] = 0
+    '{"mac":"fixture","user":"operator","alias":"guest","key":"test","knownHosts":"known"}' |
+        Set-Content (Join-Path $folder host.json)
+    $launcher = Join-Path $PSScriptRoot Deploy.ps1
+    $command = & $launcher -HomeDirectory $folder.FullName
+    if (!$command.EndsWith('operator@127.0.0.1 sudo -n /opt/cbell/release.sh')) { throw 'Wrong host command' }
     try {
-        Save-Checkpoint ([IO.MemoryStream]::new($data)) $header $folder.FullName
-        throw 'Accepted corruption'
+        & $launcher -HomeDirectory $folder.FullName -Rollback
+        throw 'Accepted unconfirmed rollback'
     } catch {
-        if ($_.Exception.Message -ne 'Checkpoint checksum mismatch') { throw }
+        if ($_.Exception.Message -notlike 'Verify schema*') { throw }
     }
-    'DPAPI round trip passed. Corruption refused.'
+    'Shortcut invokes only the guest command and refuses unconfirmed rollback.'
 } finally {
     $folder.Delete($true)
 }

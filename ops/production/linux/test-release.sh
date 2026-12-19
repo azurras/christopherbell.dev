@@ -51,40 +51,64 @@ docker exec "$fixture" mongosh --port 37171 --quiet test --eval 'print(db.getNam
 "${stack[@]}" stop website
 bash backup.sh "$fixture" "$scratch" test
 echo 'Isolated dump, restore, documents and indexes matched'
-# Exercise admission with an isolated directory and read-only preflight stubs.
+# Test release decisions without credentials or a writable production target.
+export CBELL_ROOT="$scratch" installed=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+export sha=$installed digest=ghcr.io/azurras/christopherbell.dev@sha256:$(printf 'b%.0s' {1..64})
 mkdir "$scratch/control"
-sed "s|^cd /srv/christopherbell$|cd $scratch|" release.sh > "$scratch/guard.sh"
-grep -Fxq "cd $scratch" "$scratch/guard.sh"
-installed=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-digest=ghcr.io/azurras/christopherbell.dev@sha256:$(printf 'b%.0s' {1..64})
+echo "linux $installed" > "$scratch/control/owner"
+echo "$installed $digest" > "$scratch/control/current"
 docker() {
     case "$*" in
         *revision*) echo "$installed" ;;
         *Config.Image*) echo "$digest" ;;
-        *Health.Status*) touch "$scratch/checked-mongo"; echo healthy ;;
+        *Health.Status*) touch "$CBELL_ROOT/checked-mongo"; echo healthy ;;
         *) return 1 ;;
     esac
 }
-curl() { echo "0.0.0-dev.$installed \"UP\""; }
-export installed digest scratch
+curl() {
+    case "$*" in
+        */commits/main) echo "{\"sha\":\"$sha\"}" ;;
+        */runs\?*) cat "$CBELL_ROOT/runs" ;;
+        */artifacts) cat "$CBELL_ROOT/artifacts" ;;
+        */readiness) echo '{"status":"UP"}' ;;
+        */info) echo "{\"build\":{\"version\":\"0.0.0-dev.$installed\"}}" ;;
+        *) return 1 ;;
+    esac
+}
 export -f docker curl
-guard=(bash "$scratch/guard.sh" "$installed" "$digest")
-echo "linux $installed" > "$scratch/control/owner"
-[[ $("${guard[@]}") == current ]]
+guard=(bash "$PWD/release.sh")
+"${guard[@]}"
 if flock "$scratch/control/release.lock" "${guard[@]}"; then exit 1; fi
-touch "$scratch/control/pending"
-if "${guard[@]}"; then exit 1; fi
-# A failed admission must permit only an explicit rollback to the recorded image.
 echo "$installed $digest" > "$scratch/control/pending"
-previous=cccccccccccccccccccccccccccccccccccccccc
-echo "$previous $digest" > "$scratch/control/previous"
-curl() { return 1; }
-export -f curl
-# Stop after the Mongo check, before any backup or mutation.
-if bash "$scratch/guard.sh" "$previous" "$digest" rollback; then exit 1; fi
+if "${guard[@]}"; then exit 1; fi
+sha=cccccccccccccccccccccccccccccccccccccccc
+echo "$sha $digest" > "$scratch/control/previous"
+# No data directories exist. Only a valid decision can reach the Mongo check.
+if "${guard[@]}" rollback-compatible; then exit 1; fi
 test -f "$scratch/checked-mongo"
-rm "$scratch/control/pending"
+rm "$scratch/control/pending" "$scratch/checked-mongo"
+cat > "$scratch/runs" <<EOF
+{"workflow_runs":[{"id":1,"run_attempt":2,"run_number":5,"path":".github/workflows/ci.yml","event":"push",
+"head_repository":{"full_name":"azurras/christopherbell.dev"},"head_branch":"main","head_sha":"$sha","conclusion":"success"}]}
+EOF
+cat > "$scratch/artifacts" <<EOF
+{"artifacts":[{"name":"linux-release-2-${digest##*:}","expired":false,"workflow_run":{"head_sha":"$sha"}}]}
+EOF
+for filter in '.artifacts += .artifacts' '.artifacts[0].expired=true' '.artifacts[0].name="linux-release-1-bad"'; do
+    cp "$scratch/artifacts" "$scratch/valid"
+    jq "$filter" "$scratch/valid" > "$scratch/artifacts"
+    if "${guard[@]}"; then exit 1; fi
+    test ! -e "$scratch/checked-mongo"
+    mv "$scratch/valid" "$scratch/artifacts"
+done
+cp "$scratch/runs" "$scratch/valid"
+jq '.workflow_runs[0].conclusion="failure"' "$scratch/valid" > "$scratch/runs"
+if "${guard[@]}"; then exit 1; fi
+test ! -e "$scratch/checked-mongo"
+mv "$scratch/valid" "$scratch/runs"
+if "${guard[@]}"; then exit 1; fi
+test -f "$scratch/checked-mongo"
 echo held > "$scratch/control/owner"
 if "${guard[@]}"; then exit 1; fi
 unset -f docker curl
-echo 'Current, concurrent, interrupted and held release checks passed'
+echo 'Release and rollback guards passed'

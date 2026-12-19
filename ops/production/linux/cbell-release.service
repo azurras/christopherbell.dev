@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy the verified christopherbell.dev main image
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/cbell/release.sh
+TimeoutStartSec=infinity
+UMask=0077
