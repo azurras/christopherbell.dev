@@ -163,6 +163,7 @@ jobs:
       packages: write
     steps:
       - name: Publish the tested main image
+        id: publish
         timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,11 +179,12 @@ jobs:
             grep -F "ghcr.io/$GITHUB_REPOSITORY@sha256:")
           [[ "$digest" == "ghcr.io/$GITHUB_REPOSITORY@sha256:"* ]]
           printf '%s %s\n' "$GITHUB_SHA" "$digest" > release.txt
+          echo "digest=${digest##*:}" >> "$GITHUB_OUTPUT"
 
       - name: Record immutable release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: linux-release
+          name: linux-release-${{ github.run_attempt }}-${{ steps.publish.outputs.digest }}
           path: release.txt
           overwrite: true
           if-no-files-found: error

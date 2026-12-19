@@ -474,7 +474,7 @@ Change page behavior:
 ## Production
 
 Use the [Linux runbook](docs/operations/linux-production.md) for the live site.
-The [release launcher](ops/production/linux/Deploy.ps1) verifies main CI and the registry digest.
+The [host release command](ops/production/linux/release.sh) checks main CI and the registry digest. A Linux system timer runs it without a signed-in operator.
 Keep the retired Windows site, MongoDB and deployment task disabled.
 
 ### Historical Windows installation

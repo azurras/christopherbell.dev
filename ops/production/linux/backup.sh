@@ -21,7 +21,8 @@ cleanup() {
 trap cleanup EXIT
 
 # Keep TTL deletes out of both sides of the comparison.
-target=$(docker run -d --network none --tmpfs /data/db:size=1536m --tmpfs /data/configdb \
+# Mongo declares anonymous data volumes. docker rm -v removes them on exit.
+target=$(docker run -d --network none \
     "$image" mongod --bind_ip 127.0.0.1 --setParameter ttlMonitorEnabled=false)
 for attempt in {1..30}; do
     if docker exec "$target" mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)' &>/dev/null; then break; fi
