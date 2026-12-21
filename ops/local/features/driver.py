@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from secrets import token_hex
 
+import psutil
 from playwright.sync_api import sync_playwright
 
 import workflows
@@ -37,6 +38,29 @@ def check_state(state, temp):
     require('The following 1 profile is active: "test"' in log and
             f"Tomcat started on port {port} (http)" in log and
             re.search(rf"127\.0\.0\.1:{mongo}\b", log), "missing test startup evidence")
+
+
+def check_owners(state):
+    """Start-Candidate records the cmd wrapper PID and the mongod PID."""
+    connections = psutil.net_connections(kind="tcp4")
+
+    def owner(port):
+        listeners = [connection for connection in connections
+                     if connection.status == psutil.CONN_LISTEN and connection.laddr.port == port]
+        require(len(listeners) == 1 and listeners[0].laddr.ip == "127.0.0.1"
+                and listeners[0].pid, "missing isolated listener")
+        return listeners[0].pid
+
+    mongo = owner(state["mongoPort"])
+    require(mongo == state["mongoPid"] and psutil.Process(mongo).name().lower() == "mongod.exe",
+            "foreign database listener")
+    java = psutil.Process(owner(state["candidatePort"]))
+    parent = java.parent()
+    require(parent and parent.pid == state["candidatePid"] and parent.name().lower() == "cmd.exe"
+            and java.name().lower() == "java.exe", "foreign site listener")
+    require(any(connection.pid == java.pid and connection.status == psutil.CONN_ESTABLISHED
+                and connection.raddr == ("127.0.0.1", state["mongoPort"]) for connection in connections),
+            "site is not connected to the test database")
 
 
 def check_revision(port, head):
@@ -87,6 +111,7 @@ def main():
         state = json.loads(args.state.read_text(encoding="utf-8-sig"))
         check_state(state, Path(tempfile.gettempdir()).resolve())
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=SITE, text=True).strip()
+        check_owners(state)
         check_revision(state["candidatePort"], head)
     except Exception as error:
         print("Rejected target:", str(error) if type(error) is ValueError else type(error).__name__)

@@ -6,6 +6,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import driver
@@ -79,6 +80,35 @@ class CandidateTest(unittest.TestCase):
                            ("testAdministratorFile", "other.json"), ("testMongoRoot", ".")):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 driver.check_state({**self.state, key: value}, self.temp)
+
+    @patch("driver.psutil.Process")
+    @patch("driver.psutil.net_connections")
+    def test_reject_replacement_even_before_checking_build(self, connections, process):
+        self.state.update(mongoPid=20, candidatePid=30)
+        database = SimpleNamespace(name=lambda: "mongod.exe")
+        wrapper = SimpleNamespace(pid=30, name=lambda: "cmd.exe")
+        site = SimpleNamespace(pid=31, name=lambda: "java.exe", parent=lambda: wrapper)
+        process.side_effect = {20: database, 31: site}.__getitem__
+
+        def listener(port, pid):
+            return SimpleNamespace(laddr=SimpleNamespace(ip="127.0.0.1", port=port),
+                                   pid=pid, status="LISTEN")
+
+        link = SimpleNamespace(pid=31, status="ESTABLISHED", raddr=("127.0.0.1", 50001))
+        sockets = [listener(50000, 31), listener(50001, 20), link]
+        connections.return_value = sockets
+        driver.check_owners(self.state)
+        wrapper.pid = 99
+        with self.assertRaisesRegex(ValueError, "foreign site"):
+            driver.check_owners(self.state)
+        wrapper.pid = 30
+        sockets[1].pid = 99
+        with self.assertRaisesRegex(ValueError, "foreign database"):
+            driver.check_owners(self.state)
+        sockets[1].pid = 20
+        sockets.pop()
+        with self.assertRaisesRegex(ValueError, "not connected"):
+            driver.check_owners(self.state)
 
     @patch("driver.http.client.HTTPConnection")
     def test_reject_stale_build_and_redirect(self, connection):

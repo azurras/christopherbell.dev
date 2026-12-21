@@ -26,7 +26,7 @@ try {
 
 For a focused run, add `--feature Survive` before `--evidence`. Use a new evidence file each time.
 The seed controls case order. Each case uses fresh sessions and random fixture names.
-The driver checks the launcher state, test profile, ports and running build before signing in.
+The driver checks the launcher state, test profile, listener ownership, live database connection and running build before signing in.
 Use only state files from your own current launcher. The runner reports the failed step and source line without printing form data.
 
 Add a workflow to workflows.py and CASES. Add a matching case in map.json.
