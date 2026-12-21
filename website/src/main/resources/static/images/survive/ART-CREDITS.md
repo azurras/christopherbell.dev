@@ -1,5 +1,6 @@
 # Survive actor art
 
+- Vendored Three.js `0.169.0` ES module (`static/js/vendor/three.module.min.js`), released under the MIT license (`static/js/vendor/three-MIT.txt`). SHA-256: `F7CEE3C7533449A1505CC12CB5128B89E3D4FD3D7EA62B05F9F5464A217472EE`.
 - Adventurer mesh, painted texture, and idle, walk, run and attack motions by
   Quaternius, released under CC0. [LowPoly RPG Characters](https://opengameart.org/content/lowpoly-rpg-characters)
 - Boar mesh, painted hide texture and walk animation by Teh_Bucket, released

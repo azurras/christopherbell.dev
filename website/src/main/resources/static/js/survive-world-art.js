@@ -13,8 +13,8 @@ const FOLIAGE_MATERIAL = 4.5;
 const STREAM_MATERIAL = 13.5;
 const LANTERN_MATERIAL = 14.5;
 const BRIDGE_HEIGHT = 0.43;
-const WAYSTATION_X = 3.5;
-const WAYSTATION_Z = -38;
+export const WAYSTATION_X = 3.5;
+export const WAYSTATION_Z = -38;
 const GRASS = [0.30, 0.37, 0.19];
 const EARTH = [0.48, 0.41, 0.28];
 const SAND = [0.63, 0.57, 0.40];
@@ -24,11 +24,11 @@ const mix = (a, b, amount) => a.map((value, index) => value + (b[index] - value)
 const tint = (color, brightness) => color.map(channel => channel * brightness);
 const clampUnit = value => Math.max(0, Math.min(1, value));
 
-function streamCenter(x) {
+export function streamCenter(x) {
   return -26 + Math.sin(x * 0.18) * 0.75;
 }
 
-function terrainHeight(x, z) {
+export function terrainHeight(x, z) {
   const radius = Math.hypot(x, z);
   const inland = clampUnit((78 - radius) / 20);
   const outsideCamp = clampUnit((radius - 5) / 17);

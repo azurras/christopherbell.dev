@@ -79,7 +79,7 @@ export function createIslandMaterials(gl, documentRoot, program) {
 }
 
 /** Fill the atlas gutter with colors sampled by the baked armor, belt and boot welt. */
-function paintAdventurerGear(paint) {
+export function paintAdventurerGear(paint) {
   for (const [top, height, color] of [
     [43, 17, '#78858c'],
     [60, 22, '#3d474c'],
@@ -100,7 +100,7 @@ function paintAdventurerGear(paint) {
 }
 
 /** Paint landmarks on the mirrored skin chart of the 1024 px authored adventurer atlas. */
-function paintAdventurerFace(paint, Path2D) {
+export function paintAdventurerFace(paint, Path2D) {
   // Blend color across the skin before tracing the sharper eyes and lips.
   for (const [x, y, radius, color] of [
     [695, 396, 12, 'rgba(154, 82, 66, 0.16)'],

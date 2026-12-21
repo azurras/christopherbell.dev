@@ -4,7 +4,7 @@ import { appendSurviveLogMessage } from './survive-log.js';
 import { advancePosition, actionsAt, ACTION_LABELS, LANDMARKS, combatPosition, fishingFloat, fishingPhase,
   targetActionsFor } from './survive-world-model.js';
 import { groundHeight } from './survive-world-art.js';
-import { createWorldRenderer } from './survive-world-renderer.js';
+import { createThreeWorldRenderer } from './survive-three-renderer.js';
 import { createWorldFeedback } from './survive-world-feedback.js';
 import { createSurviveAudio } from './survive-audio.js';
 import { acceptRemoteStrike, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage } from './survive-action-pose.js';
@@ -19,7 +19,7 @@ const FIELD_THREAT = { HOG: 'Low threat', WOLF: 'Dangerous', BEAR: 'Severe threa
 const inEngageRange = (position, target) => Math.hypot(position.x - target.x, position.z - target.z) <= 5;
 
 /** Missing/unsupported canvas leaves the existing accessible adventure fully operational. */
-export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererFactory = createWorldRenderer, onAggro = () => {}) {
+export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererFactory = createThreeWorldRenderer, onAggro = () => {}) {
   const canvas = documentRoot.getElementById('surviveWorldCanvas');
   if (!canvas || typeof canvas.getContext !== 'function') return { setState() {}, dispose() {} };
   const shell = documentRoot.getElementById('surviveWorld');
