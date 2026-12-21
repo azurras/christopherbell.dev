@@ -59,7 +59,7 @@ export function groundHeight(x, z) {
   return ground + (Math.max(ground, BRIDGE_HEIGHT) - ground) * deck;
 }
 
-function trailDistance(x, z) {
+export function trailDistance(x, z) {
   let distance = Math.hypot(x, z) * 0.21;
   if (z < 0 && z > -41) distance = Math.min(distance, Math.abs(x));
   for (const landmark of LANDMARKS.slice(1)) {

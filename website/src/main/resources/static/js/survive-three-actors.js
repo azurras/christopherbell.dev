@@ -1,4 +1,4 @@
-/** Normal-lit, shadow-casting Three.js actors, props, weapons, target chevron, motes, and VFX. */
+/** Normal-lit, shadow-casting Three.js actors, sculpted San d'Orian cloak, weapons, target chevron, motes, and VFX. */
 import * as THREE from './vendor/three.module.min.js';
 import { prepareActorArt } from './survive-authored-actors.js';
 import { actionPose, combatStance, hitRecoil } from './survive-action-pose.js';
@@ -7,8 +7,8 @@ import { paintAdventurerFace, paintAdventurerGear } from './survive-world-materi
 import { enemyFacing, fishingFloat, fishingHeading } from './survive-world-model.js';
 import { fetchJson } from './lib/util.js';
 
-const RAIDER_TINT = 0xc97366;
-const KEEPER_TINT = 0xeee8c2;
+const RAIDER_TINT = 0xd67e70;
+const KEEPER_TINT = 0xf4eed0;
 
 /** Return FFXI target chevron hex color for lock/combat state. */
 export function targetChevronColorHex({ locked = false, engaged = false } = {}) {
@@ -69,40 +69,100 @@ function updateAuthoredPose(geom, model, clipName, progress, loop) {
   ];
 }
 
+/** Build a sculpted, curved, flared San d'Orian adventurer cloak with gold hem trim (clears torso cleanly). */
+function buildSculptedCloak() {
+  const group = new THREE.Group();
+  const geom = new THREE.PlaneGeometry(0.60, 0.94, 8, 8);
+  const pos = geom.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    // Normalized top (0) to bottom (1)
+    const t = (0.47 - y) / 0.94;
+    // Narrow at shoulders, flare gently toward hem
+    const widthScale = 0.68 + t * 0.52;
+    const nx = x * widthScale;
+    // Drape cleanly backward (-Z) behind back & hips with soft vertical folds
+    const shoulderCurve = -Math.pow(nx * 1.15, 2) * 0.14;
+    const outwardDrape = -0.04 - t * 0.22 - t * t * 0.08;
+    const fold = Math.sin(nx * 15.0) * 0.022 * t;
+    pos.setXYZ(i, nx, y - 0.47, outwardDrape + shoulderCurve + fold);
+
+    // Rich crimson San d'Orian cloth with woven gold hem border along bottom row
+    const isHem = t > 0.88;
+    colors[i * 3] = isHem ? 0.88 : (0.56 - t * 0.10);
+    colors[i * 3 + 1] = isHem ? 0.70 : (0.14 - t * 0.03);
+    colors[i * 3 + 2] = isHem ? 0.28 : (0.13 - t * 0.02);
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geom.computeVertexNormals();
+  const clothMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    emissive: 0x1a0808,
+    emissiveIntensity: 0.22,
+    roughness: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const cloakMesh = new THREE.Mesh(geom, clothMat);
+  cloakMesh.castShadow = true;
+  cloakMesh.receiveShadow = true;
+  group.add(cloakMesh);
+
+  group.position.set(0, 1.76, -0.24);
+  return group;
+}
+
 function buildWeaponMesh(weaponKind) {
   const group = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4b2f, roughness: 0.88 });
-  const stone = new THREE.MeshStandardMaterial({ color: 0x9aa2a4, roughness: 0.65, metalness: 0.25 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x725032, roughness: 0.84 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc2ccd4, roughness: 0.32, metalness: 0.72 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd6b058, roughness: 0.42, metalness: 0.65 });
   if (weaponKind === 'CLUB') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.038, 0.86, 7), wood);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.036, 0.88, 8), wood);
     shaft.position.y = 0.36;
     shaft.castShadow = true;
-    group.add(shaft);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.066, 0.12, 8), steel);
+    band.position.y = 0.68;
+    group.add(shaft, band);
   } else if (weaponKind === 'STONE_AXE' || weaponKind === 'AXE') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.96, 6), wood);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.98, 7), wood);
     shaft.position.y = 0.38;
     shaft.castShadow = true;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.06), stone);
-    blade.position.set(0.11, 0.72, 0);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), gold);
+    pommel.position.y = -0.12;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.055), steel);
+    blade.position.set(0.13, 0.74, 0);
     blade.castShadow = true;
-    group.add(shaft, blade);
+    group.add(shaft, pommel, blade);
   } else if (weaponKind === 'SPEAR') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 1.85, 6), wood);
-    shaft.position.y = 0.6;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1.88, 7), wood);
+    shaft.position.y = 0.62;
     shaft.castShadow = true;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.32, 4), stone);
-    tip.position.y = 1.62;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.09, 6), gold);
+    collar.position.y = 1.52;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 4), steel);
+    tip.position.y = 1.72;
     tip.castShadow = true;
-    group.add(shaft, tip);
+    group.add(shaft, collar, tip);
+  } else {
+    // Classic San d'Orian Broadsword fallback for any other melee weapon
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.24, 6), wood);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.055), gold);
+    guard.position.y = 0.12;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.86, 0.025), steel);
+    blade.position.y = 0.56;
+    blade.castShadow = true;
+    group.add(grip, guard, blade);
   }
   return group;
 }
 
 function buildFallbackHumanoid(tintHex, isKeeper = false) {
   const root = new THREE.Group();
-  const cloth = new THREE.MeshStandardMaterial({ color: tintHex, roughness: 0.86 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc99c7c, roughness: 0.8 });
-  const leather = new THREE.MeshStandardMaterial({ color: 0x4b3526, roughness: 0.9 });
+  const cloth = new THREE.MeshStandardMaterial({ color: tintHex, roughness: 0.82 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd6ab8b, roughness: 0.78 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x573e2c, roughness: 0.88 });
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.78, 8), cloth);
   torso.position.y = 1.38;
   torso.castShadow = true;
@@ -122,7 +182,7 @@ function buildFallbackHumanoid(tintHex, isKeeper = false) {
   legR.castShadow = true;
   root.add(torso, skirt, head, legL, legR);
   if (isKeeper) {
-    const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.65, 8), new THREE.MeshStandardMaterial({ color: 0x4a6b48, roughness: 0.9 }));
+    const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.65, 8), new THREE.MeshStandardMaterial({ color: 0x4f734c, roughness: 0.88 }));
     mantle.position.y = 1.68;
     mantle.castShadow = true;
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.26, 8), leather);
@@ -134,8 +194,8 @@ function buildFallbackHumanoid(tintHex, isKeeper = false) {
 
 function buildFallbackAnimal(kind) {
   const root = new THREE.Group();
-  const color = kind === 'WOLF' ? 0x6f7476 : kind === 'BEAR' ? 0x5c3e2c : 0x705140;
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
+  const color = kind === 'WOLF' ? 0x7b8082 : kind === 'BEAR' ? 0x6a4834 : 0x7e5d4a;
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), mat);
   body.scale.set(0.85, 0.85, 1.35);
   body.position.y = 0.72;
@@ -156,8 +216,8 @@ function buildFallbackAnimal(kind) {
 
 function buildShelterMesh() {
   const root = new THREE.Group();
-  const canvasMat = new THREE.MeshStandardMaterial({ color: 0xc2ab82, roughness: 0.92, side: THREE.DoubleSide });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4b2f, roughness: 0.9 });
+  const canvasMat = new THREE.MeshStandardMaterial({ color: 0xcbb68c, roughness: 0.9, side: THREE.DoubleSide });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x725032, roughness: 0.88 });
   const base = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 3.6), woodMat);
   base.position.y = 0.12;
   base.castShadow = true;
@@ -175,8 +235,8 @@ function buildShelterMesh() {
 
 function buildBoatMesh() {
   const root = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4528, roughness: 0.86 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x9c724b, roughness: 0.82 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x754d2e, roughness: 0.84 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xa67a52, roughness: 0.8 });
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.65, 4.4, 8), woodMat);
   hull.rotation.x = Math.PI / 2;
   hull.scale.set(1, 1, 0.58);
@@ -207,7 +267,7 @@ function buildTargetChevron() {
 }
 
 function buildTargetRing() {
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffd86a, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd86a, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
   const mesh = new THREE.Mesh(new THREE.RingGeometry(0.76, 0.88, 32), mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.userData.pickable = false;
@@ -216,14 +276,14 @@ function buildTargetRing() {
 }
 
 function buildAmbientMotes(glowTex) {
-  const count = 64;
+  const count = 56;
   const positions = new Float32Array(count * 3);
   const seeds = [];
   for (let i = 0; i < count; i++) {
     seeds.push({
       angle: i * 2.39996,
-      dist: 3.5 + (i * 7 % 23) * 1.1,
-      heightOffset: 0.7 + (i * 13 % 11) * 0.32,
+      dist: 4.5 + (i * 7 % 23) * 1.1,
+      heightOffset: 0.85 + (i * 13 % 11) * 0.32,
     });
   }
   const geom = new THREE.BufferGeometry();
@@ -231,9 +291,9 @@ function buildAmbientMotes(glowTex) {
   const mat = new THREE.PointsMaterial({
     map: glowTex ?? null,
     color: 0xfff0a8,
-    size: 0.28,
+    size: 0.24,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
@@ -244,39 +304,34 @@ function buildAmbientMotes(glowTex) {
   return { points, geom, mat, seeds };
 }
 
-/** Manages pooled shadow-casting Three.js actors, structures, fishing line, chevron, motes, and VFX. */
+/** Manages pooled shadow-casting Three.js actors, sculpted cloak, weapons, chevron, motes, and VFX. */
 export function createThreeActors(documentRoot, glowTex) {
   const group = new THREE.Group();
   const pickables = [];
   const abortController = new AbortController();
   const art = {};
+  const actorPool = new Map();
   let atlasTex = null;
+  let atlasImg = null;
   let disposed = false;
 
-  // Load and paint authored actor atlas reusing existing face & gear paint helpers.
   if (documentRoot?.defaultView?.Image && documentRoot?.createElement) {
-    const img = new documentRoot.defaultView.Image();
-    img.onload = () => {
+    atlasImg = new documentRoot.defaultView.Image();
+    atlasImg.onload = () => {
       if (disposed) return;
       const canvas = documentRoot.createElement('canvas');
       canvas.width = 1024;
       canvas.height = 1024;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.drawImage(img, 0, 0, 1024, 1024);
+      ctx.drawImage(atlasImg, 0, 0, 1024, 1024);
       paintAdventurerFace(ctx, documentRoot.defaultView.Path2D);
       paintAdventurerGear(ctx);
       atlasTex = new THREE.CanvasTexture(canvas);
       atlasTex.colorSpace = THREE.SRGBColorSpace;
       atlasTex.flipY = true;
-      for (const entry of actorPool.values()) {
-        if (entry.authoredMat) {
-          entry.authoredMat.map = atlasTex;
-          entry.authoredMat.needsUpdate = true;
-        }
-      }
     };
-    img.src = '/images/survive/authored-actors.jpg';
+    atlasImg.src = '/images/survive/authored-actors.jpg';
   }
 
   for (const kind of ['adventurer', 'boar', 'wolf', 'bear']) {
@@ -288,7 +343,6 @@ export function createThreeActors(documentRoot, glowTex) {
       .catch(() => { /* Stylized fallback meshes stay active. */ });
   }
 
-  const actorPool = new Map();
   const structureGroup = new THREE.Group();
   group.add(structureGroup);
 
@@ -304,7 +358,6 @@ export function createThreeActors(documentRoot, glowTex) {
   flashSprite.visible = false;
   group.add(flashSprite);
 
-  // Fishing rod + line + bobber.
   const fishingGroup = new THREE.Group();
   const lineGeom = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
   const fishingLine = new THREE.Line(lineGeom, new THREE.LineBasicMaterial({ color: 0xe6f2ff, transparent: true, opacity: 0.72 }));
@@ -322,13 +375,7 @@ export function createThreeActors(documentRoot, glowTex) {
       root.add(fallback);
       let cape = null;
       if (isPlayer) {
-        cape = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.52, 0.88),
-          new THREE.MeshStandardMaterial({ color: 0x2b3c54, roughness: 0.92, side: THREE.DoubleSide }),
-        );
-        cape.position.set(0, 1.38, -0.23);
-        cape.rotation.x = 0.14;
-        cape.castShadow = true;
+        cape = buildSculptedCloak();
         root.add(cape);
       }
       entry = {
@@ -341,12 +388,16 @@ export function createThreeActors(documentRoot, glowTex) {
     }
     entry.root.userData.targetId = targetId;
     entry.root.visible = true;
-    // Upgrade to authored mesh once JSON & atlas are loaded.
     const model = art[kind];
     if (model && atlasTex && !entry.authoredMesh) {
       entry.authoredGeom = buildAuthoredGeometry(model);
       entry.authoredMat = new THREE.MeshStandardMaterial({
-        map: atlasTex, color: tintHex, roughness: 0.78, metalness: kind === 'adventurer' ? 0.14 : 0.04,
+        map: atlasTex,
+        color: tintHex,
+        roughness: 0.72,
+        metalness: kind === 'adventurer' ? 0.16 : 0.04,
+        emissive: kind === 'adventurer' ? 0x181c22 : 0x0e0e0e,
+        emissiveIntensity: 0.22,
       });
       entry.authoredMesh = new THREE.Mesh(entry.authoredGeom, entry.authoredMat);
       entry.authoredMesh.castShadow = true;
@@ -404,7 +455,8 @@ export function createThreeActors(documentRoot, glowTex) {
         entry.weaponMesh.rotation.x = pose?.kind === 'strike' ? (pose.weight ?? 0) * 1.15 : 0.35;
       }
       if (entry.cape) {
-        entry.cape.rotation.x = 0.16 + (stride !== 0 && animate ? Math.abs(stride) * 0.28 : 0.02);
+        const breeze = animate ? Math.sin(seconds * 2.4) * 0.04 : 0;
+        entry.cape.rotation.x = 0.08 + breeze + (stride !== 0 && animate ? Math.abs(stride) * 0.24 : 0);
       }
     }
     if (targetId) {
@@ -426,7 +478,6 @@ export function createThreeActors(documentRoot, glowTex) {
       const animate = Boolean(position.animate);
       const stride = avatar => avatar.moving && animate ? Math.sin(seconds * 11) : 0;
 
-      // Rebuild shelters / boats only when count changes.
       const shelters = Math.min(8, state.shelters ?? 0);
       const boats = Math.min(4, state.boats ?? 0);
       if (shelters !== lastShelters || boats !== lastBoats) {
@@ -450,7 +501,6 @@ export function createThreeActors(documentRoot, glowTex) {
         lastBoats = boats;
       }
 
-      // Local adventurer (with San d'Orian cape accent)
       const fishingPose = position.fishing ? {
         kind: 'fish', progress: 0.14, weight: 0.65,
         bobberDip: position.fishing === 'bite' && animate ? 0.17 * (1 + Math.sin(seconds * 14)) : 0,
@@ -462,12 +512,11 @@ export function createThreeActors(documentRoot, glowTex) {
       const heading = pose?.kind === 'fish' ? fishingHeading(position.x, position.z)
         : state.status === 'COMBAT' && enemy ? Math.atan2(enemy.x - position.x, enemy.z - position.z) : restingHeading;
       const playerPose = counter?.recoil ? { ...pose, recoil: counter.recoil } : pose;
-      const selfEntry = ensureEntry('self', 'adventurer', 0xe8edf5, null, false, true);
+      const selfEntry = ensureEntry('self', 'adventurer', 0xffffff, null, false, true);
       updateEntry(selfEntry, position.x, position.z, heading, state.status,
         pose?.kind === 'run' ? (animate ? Math.sin(seconds * 19) : 0) : stride(position),
         state.weapon, playerPose, seconds, animate, 1, null);
 
-      // Fishing line & bobber
       if (position.fishing) {
         fishingGroup.visible = true;
         const [fx, fy, fz] = fishingFloat(position.x, position.z);
@@ -484,7 +533,6 @@ export function createThreeActors(documentRoot, glowTex) {
         fishingGroup.visible = false;
       }
 
-      // Nearby players (capped at 24)
       const nearestPlayers = (others ?? []).map(other => ({ other, distance: Math.hypot(other.x - position.x, other.z - position.z) }))
         .filter(p => p.distance <= 60).sort((a, b) => a.distance - b.distance).slice(0, 24);
       for (const { other } of nearestPlayers) {
@@ -495,16 +543,13 @@ export function createThreeActors(documentRoot, glowTex) {
         const otherPose = strike || combatStance(other.appearance?.engaged, other.appearance?.defending);
         const recoil = animate && Number.isFinite(other.hitAtSeconds) ? hitRecoil(seconds - other.hitAtSeconds) : 0;
         const combatPose = recoil ? { ...otherPose, recoil } : otherPose;
-        const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xd8e0cc);
+        const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xe6edd8);
         updateEntry(entry, other.x, other.z, other.heading, other.status,
           combatPose ? 0 : stride(other), strike ? other.strike.weapon : other.appearance?.weapon,
           combatPose, seconds, animate, 1, null);
       }
 
-      // Track target chevron & ring
       let targetVisual = null;
-
-      // Waystation Keeper
       const keeper = state.waystationKeeper;
       if (keeper && Math.hypot(keeper.x - position.x, keeper.z - position.z) <= 32) {
         const entry = ensureEntry(`keeper:${keeper.id}`, 'adventurer', KEEPER_TINT, keeper.id, true);
@@ -514,7 +559,6 @@ export function createThreeActors(documentRoot, glowTex) {
         }
       }
 
-      // Roaming wildlife
       const animalKindMap = { HOG: 'boar', WOLF: 'wolf', BEAR: 'bear' };
       for (const animal of (wildlife ?? [])) {
         const dist = Math.hypot(animal.x - position.x, animal.z - position.z);
@@ -529,7 +573,6 @@ export function createThreeActors(documentRoot, glowTex) {
         }
       }
 
-      // Active combat enemy
       if (state.status === 'COMBAT' && enemy) {
         const isRaider = state.enemy === 'RAIDER';
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[state.enemy] ?? 'boar');
@@ -548,7 +591,6 @@ export function createThreeActors(documentRoot, glowTex) {
         };
       }
 
-      // Defeated enemy fall visual
       if (defeatedEnemy) {
         const isRaider = defeatedEnemy.kind === 'RAIDER';
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[defeatedEnemy.kind] ?? 'boar');
@@ -557,7 +599,6 @@ export function createThreeActors(documentRoot, glowTex) {
           defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.55 : 1, null);
       }
 
-      // Target ring & bobbing 3D FFXI target chevron (excluded from picking)
       if (targetVisual) {
         const hex = targetChevronColorHex({ locked: Boolean(position.locked), engaged: targetVisual.engaged });
         const gy = groundHeight(targetVisual.x, targetVisual.z);
@@ -575,7 +616,6 @@ export function createThreeActors(documentRoot, glowTex) {
         ring.mesh.visible = false;
       }
 
-      // Strike / Weapon Skill radial flash
       const effect = position.combatEffect;
       if (animate && effect && enemy && state.status === 'COMBAT') {
         const dur = effect.weaponSkill ? 0.65 : 0.32;
@@ -594,11 +634,10 @@ export function createThreeActors(documentRoot, glowTex) {
         flashSprite.visible = false;
       }
 
-      // Ambient drifting pollen / dusk motes / night fireflies (frozen when reduced motion)
       const night = state.phase === 'NIGHT';
       const dusk = state.phase === 'DUSK';
       motes.mat.color.setHex(night ? 0xbef570 : dusk ? 0xffc675 : 0xfff7b8);
-      motes.mat.size = night ? 0.34 : 0.24;
+      motes.mat.size = night ? 0.32 : 0.22;
       motes.points.visible = animate;
       if (animate) {
         const mPos = motes.geom.attributes.position;
@@ -616,6 +655,10 @@ export function createThreeActors(documentRoot, glowTex) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (atlasImg) {
+        atlasImg.onload = null;
+        atlasImg = null;
+      }
       abortController.abort();
       group.traverse(child => {
         if (child.geometry) child.geometry.dispose();
