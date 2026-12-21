@@ -4,7 +4,7 @@ import test from 'node:test';
 import { prepareActorArt } from '../../main/resources/static/js/survive-authored-actors.js';
 import { createDynamicMesh } from '../../main/resources/static/js/survive-dynamic-mesh.js';
 import { groundHeight, islandMesh, meshBuilder, MESH_VERTEX_FLOATS, SKY_MATERIAL, WAYSTATION_LANTERN } from '../../main/resources/static/js/survive-world-art.js';
-import { createWorldRenderer } from '../../main/resources/static/js/survive-world-renderer.js';
+import { createWorldRenderer, drawAmbientMotes, drawCombatEffect, drawTargetArrow, GLOW_MATERIAL } from '../../main/resources/static/js/survive-world-renderer.js';
 import { cameraMatrix, fishingFloat, fishingPhase, LANDMARKS, projectPoint } from '../../main/resources/static/js/survive-world-model.js';
 import { acceptRemoteStrike, actionPose, combatStance, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage, hitRecoil } from '../../main/resources/static/js/survive-action-pose.js';
 import { drawBoat, drawCampFlame, drawShelter } from '../../main/resources/static/js/survive-world-props.js';
@@ -544,4 +544,19 @@ test('the sky material covers the dome above and below the water horizon', () =>
   assert.equal(skyElevations.length, 28 * 18 * 3);
   assert.ok(skyElevations.some(elevation => elevation > 0));
   assert.ok(skyElevations.some(elevation => elevation < -0.66));
+});
+
+test('target chevron, ambient motes and combat flashes use non-overlapping pick-excluded glow material', () => {
+  assert.ok(GLOW_MATERIAL > 16.0);
+  const mesh = meshBuilder();
+  drawTargetArrow(mesh, 0, 2.5, 0, [0.98, 0.85, 0.42], 1.2, true);
+  drawAmbientMotes(mesh, { x: 0, z: 0 }, 0, 'NIGHT', 2.4);
+  drawCombatEffect(mesh, 2, -2, 'HOG', { weaponSkill: true, ageSeconds: 0.2 }, 0);
+  assert.ok(mesh.vertices.length > 0);
+  for (let index = 6; index < mesh.vertices.length; index += MESH_VERTEX_FLOATS) {
+    assert.equal(mesh.vertices[index], GLOW_MATERIAL);
+  }
+  const arrowVertices = mesh.vertices.length;
+  drawCombatEffect(mesh, 2, -2, 'HOG', { weaponSkill: false, ageSeconds: 0.5 }, 0);
+  assert.equal(mesh.vertices.length, arrowVertices);
 });

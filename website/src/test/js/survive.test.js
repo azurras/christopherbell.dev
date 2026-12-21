@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { disposeSurviveOnPageHide, formatWorldCalendar, mountSurvive, renderSurviveState } from '../../main/resources/static/js/survive.js';
+import { classifySurviveLogLine } from '../../main/resources/static/js/survive-log.js';
 
 const snapshot = {
   name: '<img src=x onerror=alert(1)>', health: 8, strength: 3, stamina: 11,
@@ -475,4 +476,36 @@ test('shows enemy attention for either fighter and clears it when the fight ends
   renderSurviveState(documentRoot, snapshot);
   assert.equal(row.hidden, true);
   assert.equal(row.textContent, '');
+});
+
+test('classifySurviveLogLine maps FFXI chat categories and renderSurviveState updates HP/TP gauges', () => {
+  assert.equal(classifySurviveLogLine('You strike the wild hog for 3 damage.'), 'combat-out');
+  assert.equal(classifySurviveLogLine('The grey wolf bites you for 2 damage.'), 'combat-in');
+  assert.equal(classifySurviveLogLine('You eat food and recover 2 health.'), 'heal');
+  assert.equal(classifySurviveLogLine('Bob joined your party.'), 'party');
+  assert.equal(classifySurviveLogLine('A chill wind blows across the ridge.'), 'system');
+
+  const documentRoot = documentFixture();
+  for (const id of ['surviveHudHealthBar', 'surviveHudTpBar', 'surviveHudPartnerHealthBar', 'surviveHudPartnerTpBar']) {
+    documentRoot.getElementById(id).style = {};
+  }
+  renderSurviveState(documentRoot, {
+    ...snapshot, health: 2, tacticalPoints: 120,
+    party: { state: 'MEMBER', name: 'Bob', vitals: { health: 6, maxHealth: 10, tacticalPoints: 45 } },
+    events: ['You strike the wild hog for 3 damage.', 'The grey wolf bites you for 2 damage.'],
+    worldRevision: 10,
+  });
+  assert.equal(documentRoot.getElementById('surviveHudHealthBar').style.width, '20%');
+  assert.equal(documentRoot.getElementById('surviveHudHealthBar').dataset.level, 'low');
+  assert.equal(documentRoot.getElementById('surviveHudTpBar').style.width, '100%');
+  assert.equal(documentRoot.getElementById('surviveHudTpBar').dataset.ready, 'true');
+  assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').style.width, '60%');
+  assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').dataset.level, 'mid');
+  assert.equal(documentRoot.getElementById('surviveHudPartnerTpBar').style.width, '45%');
+  assert.equal(documentRoot.getElementById('surviveHudPartnerTpBar').dataset.ready, 'false');
+  assert.deepEqual(documentRoot.getElementById('surviveRecentEvents').children.map(item => item.dataset.kind),
+    ['combat-out', 'combat-in']);
+  renderSurviveState(documentRoot, { ...snapshot, health: 10, tacticalPoints: 0, party: null });
+  assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').style.width, '0%');
+  assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').dataset.level, undefined);
 });

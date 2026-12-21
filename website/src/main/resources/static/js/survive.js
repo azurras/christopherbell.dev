@@ -67,11 +67,20 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
   documentRoot.getElementById('surviveHudEnemyAttention').hidden = !attention;
   setText('surviveHudEnemyAttention', attention ? "Enemy attention · " + (attention.self ? 'You' : attention.name) : '');
   setText('surviveHudTp', `TP ${state.tacticalPoints ?? 0}`);
+  syncHealthGauge(documentRoot.getElementById('surviveHudHealthBar'), state.health, 10);
+  syncTpGauge(documentRoot.getElementById('surviveHudTpBar'), state.tacticalPoints ?? 0);
   const partnerVitals = state.party?.state === 'MEMBER' ? state.party.vitals : null;
   documentRoot.getElementById('surviveHudPartner').hidden = !partnerVitals;
   setText('surviveHudPartnerName', partnerVitals ? state.party.name : '');
   setText('surviveHudPartnerHealth', partnerVitals ? `HP ${partnerVitals.health}/${partnerVitals.maxHealth}` : '');
   setText('surviveHudPartnerTp', partnerVitals ? `TP ${partnerVitals.tacticalPoints}` : '');
+  if (partnerVitals) {
+    syncHealthGauge(documentRoot.getElementById('surviveHudPartnerHealthBar'), partnerVitals.health, partnerVitals.maxHealth);
+    syncTpGauge(documentRoot.getElementById('surviveHudPartnerTpBar'), partnerVitals.tacticalPoints);
+  } else {
+    clearGauge(documentRoot.getElementById('surviveHudPartnerHealthBar'), 'level');
+    clearGauge(documentRoot.getElementById('surviveHudPartnerTpBar'), 'ready');
+  }
   documentRoot.getElementById('surviveHealth').value = state.health;
   setText('surviveStrength', state.strength);
   setText('surviveStamina', state.stamina);
@@ -132,6 +141,29 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
     ? 'You and another survivor must be at camp to share supplies.'
     : 'Give supplies to help another survivor. Their inventory must have room.');
   renderTrade(documentRoot, state, pending);
+}
+
+function syncHealthGauge(bar, health, maxHealth) {
+  if (!bar) return;
+  const safeMax = Number.isFinite(maxHealth) && maxHealth > 0 ? maxHealth : 10;
+  const ratio = Math.max(0, Math.min(1, Number(health ?? 0) / safeMax));
+  const percent = Math.round(ratio * 100);
+  if (bar.style) bar.style.width = `${percent}%`;
+  if (bar.dataset) bar.dataset.level = percent <= 30 ? 'low' : percent <= 70 ? 'mid' : 'high';
+}
+
+function syncTpGauge(bar, tacticalPoints) {
+  if (!bar) return;
+  const value = Number.isFinite(Number(tacticalPoints)) ? Math.max(0, Number(tacticalPoints)) : 0;
+  const percent = Math.min(100, Math.round(value));
+  if (bar.style) bar.style.width = `${percent}%`;
+  if (bar.dataset) bar.dataset.ready = String(value >= 100);
+}
+
+function clearGauge(bar, datasetKey) {
+  if (!bar) return;
+  if (bar.style) bar.style.width = '0%';
+  if (bar.dataset) delete bar.dataset[datasetKey];
 }
 
 function renderRecipientOptions(documentRoot, recipientPicker, recipients) {
