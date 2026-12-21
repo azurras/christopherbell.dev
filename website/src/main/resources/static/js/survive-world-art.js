@@ -30,11 +30,12 @@ export function streamCenter(x) {
 
 export function terrainHeight(x, z) {
   const radius = Math.hypot(x, z);
-  const inland = clampUnit((78 - radius) / 20);
+  const inland = clampUnit((72.5 - radius) / 16);
+  const seabed = clampUnit((radius - 71.5) / 8.5);
   const outsideCamp = clampUnit((radius - 5) / 17);
   const rollingGround = 2.1 + 1.4 * Math.sin(x * 0.097 + z * 0.075) + 1.15 * Math.cos(z * 0.142 - x * 0.051);
   const ridge = 3.4 * Math.exp(-((x - 34) ** 2 + (z + 19) ** 2) / 220);
-  const base = (rollingGround + ridge) * inland * outsideCamp - (1 - inland) * 0.52;
+  const base = (rollingGround + ridge) * inland * outsideCamp - (1 - inland) * 0.52 - seabed * 1.15;
   const banks = 3.8 * Math.exp(-((Math.abs(x) - 8) ** 2 / 17 + (z + 13) ** 2 / 35));
   const distanceFromStream = Math.abs(z - streamCenter(x));
   const streamReach = clampUnit((15 - Math.abs(x)) / 4);

@@ -187,12 +187,13 @@ function createSharedActorMaterials(documentRoot) {
   const materials = [];
   const trackMat = mat => { materials.push(mat); return mat; };
   const loader = documentRoot?.defaultView ? new THREE.TextureLoader() : null;
-  const loadTex = (url, srgb = true) => {
+  const loadTex = (url, srgb = true, clamp = false) => {
     if (!loader) return null;
     const tex = loader.load(url);
     tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    if (clamp) tex.flipY = false;
     tex.anisotropy = 4;
     textures.push(tex);
     return tex;
@@ -200,6 +201,7 @@ function createSharedActorMaterials(documentRoot) {
 
   const armorMap = loadTex(`${RONFAURE_BASE}/armor-diffuse.jpg`, true);
   const armorNorm = loadTex(`${RONFAURE_BASE}/armor-normal.png`, false);
+  const faceMap = loadTex(`${RONFAURE_BASE}/face-diffuse.png`, true, true);
   const boarMap = loadTex(`${RONFAURE_BASE}/boar-diffuse.jpg`, true);
   const boarNorm = loadTex(`${RONFAURE_BASE}/boar-normal.png`, false);
   const wolfMap = loadTex(`${RONFAURE_BASE}/wolf-diffuse.jpg`, true);
@@ -226,6 +228,9 @@ function createSharedActorMaterials(documentRoot) {
     })),
     mat_skin: trackMat(new THREE.MeshStandardMaterial({
       color: 0xe4be9e, roughness: 0.72, emissive: 0x18100a, emissiveIntensity: 0.18,
+    })),
+    mat_face: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: faceMap, roughness: 0.70, emissive: 0x18100a, emissiveIntensity: 0.18,
     })),
     mat_hair: trackMat(new THREE.MeshStandardMaterial({
       color: 0x463020, roughness: 0.68,

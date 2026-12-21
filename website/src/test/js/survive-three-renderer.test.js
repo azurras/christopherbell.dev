@@ -43,8 +43,13 @@ test('groundHeight steps smoothly onto the bridge, Boat Shore pier, Fishing Bank
   assert.ok(terrainHeight(0, streamZ) < -0.33, 'stream bed must sit below the -0.33 water level');
   assert.ok(groundHeight(0, streamZ) >= 0.4, 'bridge deck must support walking above water');
   assert.ok(groundHeight(0, 74) >= 0.80, 'Boat Shore pier deck must lift walking height to 0.82');
+  assert.ok(terrainHeight(0, 76) < -0.66, 'Boat Shore pier must extend out over ocean water');
+  assert.ok(groundHeight(0, 76) >= 0.80, 'Boat Shore pier stays walkable above ocean water');
   assert.ok(groundHeight(0, 68.2) > terrainHeight(0, 68.2) + 0.2, 'Boat Shore pier landward ramp must rise smoothly');
   assert.ok(groundHeight(-13, 74) >= 0.48, 'Fishing Bank dock deck must lift walking height to 0.50');
+  assert.ok(terrainHeight(-13, 75) < -0.66, 'Fishing Bank dock must extend out over ocean water');
+  assert.ok(groundHeight(-13, 75) >= 0.48, 'Fishing Bank dock stays walkable above ocean water');
+  assert.ok(terrainHeight(8, 76) < -0.66, 'open beach within 78m boundary must allow wading into ocean water');
   const porchY = groundHeight(WAYSTATION_X, WAYSTATION_Z + 1.8);
   const porchTerrain = terrainHeight(WAYSTATION_X, WAYSTATION_Z + 1.8);
   assert.ok(porchY >= porchTerrain + 0.32 && porchY <= porchTerrain + 0.40, 'Waystation porch must step up smoothly');
