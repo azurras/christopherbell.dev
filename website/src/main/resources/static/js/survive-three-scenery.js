@@ -440,18 +440,18 @@ function buildSanDorianGate(group, occluders, stoneMat, mossStoneMat) {
       addSolid(new THREE.BoxGeometry(1.48, h, 1.32 + (idx % 2) * 0.14), idx > 2 ? mossStoneMat : stoneMat, wx, wy + h / 2, z);
     });
   }
-  // True semicircular stone arch built from beveled voussoirs + keystone.
-  const archRadius = 2.65;
-  const archCenterY = base + 3.72;
-  const blocks = 13;
+  // True semicircular stone arch built from interlocking beveled voussoirs + keystone.
+  const archRadius = 2.85;
+  const archCenterY = base + 3.42;
+  const blocks = 15;
   for (let i = 0; i < blocks; i++) {
     const t = i / (blocks - 1);
-    const angle = Math.PI * (0.04 + t * 0.92);
+    const angle = Math.PI * (0.0 + t * 1.0);
     const bx = Math.cos(angle) * archRadius;
     const by = archCenterY + Math.sin(angle) * archRadius;
     const isKey = i === Math.floor(blocks / 2);
     addSolid(
-      new THREE.BoxGeometry(isKey ? 0.62 : 0.48, isKey ? 0.96 : 0.72, isKey ? 2.42 : 2.26),
+      new THREE.BoxGeometry(isKey ? 0.88 : 0.76, isKey ? 1.12 : 0.94, isKey ? 2.52 : 2.38),
       isKey ? mossStoneMat : stoneMat,
       bx, by, z, 0, 0, angle - Math.PI / 2,
     );
@@ -881,23 +881,29 @@ export function createThreeScenery(documentRoot) {
     group.add(board);
   }
 
-  // Quarry rocks at Stone Ridge & shoreline boulders
+  // Quarry rocks at Stone Ridge & shoreline boulders (kept clear of trails and North Gate road).
   const rockGeom = new THREE.DodecahedronGeometry(1, 0);
-  const rocks = new THREE.InstancedMesh(rockGeom, mossStoneMat, 42);
-  rocks.castShadow = true;
-  rocks.receiveShadow = true;
-  for (let i = 0; i < 42; i++) {
+  const rockPlacements = [];
+  for (let i = 0; i < 48; i++) {
     const a = i * 2.39996;
     const r = i < 32 ? 2.5 + Math.sqrt(i) * 1.9 : 14 + (i % 6) * 9;
     const rx = i < 32 ? 31 + Math.cos(a) * r : Math.cos(a) * r;
     const rz = i < 32 ? -15 + Math.sin(a) * r : Math.sin(a) * r;
-    const s = 0.7 + (i * 7 % 11) * 0.22;
+    if (trailDistance(rx, rz) < 5.5) continue;
+    if (Math.abs(rx) < 6 && rz > -42 && rz < 6) continue;
+    if (Math.hypot(rx - WAYSTATION_X, rz - WAYSTATION_Z) < 6) continue;
+    rockPlacements.push([rx, rz, 0.7 + (i * 7 % 11) * 0.22, i * 0.4, a, i * 0.2]);
+  }
+  const rocks = new THREE.InstancedMesh(rockGeom, mossStoneMat, Math.max(1, rockPlacements.length));
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
+  rockPlacements.forEach(([rx, rz, s, rxRot, ryRot, rzRot], idx) => {
     dummy.position.set(rx, terrainHeight(rx, rz) + s * 0.28, rz);
-    dummy.rotation.set(i * 0.4, a, i * 0.2);
+    dummy.rotation.set(rxRot, ryRot, rzRot);
     dummy.scale.set(s * 1.15, s * 0.78, s * 0.95);
     dummy.updateMatrix();
-    rocks.setMatrixAt(i, dummy.matrix);
-  }
+    rocks.setMatrixAt(idx, dummy.matrix);
+  });
   rocks.instanceMatrix.needsUpdate = true;
   group.add(rocks);
   occluders.push(rocks);
