@@ -1,0 +1,150 @@
+{
+  "Tools": [
+    {
+      "name": "Home navigation rejects malformed ZIP and VIN",
+      "kind": "negative",
+      "args": [
+        "tools"
+      ],
+      "exit": 0,
+      "contains": "PASS tools "
+    }
+  ],
+  "Content": [
+    {
+      "name": "Blog gallery and The Bell render",
+      "kind": "happy",
+      "args": [
+        "content"
+      ],
+      "exit": 0,
+      "contains": "PASS content "
+    },
+    {
+      "name": "Retired handoff pages return 410",
+      "kind": "regression",
+      "args": [
+        "retired"
+      ],
+      "exit": 0,
+      "contains": "PASS retired "
+    }
+  ],
+  "Lunch": [
+    {
+      "name": "Rankings redirect and missing restaurant returns 404",
+      "kind": "boundary",
+      "args": [
+        "lunch"
+      ],
+      "exit": 0,
+      "contains": "PASS lunch "
+    }
+  ],
+  "Account": [
+    {
+      "name": "Sign up and sign in to a fresh profile",
+      "kind": "happy",
+      "args": [
+        "account"
+      ],
+      "exit": 0,
+      "contains": "PASS account "
+    },
+    {
+      "name": "Guest cannot open messages or administration",
+      "kind": "negative",
+      "args": [
+        "restricted"
+      ],
+      "exit": 0,
+      "contains": "PASS restricted "
+    }
+  ],
+  "Void": [
+    {
+      "name": "Create and inspect a post and report preview",
+      "kind": "happy",
+      "args": [
+        "social"
+      ],
+      "exit": 0,
+      "contains": "PASS social "
+    }
+  ],
+  "Messages": [
+    {
+      "name": "Recipient reads a new direct message",
+      "kind": "happy",
+      "args": [
+        "messages"
+      ],
+      "exit": 0,
+      "contains": "PASS messages "
+    }
+  ],
+  "Notifications": [
+    {
+      "name": "First page loads without a cursor",
+      "kind": "regression",
+      "args": [
+        "notifications"
+      ],
+      "exit": 0,
+      "contains": "PASS notifications "
+    }
+  ],
+  "Administration": [
+    {
+      "name": "Inspect user queue and command center",
+      "kind": "happy",
+      "args": [
+        "admin"
+      ],
+      "exit": 0,
+      "contains": "PASS admin "
+    }
+  ],
+  "Shared folder": [
+    {
+      "name": "New folder persists on reload",
+      "kind": "happy",
+      "args": [
+        "shared"
+      ],
+      "exit": 0,
+      "contains": "PASS shared "
+    }
+  ],
+  "Music": [
+    {
+      "name": "Empty library search shows zero tracks",
+      "kind": "boundary",
+      "args": [
+        "music"
+      ],
+      "exit": 0,
+      "contains": "PASS music "
+    }
+  ],
+  "Survive": [
+    {
+      "name": "Move select with F8 and clear selection",
+      "kind": "happy",
+      "args": [
+        "target"
+      ],
+      "exit": 0,
+      "contains": "PASS target "
+    },
+    {
+      "name": "Two players join and leave a party",
+      "kind": "happy",
+      "args": [
+        "party"
+      ],
+      "exit": 0,
+      "contains": "PASS party "
+    }
+  ]
+}

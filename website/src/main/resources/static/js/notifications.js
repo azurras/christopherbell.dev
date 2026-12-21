@@ -220,4 +220,4 @@ async function markAllRead() {
 loadMoreButton?.addEventListener('click', () => loadNotifications(notificationState.nextCursor));
 markAllReadButton?.addEventListener('click', markAllRead);
 
-document.addEventListener('DOMContentLoaded', loadNotifications);
+document.addEventListener('DOMContentLoaded', () => loadNotifications());
