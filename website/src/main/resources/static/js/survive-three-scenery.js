@@ -919,13 +919,30 @@ export function createThreeScenery(documentRoot) {
   driftBranch.castShadow = true;
   group.add(driftBranch);
 
-  const reedMat = new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 });
-  const cattailMat = new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 });
+  const applyReedSway = mat => {
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.uTime = grassUniforms.uTime;
+      shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float sway = smoothstep(0.15, 1.25, position.y);
+         #ifdef USE_INSTANCING
+           float phase = instanceMatrix[3].x * 0.4 + instanceMatrix[3].z * 0.3;
+         #else
+           float phase = 0.0;
+         #endif
+         transformed.x += sin(uTime * 1.65 + phase) * 0.09 * sway;
+         transformed.z += cos(uTime * 1.25 + phase) * 0.06 * sway;`,
+      );
+    };
+    return mat;
+  };
+  const reedMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 }));
+  const cattailMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 }));
   const reedClusterSpots = [
     [-16.2, 71.2], [-15.8, 73.8], [-16.0, 75.5], [-10.4, 71.6], [-10.2, 74.0], [-10.0, 70.2],
     [-3.4, 68.8], [3.4, 69.2], [-3.8, 71.8], [3.9, 72.2],
   ];
-  const reedStems = [];
   const reedStemGeom = new THREE.CylinderGeometry(0.014, 0.024, 1.25, 5);
   reedStemGeom.translate(0, 0.625, 0);
   const cattailGeom = new THREE.CylinderGeometry(0.036, 0.036, 0.24, 6);
@@ -954,7 +971,6 @@ export function createThreeScenery(documentRoot) {
   reedInst.userData.pickable = false;
   catInst.userData.pickable = false;
   group.add(reedInst, catInst);
-  reedStems.push(reedInst, catInst);
 
   // Coastal harbor lantern bulbs & bloom halos on Boat Shore pier & Fishing Bank dock
   const harborLanternGlassMat = new THREE.MeshStandardMaterial({
@@ -1169,11 +1185,13 @@ export function createThreeScenery(documentRoot) {
     });
 
     // Moored Coastal Fishing Skiff floating in water beside Boat Shore Pier (.glb)
+    const boatHullMat = woodMat.clone();
+    boatHullMat.side = THREE.DoubleSide;
     loadGlb('fishing-boat.glb', sceneObj => {
       sceneObj.position.set(3.8, -0.58, 80.2);
       sceneObj.rotation.y = 0.28;
       sceneObj.traverse(c => {
-        if (c.isMesh && c.material) c.material.side = THREE.DoubleSide;
+        if (c.isMesh && c.material === woodMat) c.material = boatHullMat;
       });
       group.add(sceneObj);
     });
