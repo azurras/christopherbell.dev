@@ -318,7 +318,8 @@ builds the shelters, boats and resource-site props used by the same renderer.
 The fishing bank groups textured rocks, driftwood and bent reeds around the dock,
 leaving the central approach open. These props share the static scenery buffer.
 Sand extends below the ocean surface and darkens near the waterline.
-`survive-world-renderer.js` owns WebGL buffers, lighting, fog and disposal.
+`survive-world-renderer.js` owns WebGL buffers, phase-aware lighting (`daylight`, `dusk`, `night`), sun/moon sky bloom, two-layer atmospheric mist (`22` to `116` metres plus ground haze), water sun-glints, and disposal. It draws ambient motes, a bobbing 3D target chevron, and strike/weapon-skill radial flashes with pick-excluded glow material `16.5`.
+`survive-audio.js` synthesizes procedural Web Audio SFX (`cursor`, `confirm`, `cancel`, `lock`, `attack`, `weaponSkill`, `hit`, `victory`, `gather`, `bite`) and phase ambience, persists mute state in `localStorage` under `survive.audio.muted`, cleans up on `dispose()`, and no-ops safely when `AudioContext` is unavailable.
 After uploading the scenery it keeps the GPU buffer and its vertex count.
 Renderer initialization rebuilds the scenery when a new context is needed.
 The starting campfire uses one camera-facing quad for soft flames and embers.
@@ -361,7 +362,9 @@ and the survivor's position. The date and time appear inside the viewport.
 
 `survive-log.js` appends the shared world journal oldest first to the in-world
 Chat log, using the server's event revision so repeated polls add nothing and
-identical outcomes still appear separately. Check and command errors add local
+identical outcomes still appear separately. It classifies each line with
+`classifySurviveLogLine` and assigns `data-kind` (`combat-out`, `combat-in`,
+`heal`, `party`, or `system`). Check and command errors add local
 lines. The log holds up to 60 lines and follows new entries only when already at
 the bottom. Plus or Expand opens a taller scrollback window.
 

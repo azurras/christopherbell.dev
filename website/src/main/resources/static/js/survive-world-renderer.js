@@ -30,6 +30,7 @@ void main() {
 
 const RAIDER_CLOTH = [0.47, 0.16, 0.12];
 const RAIDER_ARMOR_TINT = [1.20, 0.67, 0.57];
+export const GLOW_MATERIAL = 16.5;
 const FRAGMENT_SHADER = `
 precision mediump float;
 varying vec3 tint;
@@ -38,6 +39,7 @@ varying float depth;
 varying float surfaceMaterial;
 varying vec2 uv;
 uniform float daylight;
+uniform float dusk;
 uniform float night;
 uniform vec3 sky;
 uniform vec3 waystationLantern;
@@ -75,7 +77,20 @@ float spark(vec2 point, float seed) {
     * sin(rise * 3.14159);
 }
 vec3 lightBySky(vec3 color) {
-  return color * daylight * mix(vec3(1.0), vec3(0.73, 0.91, 1.28), night);
+  vec3 dayTint = vec3(1.06, 1.02, 0.94);
+  vec3 duskTint = vec3(1.12, 0.80, 0.62);
+  vec3 nightTint = vec3(0.66, 0.82, 1.24);
+  vec3 phaseTint = mix(mix(dayTint, duskTint, dusk), nightTint, night);
+  return color * daylight * phaseTint;
+}
+vec3 applyMist(vec3 color, float surfaceY, float dist) {
+  vec3 dayMist = mix(sky, vec3(0.76, 0.84, 0.92), 0.18);
+  vec3 duskMist = mix(sky, vec3(0.84, 0.58, 0.44), 0.25);
+  vec3 nightMist = mix(sky, vec3(0.14, 0.20, 0.34), 0.32);
+  vec3 mistColor = mix(mix(dayMist, duskMist, dusk), nightMist, night);
+  float distanceMist = smoothstep(22.0, 116.0, dist);
+  float groundHaze = exp(-max(0.0, surfaceY + 0.3) * 0.24) * smoothstep(12.0, 62.0, dist) * mix(0.24, 0.14, night);
+  return mix(color, mistColor, clamp(distanceMist + groundHaze, 0.0, 1.0));
 }
 vec3 shadeGateStream() {
   // Advance both wave layers downstream and keep their phase continuous across the clock wrap.
@@ -93,14 +108,29 @@ vec3 shadeGateStream() {
   vec3 water = mix(vec3(0.065, 0.213, 0.205), bed * vec3(0.67, 0.85, 0.75), shallow * 0.82);
   water *= 0.90 + eddies * 0.21 + longRipple * 0.08;
   float crests = (longCrest * 0.39 + shortCrest * 0.18) * (1.0 - smoothstep(12.0, 28.0, depth));
+  float sunGlint = pow(max(0.0, longCrest * shortCrest), 1.4) * mix(0.65, 0.22, night);
   float reflectedSky = 0.10 + crests * (1.0 - shallow * 0.55);
   float bankFroth = shallow * shallow * smoothstep(0.48, 0.77, eddies) * (0.08 + 0.3 * longCrest);
   water = mix(lightBySky(water), sky, reflectedSky + bankFroth);
+  water += mix(vec3(1.0, 0.95, 0.78), vec3(0.70, 0.82, 1.0), night) * sunGlint;
   // The timber deck dims both the bed and the glints where it covers the channel.
   float underDeck = 1.0 - smoothstep(1.42, 2.30, abs(surface.x + 0.36));
   return water * (1.0 - underDeck * 0.46);
 }
 void shadeSurface() {
+  if (surfaceMaterial > ${(GLOW_MATERIAL - 0.5).toFixed(1)}) {
+    if (uv.x < 0.0) {
+      // Target chevron uses solid luminous shading with subtle pulse.
+      gl_FragColor = vec4(tint, clamp(uv.y, 0.0, 1.0));
+      return;
+    }
+    vec2 centered = uv - vec2(0.5);
+    float dist = length(centered) * 2.0;
+    float alpha = (1.0 - smoothstep(0.08, 1.0, dist)) * 0.88;
+    if (alpha < 0.02) discard;
+    gl_FragColor = vec4(tint * (1.15 - dist * 0.35), alpha);
+    return;
+  }
   if (surfaceMaterial > 10.0 && surfaceMaterial < 11.0) {
     vec2 point = vec2(uv.x - 0.5, uv.y);
     float pulse = fireTime * 6.0;
@@ -121,24 +151,31 @@ void shadeSurface() {
   }
   if (surfaceMaterial > ${(SKY_MATERIAL - 0.5).toFixed(1)}) {
     float elevation = smoothstep(0.0, 105.0, surface.y);
-    vec3 zenith = sky * vec3(0.60, 0.79, 1.08);
+    vec3 zenith = sky * mix(vec3(0.54, 0.74, 1.12), vec3(0.36, 0.42, 0.82), dusk);
     vec2 cloudPosition = surface.xz * 0.025 + vec2(0.008, -0.004) * time;
     float cloudShape = cloudNoise(cloudPosition) * 0.73 + cloudNoise(cloudPosition * 2.3) * 0.27;
     float cloud = smoothstep(0.52, 0.74, cloudShape) * smoothstep(0.0, 28.0, surface.y);
-    vec3 cloudColor = mix(sky, vec3(0.91, 0.93, 0.94), smoothstep(0.62, 1.06, daylight));
+    vec3 cloudColor = mix(mix(vec3(0.95, 0.94, 0.91), vec3(0.98, 0.76, 0.58), dusk), sky * 1.18, night);
     vec3 skyGradient = mix(sky, zenith, elevation);
-    float horizonHaze = (1.0 - smoothstep(2.0, 46.0, surface.y)) * night;
-    skyGradient += vec3(0.032, 0.042, 0.067) * horizonHaze;
-    gl_FragColor = vec4(mix(skyGradient, cloudColor, cloud * 0.85), 1.0);
+    vec3 skyDir = normalize(surface);
+    vec3 orbDir = normalize(mix(mix(vec3(-0.42, 0.44, -0.79), vec3(-0.78, 0.19, -0.59), dusk), vec3(0.45, 0.46, -0.77), night));
+    float orbCos = max(0.0, dot(skyDir, orbDir));
+    float orbDisc = smoothstep(0.9965, 0.9985, orbCos);
+    float orbHalo = pow(orbCos, mix(14.0, 8.0, dusk)) * mix(0.42, 0.28, night);
+    vec3 orbColor = mix(mix(vec3(1.0, 0.96, 0.82), vec3(1.0, 0.66, 0.36), dusk), vec3(0.84, 0.90, 1.0), night);
+    skyGradient += orbColor * (orbDisc * 0.85 + orbHalo);
+    float horizonGlow = (1.0 - smoothstep(0.0, 40.0, surface.y));
+    skyGradient += mix(mix(vec3(0.10, 0.08, 0.02), vec3(0.22, 0.11, 0.04), dusk), vec3(0.04, 0.055, 0.095), night) * horizonGlow;
+    gl_FragColor = vec4(mix(skyGradient, cloudColor, cloud * 0.82), 1.0);
     return;
   }
   if (surfaceMaterial > 14.0) {
     vec3 lamp = mix(tint * daylight, vec3(0.98, 0.67, 0.30), night);
-    gl_FragColor = vec4(mix(lamp, sky, smoothstep(36.0, 144.0, depth)), 1.0);
+    gl_FragColor = vec4(applyMist(lamp, surface.y, depth), 1.0);
     return;
   }
   if (surfaceMaterial > 13.0) {
-    gl_FragColor = vec4(mix(shadeGateStream(), sky, smoothstep(36.0, 144.0, depth)), 1.0);
+    gl_FragColor = vec4(applyMist(shadeGateStream(), surface.y, depth), 1.0);
     return;
   }
   float textureDetail = grain(floor(surface * 9.0)) * 0.14 + grain(floor(surface * 2.5)) * 0.13;
@@ -190,15 +227,17 @@ void shadeSurface() {
   if (surface.y < -0.64) {
     float ripple = sin(surface.x * 1.6 + surface.z * 0.7 + time * 2.4)
       * sin(surface.z * 1.2 - surface.x * 0.4 - time * 1.8);
+    float glint = pow(max(0.0, ripple), 5.0) * mix(0.28, 0.10, night);
     float foam = (1.0 - smoothstep(0.1, 1.6, abs(length(surface.xz) - 78.8))) * (0.4 + ripple * 0.3);
     lit = mix(lit * (1.0 + ripple * 0.12), lightBySky(vec3(0.62, 0.70, 0.68)), foam);
+    lit += mix(vec3(1.0, 0.94, 0.78), vec3(0.72, 0.84, 1.0), night) * glint;
   }
-  gl_FragColor = vec4(mix(lit, sky, smoothstep(36.0, 144.0, depth)), 1.0);
+  gl_FragColor = vec4(applyMist(lit, surface.y, depth), 1.0);
 }
 void main() {
   shadeSurface();
   if (pickCode > 0.0) {
-    if (surfaceMaterial > 9.0 && surfaceMaterial < 10.0) discard;
+    if (surfaceMaterial > ${(GLOW_MATERIAL - 0.5).toFixed(1)} || (surfaceMaterial > 9.0 && surfaceMaterial < 10.0)) discard;
     float index = pickCode - 1.0;
     gl_FragColor = vec4(mod(index, 16.0) / 15.0, floor(index / 16.0) / 15.0, 0.0, 1.0);
   }
@@ -264,6 +303,7 @@ export function createWorldRenderer(canvas) {
     const uvAttribute = gl.getAttribLocation(program, 'texCoord');
     const cameraUniform = gl.getUniformLocation(program, 'camera');
     const daylightUniform = gl.getUniformLocation(program, 'daylight');
+    const duskUniform = gl.getUniformLocation(program, 'dusk');
     const nightUniform = gl.getUniformLocation(program, 'night');
     gl.uniform3fv(gl.getUniformLocation(program, 'waystationLantern'), WAYSTATION_LANTERN);
     const skyUniform = gl.getUniformLocation(program, 'sky');
@@ -349,13 +389,15 @@ export function createWorldRenderer(canvas) {
         gl.viewport(0, 0, width, height);
         const matrix = cameraMatrix(position, yaw, width / height, groundHeight(position.x, position.z), cameraZoom, groundHeight);
         const night = state.phase === 'NIGHT';
-        const sky = night ? [0.09, 0.13, 0.20]
-          : state.phase === 'DUSK' ? [0.61, 0.46, 0.39] : [0.58, 0.70, 0.83];
+        const dusk = state.phase === 'DUSK';
+        const sky = night ? [0.09, 0.13, 0.22]
+          : dusk ? [0.68, 0.47, 0.38] : [0.58, 0.72, 0.86];
         gl.clearColor(...sky, 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(program);
         gl.uniformMatrix4fv(cameraUniform, false, matrix);
-        gl.uniform1f(daylightUniform, night ? 0.57 : state.phase === 'DUSK' ? 0.79 : 1.13);
+        gl.uniform1f(daylightUniform, night ? 0.56 : dusk ? 0.82 : 1.12);
+        gl.uniform1f(duskUniform, Number(dusk));
         gl.uniform1f(nightUniform, Number(night));
         gl.uniform3fv(skyUniform, sky);
         gl.uniform1f(timeUniform, animationSeconds % 120);
@@ -373,7 +415,7 @@ export function createWorldRenderer(canvas) {
             ? { kind: 'sleep', weight: Math.sin(animationSeconds * 2.6) } : null);
         const restingHeading = position.x === 0 && position.z === 0 ? Math.PI : position.heading;
         const heading = pose?.kind === 'fish' ? fishingHeading(position.x, position.z)
-          : state.status === 'COMBAT' ? Math.atan2(enemy.x - position.x, enemy.z - position.z) : restingHeading;
+          : state.status === 'COMBAT' && enemy ? Math.atan2(enemy.x - position.x, enemy.z - position.z) : restingHeading;
         const playerPose = counter?.recoil ? { ...pose, recoil: counter.recoil } : pose;
         actors.avatar(position.x, position.z, heading, [0.24, 0.31, 0.42], state.status,
           pose?.kind === 'run' ? Math.sin(animationSeconds * 19) : stride(position), state.weapon, playerPose, true, animationSeconds);
@@ -398,7 +440,11 @@ export function createWorldRenderer(canvas) {
         if (keeper) {
           const distance = Math.hypot(keeper.x - position.x, keeper.z - position.z);
           if (distance <= 32) {
-            if (keeper.id === fieldTargetId) drawTargetRing(actors, keeper, 0.75, [0.64, 0.48, 0.21]);
+            if (keeper.id === fieldTargetId) {
+              const lockColor = position.locked ? [0.36, 0.91, 1.0] : [0.98, 0.85, 0.42];
+              drawTargetRing(actors, keeper, 0.75, lockColor);
+              drawTargetArrow(actors, keeper.x, groundHeight(keeper.x, keeper.z) + 2.85, keeper.z, lockColor, animationSeconds, position.animate);
+            }
             const first = dynamicMesh.vertexCount;
             actors.avatar(keeper.x, keeper.z, 0, [0.32, 0.43, 0.25], 'EXPLORING', 0,
               null, null, distance < 16, animationSeconds, [0.93, 0.91, 0.76], true);
@@ -415,7 +461,12 @@ export function createWorldRenderer(canvas) {
           drawBoat(actors, 5 + index * 4, 80);
         }
         for (const animal of wildlife) {
-          if (animal.id === fieldTargetId) drawTargetRing(actors, animal, animal.kind === 'BEAR' ? 1.38 : 0.86, [0.64, 0.48, 0.21]);
+          if (animal.id === fieldTargetId) {
+            const lockColor = position.locked ? [0.36, 0.91, 1.0] : [0.98, 0.85, 0.42];
+            drawTargetRing(actors, animal, animal.kind === 'BEAR' ? 1.38 : 0.86, lockColor);
+            drawTargetArrow(actors, animal.x, groundHeight(animal.x, animal.z) + (animal.kind === 'BEAR' ? 3.45 : 2.35),
+              animal.z, lockColor, animationSeconds, position.animate);
+          }
           const first = dynamicMesh.vertexCount;
           if (animal.kind === 'RAIDER') {
             actors.avatar(animal.x, animal.z, animal.heading, RAIDER_CLOTH, 'EXPLORING', stride(animal),
@@ -426,11 +477,14 @@ export function createWorldRenderer(canvas) {
           }
           if (Math.hypot(animal.x - position.x, animal.z - position.z) <= 32) recordBody(animal.id, first);
         }
-        if (state.status === 'COMBAT') {
+        if (state.status === 'COMBAT' && enemy) {
           const scale = state.enemy === 'BEAR' ? 1.6 : 1;
           const radius = scale * 0.86;
-          const ringColor = state.nextStrikeAt ? [0.67, 0.23, 0.15] : [0.64, 0.48, 0.21];
+          const ringColor = position.locked ? [0.36, 0.91, 1.0]
+            : state.nextStrikeAt ? [0.95, 0.35, 0.29] : [0.98, 0.85, 0.42];
           drawTargetRing(actors, enemy, radius, ringColor);
+          drawTargetArrow(actors, enemy.x, groundHeight(enemy.x, enemy.z) + (state.enemy === 'BEAR' ? 3.55 : state.enemy === 'RAIDER' ? 3.2 : 2.45),
+            enemy.z, ringColor, animationSeconds, position.animate);
           const facing = enemyFacing(enemy, position, others, state.enemyAttention);
           const enemyX = enemy.x + Math.sin(facing) * (counter?.forward ?? 0);
           const enemyZ = enemy.z + Math.cos(facing) * (counter?.forward ?? 0);
@@ -444,6 +498,7 @@ export function createWorldRenderer(canvas) {
               true, animationSeconds);
           }
           recordBody(enemy.id ?? 'combat-enemy', first);
+          if (position.combatEffect) drawCombatEffect(actors, enemyX, enemyZ, state.enemy, position.combatEffect, yaw);
         }
         if (defeatedEnemy) {
           const { x, z, kind, heading, fall } = defeatedEnemy;
@@ -454,6 +509,7 @@ export function createWorldRenderer(canvas) {
           }
         }
         if (Math.hypot(position.x - 4, position.z) < 45) drawCampFlame(actors, yaw);
+        if (position.animate) drawAmbientMotes(actors, position, yaw, state.phase, animationSeconds);
         drawBuffer(actorBuffer, dynamicMesh.upload() / MESH_VERTEX_FLOATS);
         return { project: point => projectPoint(matrix, point) };
       },
@@ -482,4 +538,70 @@ function drawTargetRing(mesh, enemy, radius, color) {
     mesh.triangle(a, b, c, color);
     mesh.triangle(a, c, d, color);
   }
+}
+
+/** Bobbing, rotating 3D downward chevron using non-pickable glow material. */
+export function drawTargetArrow(mesh, x, y, z, color, seconds = 0, animate = true) {
+  const bob = animate ? Math.sin(seconds * 3.8) * 0.14 : 0;
+  const spin = animate ? seconds * 1.9 : 0;
+  const base = y + bob;
+  const tip = [x, base, z];
+  const top = [x, base + 0.62, z];
+  const mid = base + 0.44;
+  const radius = 0.24;
+  const uv = [[-1, 0.94], [-1, 0.94], [-1, 0.94]];
+  for (let face = 0; face < 4; face++) {
+    const a = spin + face * Math.PI / 2;
+    const b = spin + (face + 1) * Math.PI / 2;
+    const p1 = [x + Math.cos(a) * radius, mid, z + Math.sin(a) * radius];
+    const p2 = [x + Math.cos(b) * radius, mid, z + Math.sin(b) * radius];
+    mesh.triangle(tip, p2, p1, color, GLOW_MATERIAL, uv);
+    mesh.triangle(top, p1, p2, color.map(channel => Math.min(1, channel * 1.15)), GLOW_MATERIAL, uv);
+  }
+}
+
+/** Deterministic drifting sunlit pollen or night fireflies; skipped under reduced motion. */
+export function drawAmbientMotes(mesh, position, yaw, phase, seconds) {
+  const night = phase === 'NIGHT';
+  const dusk = phase === 'DUSK';
+  const color = night ? [0.76, 0.94, 0.48] : dusk ? [1.0, 0.78, 0.48] : [1.0, 0.96, 0.72];
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  for (let index = 0; index < 24; index++) {
+    const seed = index * 2.39996;
+    const dist = 3.5 + (index * 7 % 19) * 0.85;
+    const drift = seconds * (night ? 0.28 : 0.19) + seed;
+    const x = position.x + Math.cos(seed + drift * 0.17) * dist + Math.sin(drift) * 0.65;
+    const z = position.z + Math.sin(seed + drift * 0.14) * dist + Math.cos(drift * 0.8) * 0.65;
+    const y = groundHeight(x, z) + 0.6 + ((index * 13 % 11) * 0.28) + Math.sin(drift * 1.4) * 0.35;
+    const size = night ? 0.095 : 0.068;
+    const rx = rightX * size;
+    const rz = rightZ * size;
+    const a = [x - rx, y - size, z - rz];
+    const b = [x + rx, y - size, z + rz];
+    const c = [x + rx, y + size, z + rz];
+    const d = [x - rx, y + size, z - rz];
+    mesh.triangle(a, b, c, color, GLOW_MATERIAL, [[0, 0], [1, 0], [1, 1]]);
+    mesh.triangle(a, c, d, color, GLOW_MATERIAL, [[0, 0], [1, 1], [0, 1]]);
+  }
+}
+
+/** Brief expanding radial slash/starburst effect at the target torso on strike or weapon skill. */
+export function drawCombatEffect(mesh, x, z, enemyKind, effect, yaw) {
+  const duration = effect.weaponSkill ? 0.65 : 0.32;
+  if (!(effect.ageSeconds >= 0 && effect.ageSeconds < duration)) return;
+  const progress = effect.ageSeconds / duration;
+  const size = (effect.weaponSkill ? 1.85 : 0.95) * (0.4 + progress * 0.95);
+  const y = groundHeight(x, z) + (enemyKind === 'BEAR' ? 1.5 : enemyKind === 'RAIDER' ? 1.25 : 0.95);
+  const rightX = Math.cos(yaw) * size;
+  const rightZ = -Math.sin(yaw) * size;
+  const color = effect.weaponSkill ? [0.55, 0.90, 1.0] : [1.0, 0.90, 0.62];
+  const fade = Math.max(0.15, 1 - progress);
+  const shaded = color.map(channel => channel * fade);
+  const a = [x - rightX, y - size, z - rightZ];
+  const b = [x + rightX, y - size, z + rightZ];
+  const c = [x + rightX, y + size, z + rightZ];
+  const d = [x - rightX, y + size, z - rightZ];
+  mesh.triangle(a, b, c, shaded, GLOW_MATERIAL, [[0, 0], [1, 0], [1, 1]]);
+  mesh.triangle(a, c, d, shaded, GLOW_MATERIAL, [[0, 0], [1, 1], [0, 1]]);
 }

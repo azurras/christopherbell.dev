@@ -4,7 +4,7 @@ Owns site styling for server-rendered pages and frontend components.
 
 ## What Lives Here
 
-- `survive.css` owns the desktop play view, responsive shared-world adventure, target markers, survivor stats, camp, Items list and chat log.
+- `survive.css` owns the desktop play view, responsive shared-world adventure, double-beveled translucent sapphire-indigo FFXI windows, animated menu cursors, floating text-shadowed nameplates, indigo Target Window, HP/TP gauge bars, color-coded chat log lines, sound toggle, survivor stats, camp, and Items list.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
 - `main.css` is the primary shared stylesheet for the current site, Void feed,

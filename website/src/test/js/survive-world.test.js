@@ -12,7 +12,7 @@ test('the island offers Check and Engage after selection and weapon skills only 
   assert.deepEqual(targetActionsFor({ ...engaged, actions: [...engaged.actions, 'WEAPON_SKILL'] }, true),
     ['WEAPON_SKILL', 'DEFEND', 'CHECK_TARGET', 'DISENGAGE', 'FLEE']);
 });
-import { mountSurviveWorld } from '../../main/resources/static/js/survive-world.js';
+import { mountSurviveWorld, stepHeading } from '../../main/resources/static/js/survive-world.js';
 
 test('walking is camera relative, normalizes diagonals and stays on the island', () => {
   const start = { x: 0, z: 0, heading: 0 };
@@ -572,4 +572,11 @@ test('a shared enemy stays at its acknowledged position as the local fighter eng
   } finally {
     world.dispose();
   }
+});
+
+test('stepHeading interpolates along the shortest angle arc across the wrap boundary', () => {
+  const forward = stepHeading(Math.PI - 0.1, -Math.PI + 0.1, 0.5);
+  assert.ok(Math.abs(Math.abs(forward) - Math.PI) < 0.01);
+  assert.equal(stepHeading(0, Math.PI / 2, 0.5), Math.PI / 4);
+  assert.equal(stepHeading(0.2, 1.4, 1), 1.4);
 });

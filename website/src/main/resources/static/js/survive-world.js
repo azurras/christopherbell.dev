@@ -6,7 +6,14 @@ import { advancePosition, actionsAt, ACTION_LABELS, LANDMARKS, combatPosition, f
 import { groundHeight } from './survive-world-art.js';
 import { createWorldRenderer } from './survive-world-renderer.js';
 import { createWorldFeedback } from './survive-world-feedback.js';
+import { createSurviveAudio } from './survive-audio.js';
 import { acceptRemoteStrike, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage } from './survive-action-pose.js';
+
+/** Shortest-arc angular step toward a target heading in radians. */
+export function stepHeading(current, target, maxFraction) {
+  const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + delta * Math.max(0, Math.min(1, maxFraction));
+}
 
 const FIELD_THREAT = { HOG: 'Low threat', WOLF: 'Dangerous', BEAR: 'Severe threat', RAIDER: 'Camp attacker' };
 const inEngageRange = (position, target) => Math.hypot(position.x - target.x, position.z - target.z) <= 5;
@@ -26,6 +33,15 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   const locationLabel = documentRoot.getElementById('surviveWorldLocation');
   const target = documentRoot.getElementById('surviveWorldEnemyMarker');
   const fishingCue = documentRoot.getElementById('surviveFishingCue');
+  const audioToggle = documentRoot.getElementById('surviveAudioToggle');
+  const audio = createSurviveAudio(documentRoot);
+  function syncAudioToggle() {
+    if (!audioToggle?.setAttribute) return;
+    const enabled = !audio.isMuted();
+    audioToggle.setAttribute('aria-pressed', String(enabled));
+    audioToggle.textContent = enabled ? 'Sound: On' : 'Sound: Off';
+  }
+  syncAudioToggle();
   let renderer;
   function releasePresence() {
     return requestJson(API.survive.leaveIsland, { method: 'POST', body: '{}', redirectOnUnauthorized: false,
@@ -38,6 +54,12 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     feedback.textContent = `${error.message} Use the camp illustration and action menus below.`;
     canvas.hidden = true;
     let fallbackSurvivorId;
+    const onFallbackToggle = () => {
+      audio.unlock();
+      audio.setMuted(!audio.isMuted());
+      syncAudioToggle();
+    };
+    audioToggle?.addEventListener?.('click', onFallbackToggle);
     return {
       setState(nextState) {
         if (nextState && fallbackSurvivorId !== nextState.survivorId) {
@@ -45,7 +67,10 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
           void releasePresence();
         }
       },
-      dispose() {},
+      dispose() {
+        audioToggle?.removeEventListener?.('click', onFallbackToggle);
+        audio.dispose();
+      },
     };
   }
   documentRoot.getElementById('surviveCampScene').setAttribute('hidden', '');
@@ -62,6 +87,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   let disposed = false;
   let connected = false;
   let position = { x: 0, z: 0, heading: 0 };
+  let drawHeading = 0;
   let confirmed = { ...position };
   let sequence = 0;
   let yaw = 0;
@@ -77,6 +103,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   let lastCombatEnemy = null;
   let defeatedEnemy = null;
   let fishingDeadlines = null;
+  let lastFishingPhase = null;
   let pulsePromise = null;
   let controller = null;
   let nextPulseAt = 0;
@@ -211,11 +238,13 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       const distance = label => Math.hypot(label.x - position.x, label.z - position.z);
       fieldTargetId = visible.reduce((nearest, label) => distance(label) < distance(nearest) ? label : nearest).id;
       leaveCanvasOnTab = false;
+      audio.play('cursor');
       return true;
     }
     const current = visible.findIndex(label => label.id === fieldTargetId);
     const next = current < 0 ? (direction > 0 ? 0 : visible.length - 1) : current + direction;
     fieldTargetId = visible[(next + visible.length) % visible.length].id;
+    audio.play('cursor');
     return true;
   }
 
@@ -232,6 +261,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     event.preventDefault();
     if (event.repeat) return;
     lockedTargetId = lockedTargetId ? null : id;
+    audio.play(lockedTargetId ? 'lock' : 'cancel');
     if (!actionList.hidden) {
       closeCommands();
       canvas.focus({ preventScroll: true });
@@ -246,6 +276,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     actionList.hidden = false;
     commandButton.setAttribute('aria-expanded', 'true');
     actionList.children[0]?.focus({ preventScroll: true });
+    audio.play('confirm');
   }
 
   async function interact(action) {
@@ -337,7 +368,15 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     }
   }
 
+  if (audioToggle?.addEventListener) {
+    listen(audioToggle, 'click', () => {
+      audio.unlock();
+      audio.setMuted(!audio.isMuted());
+      syncAudioToggle();
+    });
+  }
   listen(actionList, 'click', event => {
+    audio.unlock();
     const button = event.target.closest('[data-world-action]');
     if (button) void interact(button.dataset.worldAction);
   });
@@ -362,12 +401,15 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     if (mainMenu.open) {
       stopWalking();
       closeCommands();
+      audio.play('confirm');
     } else {
       mapSection.open = false;
+      audio.play('cancel');
     }
   });
   listen(actionList, 'keydown', toggleTargetLock);
   listen(shell, 'keydown', event => {
+    audio.unlock();
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
         || event.target.closest('input, select, textarea')) return;
     if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
@@ -389,6 +431,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       }
       mainMenu.open = false;
       closeCommands();
+      audio.play('cancel');
       canvas.focus({ preventScroll: true });
     } else if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
       const panel = event.target.closest('.survive-main-menu-panel');
@@ -408,6 +451,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   const directionKeys = new Map([['KeyW', 'forward'], ['ArrowUp', 'forward'], ['KeyS', 'back'], ['ArrowDown', 'back'],
     ['KeyA', 'left'], ['ArrowLeft', 'left'], ['KeyD', 'right'], ['ArrowRight', 'right']]);
   listen(canvas, 'keydown', event => {
+    audio.unlock();
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const direction = directionKeys.get(event.code);
     if (direction) { event.preventDefault(); pressed.add(direction); }
@@ -455,6 +499,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     } else nextPulseAt = 0;
   });
   listen(canvas, 'pointerdown', event => {
+    audio.unlock();
     if (event.button !== 0 || drag) return;
     canvas.focus({ preventScroll: true });
     drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, moved: false };
@@ -545,7 +590,13 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         ? enemyFallPose((Date.now() - defeatedEnemy.at) / 1000) : null;
       if (!fall) defeatedEnemy = null;
       const fishing = fishingPhase(fishingDeadlines, Date.now());
-      const rendered = renderer.draw({ ...position, moving, fishing, animate: !motionPreference?.matches }, yaw, state,
+      if (fishing === 'bite' && lastFishingPhase !== 'bite') audio.play('bite');
+      lastFishingPhase = fishing;
+      drawHeading = motionPreference?.matches ? position.heading : stepHeading(drawHeading, position.heading, Math.min(1, seconds * 14));
+      const combatEffect = pose && (pose.action === 'ATTACK' || pose.action === 'WEAPON_SKILL')
+        ? { weaponSkill: pose.action === 'WEAPON_SKILL', ageSeconds: pose.ageSeconds } : null;
+      const rendered = renderer.draw({ ...position, heading: drawHeading, moving, fishing,
+        locked: Boolean(lockedTargetId), combatEffect, animate: !motionPreference?.matches }, yaw, state,
         others.map(other => ({ ...other, x: other.drawX, z: other.drawZ })), timestamp / 1000,
         wildlife.map(animal => ({ ...animal, x: animal.drawX, z: animal.drawZ })), enemy, pose, cameraZoom, counter,
         fall ? { ...defeatedEnemy, fall } : null, fieldTargetId);
@@ -609,6 +660,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     view.cancelAnimationFrame(frameId);
     for (const remove of listeners) remove();
     renderer.dispose();
+    audio.dispose();
     mapPlayer.setAttribute('hidden', '');
     worldFeedback.dispose();
     labels.replaceChildren();
@@ -621,17 +673,21 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       const confirmedStrike = acceptRemoteStrike(sameSurvivor ? observedStrike : null, nextState?.strike, 0);
       if (enemyCountered(state, nextState)) {
         enemyCounter = { at: Date.now(), landed: nextState.health < state.health };
+        audio.play('hit');
       }
       if (lastCombatEnemy && enemyDefeated(state, nextState) && !motionPreference?.matches) {
         defeatedEnemy = { ...lastCombatEnemy, at: Date.now() };
       }
+      if (sameSurvivor && enemyDefeated(state, nextState)) audio.play('victory');
       if (nextState?.status !== 'COMBAT') lastCombatEnemy = null;
       if (sameSurvivor && confirmedStrike && confirmedStrike !== observedStrike) {
         gesture = { action: confirmedStrike.weaponSkill ? 'WEAPON_SKILL' : 'ATTACK', at: Date.now() };
+        audio.play(confirmedStrike.weaponSkill ? 'weaponSkill' : 'attack');
       } else if (nextState && !Object.hasOwn(nextState, 'strike') && sameSurvivor && state.nextStrikeAt
           && nextState.revision > state.revision && nextState.enemyHealth < state.enemyHealth
           && (nextState.status === 'COMBAT' || nextState.combatOutcome?.startsWith('You defeated '))) {
         gesture = { action: 'ATTACK', at: Date.now() };
+        audio.play('attack');
       }
       observedStrike = confirmedStrike;
       if (nextState?.status !== 'COMBAT' || state?.survivorId !== nextState.survivorId || state?.enemy !== nextState.enemy) {
@@ -652,6 +708,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         connected = false;
         sequence = 0;
         position = { x: 0, z: 0, heading: 0 };
+        drawHeading = 0;
         confirmed = { ...position };
         others = [];
         wildlife = [];
@@ -690,10 +747,16 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         } : null;
       }
       state = nextState;
+      if (nextState?.phase) audio.setPhase(nextState.phase);
       busy = isBusy;
       if (busy || state?.status !== 'EXPLORING') stopWalking();
     },
-    animateAction(action) { gesture = { action, at: Date.now() }; },
+    animateAction(action) {
+      gesture = { action, at: Date.now() };
+      if (['GATHER', 'GATHER_STONE', 'BUILD_SHELTER', 'BUILD_BOAT', 'CRAFT_CLUB', 'CRAFT_AXE', 'CRAFT_SPEAR'].includes(action)) {
+        audio.play('gather');
+      }
+    },
     setControllerAxes(right, forward, camera, zoom = 0) { controllerAxes = { right, forward, camera, zoom }; },
     stopInput() {
       stopWalking();
