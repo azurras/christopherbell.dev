@@ -323,11 +323,11 @@ export function createThreeActors(documentRoot, glowTex) {
       let cape = null;
       if (isPlayer) {
         cape = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.56, 0.92),
-          new THREE.MeshStandardMaterial({ color: 0x264173, roughness: 0.85, side: THREE.DoubleSide }),
+          new THREE.PlaneGeometry(0.52, 0.88),
+          new THREE.MeshStandardMaterial({ color: 0x2b3c54, roughness: 0.92, side: THREE.DoubleSide }),
         );
-        cape.position.set(0, 1.38, -0.27);
-        cape.rotation.x = 0.16;
+        cape.position.set(0, 1.38, -0.23);
+        cape.rotation.x = 0.14;
         cape.castShadow = true;
         root.add(cape);
       }

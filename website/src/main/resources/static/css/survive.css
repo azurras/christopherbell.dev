@@ -331,7 +331,7 @@
     box-shadow: 0 2px 7px #0009;
   }
 }
-.survive-world[data-active] .survive-command-window { position: absolute; z-index: 6; left: .6rem; bottom: 6.65rem; }
+.survive-world[data-active] .survive-command-window { position: absolute; z-index: 6; left: .6rem; bottom: 7.75rem; }
 .survive-world[data-active] .survive-game-log { position: absolute; z-index: 4; bottom: .6rem; left: .6rem; width: min(28rem, 57%); }
 .survive-world[data-active] .survive-game-log[data-expanded="true"] { z-index: 7; width: min(38rem, calc(100% - 1.2rem)); }
 .survive-world[data-active] .survive-game-vitals { position: absolute; z-index: 4; bottom: .6rem; right: .6rem; max-width: 37%; }

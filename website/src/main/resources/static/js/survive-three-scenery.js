@@ -124,31 +124,61 @@ function makeProceduralTextures(documentRoot) {
   };
 
   const grass = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#c8ceb8';
+    ctx.fillStyle = '#c8ceb4';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1800; i++) {
-      const x = pseudo(i * 1.1) * w;
-      const y = pseudo(i * 2.3) * h;
-      const len = 3 + pseudo(i * 3.7) * 8;
-      const shade = 160 + Math.floor(pseudo(i * 5.1) * 75);
-      ctx.strokeStyle = `rgba(${shade - 6}, ${shade + 8}, ${shade - 18}, 0.32)`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + (pseudo(i * 7.3) - 0.5) * 4, y - len);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 220; i++) {
+    // Soft broad painterly ground washes (no hard circles or dots).
+    for (let i = 0; i < 36; i++) {
       const x = pseudo(i * 9.7) * w;
       const y = pseudo(i * 11.3) * h;
-      const r = 4 + pseudo(i * 13.1) * 14;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(92, 102, 72, 0.14)' : 'rgba(235, 232, 200, 0.12)';
+      const r = 34 + pseudo(i * 13.1) * 42;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, i % 2 === 0 ? 'rgba(130, 138, 102, 0.14)' : 'rgba(232, 228, 194, 0.14)');
+      grad.addColorStop(1, 'rgba(200, 206, 180, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Fine multi-direction grass blade brush strokes.
+    for (let i = 0; i < 2400; i++) {
+      const x = pseudo(i * 1.1) * w;
+      const y = pseudo(i * 2.3) * h;
+      const len = 3 + pseudo(i * 3.7) * 7;
+      const shade = 165 + Math.floor(pseudo(i * 5.1) * 68);
+      ctx.strokeStyle = `rgba(${shade - 4}, ${shade + 8}, ${shade - 20}, 0.24)`;
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (pseudo(i * 7.3) - 0.5) * 4.5, y - len);
+      ctx.stroke();
+    }
+  }));
+  if (grass) grass.repeat.set(14, 14);
+
+  // Alpha-cutout wild grass blade cluster for instanced tufts.
+  const grassTuft = track(makeCanvas(documentRoot, 128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const blades = [
+      [18, 126, 8, 52, 10, '#6a8238'],
+      [34, 126, 20, 34, 11, '#7c9342'],
+      [50, 126, 44, 16, 12, '#8da14c'],
+      [66, 126, 68, 10, 12, '#91a550'],
+      [82, 126, 94, 24, 11, '#778f3e'],
+      [98, 126, 112, 42, 10, '#688036'],
+      [110, 126, 122, 62, 9, '#5b7330'],
+    ];
+    for (const [bx, by, tx, ty, bw, color] of blades) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(bx - bw / 2, by);
+      ctx.quadraticCurveTo((bx + tx) / 2 - bw * 0.25, (by + ty) / 2, tx, ty);
+      ctx.quadraticCurveTo((bx + tx) / 2 + bw * 0.25, (by + ty) / 2, bx + bw / 2, by);
+      ctx.closePath();
       ctx.fill();
     }
   }));
-  if (grass) grass.repeat.set(16, 16);
+  if (grassTuft) {
+    grassTuft.wrapS = THREE.ClampToEdgeWrapping;
+    grassTuft.wrapT = THREE.ClampToEdgeWrapping;
+  }
 
   const stone = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
     ctx.fillStyle = '#4e4f45';
@@ -242,7 +272,7 @@ function makeProceduralTextures(documentRoot) {
     glow.wrapT = THREE.ClampToEdgeWrapping;
   }
 
-  return { grass, stone, bark, wood, roof, glow, disposables };
+  return { grass, grassTuft, stone, bark, wood, roof, glow, disposables };
 }
 
 function buildSkyDome() {
@@ -584,7 +614,23 @@ export function createThreeScenery(documentRoot) {
   pineTrunks.castShadow = true;
   pineTrunks.receiveShadow = true;
 
-  const pineTierGeom = new THREE.ConeGeometry(1, 1, 8);
+  const pineTierGeom = new THREE.ConeGeometry(1, 1, 14, 2);
+  const ptPos = pineTierGeom.attributes.position;
+  for (let i = 0; i < ptPos.count; i++) {
+    const py = ptPos.getY(i);
+    if (py < 0.1) {
+      const px = ptPos.getX(i);
+      const pz = ptPos.getZ(i);
+      const r = Math.hypot(px, pz);
+      if (r > 0.1) {
+        const ang = Math.atan2(pz, px);
+        const lobe = 0.78 + 0.28 * Math.abs(Math.sin(ang * 3.5));
+        const droop = py < -0.4 ? -0.14 * Math.abs(Math.sin(ang * 3.5)) : -0.05 * Math.cos(ang * 7);
+        ptPos.setXYZ(i, px * lobe, py + droop, pz * lobe);
+      }
+    }
+  }
+  pineTierGeom.computeVertexNormals();
   const pineTiers = new THREE.InstancedMesh(pineTierGeom, pineMat, Math.max(1, pines.length * 4));
   pineTiers.castShadow = true;
   pineTiers.receiveShadow = true;
@@ -656,7 +702,11 @@ export function createThreeScenery(documentRoot) {
   const tuftGeom = new THREE.PlaneGeometry(0.46, 0.42, 1, 2);
   tuftGeom.translate(0, 0.21, 0);
   const tuftMat = new THREE.MeshStandardMaterial({
-    color: 0x627c36, roughness: 0.92, side: THREE.DoubleSide,
+    color: 0xb8c896,
+    map: textures.grassTuft ?? null,
+    alphaTest: textures.grassTuft ? 0.35 : 0,
+    roughness: 0.92,
+    side: THREE.DoubleSide,
   });
   tuftMat.onBeforeCompile = shader => {
     shader.uniforms.uTime = grassUniforms.uTime;
