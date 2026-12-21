@@ -5,7 +5,7 @@ import { GLTFLoader } from '../../main/resources/static/js/vendor/GLTFLoader.js'
 import { PHASE_LIGHTING, supportsHalfFloatBloom } from '../../main/resources/static/js/survive-three-renderer.js';
 import { createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
 import { createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
-import { groundHeight, streamCenter, terrainHeight, trailDistance } from '../../main/resources/static/js/survive-world-art.js';
+import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_X, WAYSTATION_Z } from '../../main/resources/static/js/survive-world-art.js';
 import { paintAdventurerFace, paintAdventurerGear } from '../../main/resources/static/js/survive-world-materials.js';
 
 test('vendored Three.js 0.169.0 and GLTFLoader load cleanly in Node ESM', () => {
@@ -38,10 +38,16 @@ test('supportsHalfFloatBloom detects WebGL2 float render target capability safel
   );
 });
 
-test('terrainHeight keeps the North Gate stream open under the bridge while groundHeight supports walking', () => {
+test('groundHeight steps smoothly onto the bridge, Boat Shore pier, Fishing Bank dock, and Waystation porch', () => {
   const streamZ = streamCenter(0);
   assert.ok(terrainHeight(0, streamZ) < -0.33, 'stream bed must sit below the -0.33 water level');
   assert.ok(groundHeight(0, streamZ) >= 0.4, 'bridge deck must support walking above water');
+  assert.ok(groundHeight(0, 74) >= 0.80, 'Boat Shore pier deck must lift walking height to 0.82');
+  assert.ok(groundHeight(0, 68.2) > terrainHeight(0, 68.2) + 0.2, 'Boat Shore pier landward ramp must rise smoothly');
+  assert.ok(groundHeight(-13, 74) >= 0.48, 'Fishing Bank dock deck must lift walking height to 0.50');
+  const porchY = groundHeight(WAYSTATION_X, WAYSTATION_Z + 1.8);
+  const porchTerrain = terrainHeight(WAYSTATION_X, WAYSTATION_Z + 1.8);
+  assert.ok(porchY >= porchTerrain + 0.32 && porchY <= porchTerrain + 0.40, 'Waystation porch must step up smoothly');
   assert.equal(typeof trailDistance, 'function');
   assert.equal(trailDistance(0, -10), 0, 'North Gate road centerline has zero trail distance');
 });
@@ -107,7 +113,7 @@ test('createThreeActors excludes VFX helpers from pickables and aborts fetches o
   });
   assert.ok(vfxHelperCount >= 4, 'expected chevron, ring, motes, flash and fishing helpers tagged non-pickable');
 
-  assert.equal(signals.length, 4, 'expected one abortable fetch per actor JSON asset');
+  assert.equal(signals.length, 6, 'expected one abortable fetch per actor/structure .glb asset');
   assert.ok(signals.every(signal => !signal.aborted));
   actors.dispose();
   assert.ok(signals.every(signal => signal.aborted), 'dispose must abort all in-flight actor JSON fetches');

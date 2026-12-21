@@ -271,24 +271,41 @@ function buildWaterMaterial(isStream) {
       uniform float uFogDensity;
       varying vec3 vWorld;
       varying vec2 vUv;
+      float hash21(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
       void main() {
-        float waveA = sin(vWorld.x * 1.65 + vWorld.z * 0.85 - uTime * 2.2);
-        float waveB = sin(vWorld.z * 2.4 - vWorld.x * 1.1 + uTime * 1.7);
-        float crest = smoothstep(0.62, 1.0, (waveA + waveB) * 0.5 + 0.35);
-        vec3 water = mix(uDeepColor, uShallowColor, ${isStream ? '0.48 + 0.24 * waveA' : '0.35 + 0.22 * waveB'});
+        float dist = length(cameraPosition - vWorld);
+        float detailFade = 1.0 - smoothstep(18.0, 95.0, dist);
+        vec2 p = vWorld.xz;
+        float w1 = vnoise(p * 0.38 + vec2(uTime * 0.42, -uTime * 0.28));
+        float w2 = vnoise(p * 0.85 + vec2(-uTime * 0.55, uTime * 0.36));
+        float w3 = sin(p.x * 0.52 + p.y * 0.23 - uTime * 1.45) * 0.5 + 0.5;
+        float ripple = (w1 * 0.5 + w2 * 0.32 + w3 * 0.18);
+        vec3 water = mix(uDeepColor, uShallowColor, ${isStream ? '0.38 + 0.35 * ripple' : '0.24 + 0.32 * ripple * (0.4 + 0.6 * detailFade)'});
         vec3 viewDir = normalize(cameraPosition - vWorld);
-        vec3 n = normalize(vec3(waveA * 0.14, 1.0, waveB * 0.14));
+        vec3 n = normalize(vec3((w1 - 0.5) * 0.22 * detailFade, 1.0, (w2 - 0.5) * 0.22 * detailFade));
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-        float spec = pow(max(0.0, dot(n, halfVec)), 48.0) * 0.85;
-        float fresnel = pow(1.0 - max(0.0, dot(n, viewDir)), 3.0);
-        water = mix(water, uFogColor * 1.05, fresnel * 0.42);
-        water += uSunColor * (spec + crest * 0.14);
+        float spec = pow(max(0.0, dot(n, halfVec)), 54.0) * (0.65 + 0.35 * detailFade);
+        float fresnel = pow(1.0 - max(0.0, dot(n, viewDir)), 3.2);
+        water = mix(water, uFogColor * 1.04, fresnel * 0.48);
+        water += uSunColor * spec;
         ${isStream
           ? 'float alpha = 0.84;'
-          : `float foam = (1.0 - smoothstep(0.08, 1.55, abs(length(vWorld.xz) - 78.8))) * (0.45 + 0.3 * waveA);
+          : `float shoreDist = abs(length(vWorld.xz) - 78.8);
+             float foam = (1.0 - smoothstep(0.08, 1.65, shoreDist)) * (0.45 + 0.38 * w2);
              water = mix(water, vec3(0.88, 0.93, 0.92), foam * 0.72);
              float alpha = 1.0;`}
-        float dist = length(cameraPosition - vWorld);
         float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
         water = mix(water, uFogColor, clamp(fogFactor, 0.0, 1.0));
         gl_FragColor = vec4(water, alpha);
@@ -861,26 +878,102 @@ export function createThreeScenery(documentRoot) {
   group.add(fbRocks);
   occluders.push(fbRocks);
 
-  // Boat shore pier & Fishing bank dock
+  // Boat shore pier & Fishing bank dock (fallback meshes replaced by Blender boat-pier.glb & fishing-dock.glb)
+  const fallbackPierGroup = new THREE.Group();
   const pier = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, 12.2), woodMat);
   pier.position.set(0, 0.72, 74);
   pier.castShadow = true;
   pier.receiveShadow = true;
-  group.add(pier);
+  fallbackPierGroup.add(pier);
+  group.add(fallbackPierGroup);
   occluders.push(pier);
 
+  const fallbackDockGroup = new THREE.Group();
   const dock = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.16, 6.8), woodMat);
   dock.position.set(-13, 0.42, 74);
   dock.castShadow = true;
   dock.receiveShadow = true;
-  group.add(dock);
-  occluders.push(dock);
+  fallbackDockGroup.add(dock);
   for (const side of [-1, 1]) {
     for (const pz of [71, 74, 77]) {
       const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 1.45, 6), barkMat);
       piling.position.set(-13 + side * 1.08, 0.05, pz);
       piling.castShadow = true;
-      group.add(piling);
+      fallbackDockGroup.add(piling);
+    }
+  }
+  group.add(fallbackDockGroup);
+  occluders.push(dock);
+
+  // Coastal Fishing Bank driftwood, cove boulders, swaying shoreline cattails/reeds, and harbor lantern halos
+  const driftwoodY = terrainHeight(-17.8, 70.4);
+  const driftLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.8, 8), barkMat);
+  driftLog.position.set(-18.0, driftwoodY + 0.18, 70.5);
+  driftLog.rotation.set(0.08, 0.35, Math.PI / 2);
+  driftLog.castShadow = true;
+  driftLog.receiveShadow = true;
+  group.add(driftLog);
+  const driftBranch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.05, 6), barkMat);
+  driftBranch.position.set(-18.4, driftwoodY + 0.44, 70.1);
+  driftBranch.rotation.set(-0.4, 0.5, 0.8);
+  driftBranch.castShadow = true;
+  group.add(driftBranch);
+
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 });
+  const cattailMat = new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 });
+  const reedClusterSpots = [
+    [-16.2, 71.2], [-15.8, 73.8], [-16.0, 75.5], [-10.4, 71.6], [-10.2, 74.0], [-10.0, 70.2],
+    [-3.4, 68.8], [3.4, 69.2], [-3.8, 71.8], [3.9, 72.2],
+  ];
+  const reedStems = [];
+  const reedStemGeom = new THREE.CylinderGeometry(0.014, 0.024, 1.25, 5);
+  reedStemGeom.translate(0, 0.625, 0);
+  const cattailGeom = new THREE.CylinderGeometry(0.036, 0.036, 0.24, 6);
+  cattailGeom.translate(0, 1.15, 0);
+  const reedInst = new THREE.InstancedMesh(reedStemGeom, reedMat, reedClusterSpots.length * 7);
+  const catInst = new THREE.InstancedMesh(cattailGeom, cattailMat, reedClusterSpots.length * 4);
+  let rIdx = 0;
+  let cIdx = 0;
+  reedClusterSpots.forEach(([rx, rz], ci) => {
+    const ry = terrainHeight(rx, rz);
+    for (let s = 0; s < 7; s++) {
+      const a = s * 2.39996 + ci;
+      const sx = rx + Math.cos(a) * 0.42;
+      const sz = rz + Math.sin(a) * 0.42;
+      const sh = 0.82 + (s % 3) * 0.22;
+      dummy.position.set(sx, ry - 0.08, sz);
+      dummy.rotation.set(Math.sin(a) * 0.14, a, Math.cos(a) * 0.14);
+      dummy.scale.set(1, sh, 1);
+      dummy.updateMatrix();
+      reedInst.setMatrixAt(rIdx++, dummy.matrix);
+      if (s < 4) catInst.setMatrixAt(cIdx++, dummy.matrix);
+    }
+  });
+  reedInst.instanceMatrix.needsUpdate = true;
+  catInst.instanceMatrix.needsUpdate = true;
+  reedInst.userData.pickable = false;
+  catInst.userData.pickable = false;
+  group.add(reedInst, catInst);
+  reedStems.push(reedInst, catInst);
+
+  // Coastal harbor lantern bulbs & bloom halos on Boat Shore pier & Fishing Bank dock
+  const harborLanternGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xffd27a, emissive: 0xff9a36, emissiveIntensity: 0.5, roughness: 0.25,
+  });
+  const harborLanternHalos = [];
+  for (const [lx, ly, lz] of [[-0.72, 2.98, 79.6], [-12.58, 2.48, 77.1]]) {
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), harborLanternGlassMat);
+    bulb.position.set(lx, ly, lz);
+    group.add(bulb);
+    if (textures.glow) {
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: textures.glow, color: 0xffa84d, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      halo.position.set(lx, ly, lz);
+      halo.scale.set(2.1, 2.1, 1);
+      halo.userData.pickable = false;
+      group.add(halo);
+      harborLanternHalos.push(halo);
     }
   }
 
@@ -899,6 +992,8 @@ export function createThreeScenery(documentRoot) {
       mat_banner: bannerMat,
       mat_window: waystation.windowMat,
       mat_cliff: cliffRockMat,
+      mat_gold: new THREE.MeshStandardMaterial({ color: 0xc8b27c, roughness: 0.88 }),
+      mat_sail: new THREE.MeshStandardMaterial({ color: 0xe8dec6, roughness: 0.9, side: THREE.DoubleSide }),
     };
 
     const bindSharedMaterials = root => {
@@ -1025,17 +1120,23 @@ export function createThreeScenery(documentRoot) {
       disposeObjectSubtree(fallbackBridge.bridge);
     });
 
-    // Instanced Sculpted Mossy Limestone Boulders
+    // Instanced Sculpted Mossy Limestone Boulders (including Fishing Bank cove rocks)
     loadGlb('mossy-boulder.glb', sceneObj => {
       const boulderMesh = sceneObj.getObjectByName('MossyBoulder');
       if (!boulderMesh?.geometry) return;
-      const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, cliffRockMat, Math.max(1, rockPlacements.length));
+      const coveRocks = [
+        [-18.2, 72.1, 1.15, 0.6], [-17.1, 73.9, 0.82, 1.9],
+        [-9.0, 72.9, 1.05, 0.2], [-8.0, 74.2, 0.72, 1.5],
+        [-4.2, 70.4, 0.88, 2.2], [4.6, 70.8, 0.95, 0.8],
+      ];
+      const allRocks = rockPlacements.concat(coveRocks);
+      const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, cliffRockMat, Math.max(1, allRocks.length));
       instRocks.castShadow = true;
       instRocks.receiveShadow = true;
-      rockPlacements.forEach(([rx, rz, s, a], idx) => {
+      allRocks.forEach(([rx, rz, s, a], idx) => {
         dummy.position.set(rx, terrainHeight(rx, rz) - 0.08, rz);
         dummy.rotation.set(0, a, 0);
-        dummy.scale.set(s, s * 0.9, s);
+        dummy.scale.set(s, s * 0.82, s);
         dummy.updateMatrix();
         instRocks.setMatrixAt(idx, dummy.matrix);
       });
@@ -1045,6 +1146,36 @@ export function createThreeScenery(documentRoot) {
       occluders.push(instRocks);
       group.remove(fbRocks);
       fbRockGeom.dispose();
+    });
+
+    // Boat Shore Timber Pier (.glb)
+    loadGlb('boat-pier.glb', sceneObj => {
+      sceneObj.position.set(0, 0, 74);
+      group.add(sceneObj);
+      removeFromOccluders(occluders, [pier]);
+      sceneObj.traverse(c => { if (c.isMesh) occluders.push(c); });
+      group.remove(fallbackPierGroup);
+      disposeObjectSubtree(fallbackPierGroup);
+    });
+
+    // Fishing Bank Timber Dock (.glb)
+    loadGlb('fishing-dock.glb', sceneObj => {
+      sceneObj.position.set(-13, 0, 74);
+      group.add(sceneObj);
+      removeFromOccluders(occluders, [dock]);
+      sceneObj.traverse(c => { if (c.isMesh) occluders.push(c); });
+      group.remove(fallbackDockGroup);
+      disposeObjectSubtree(fallbackDockGroup);
+    });
+
+    // Moored Coastal Fishing Skiff floating in water beside Boat Shore Pier (.glb)
+    loadGlb('fishing-boat.glb', sceneObj => {
+      sceneObj.position.set(3.8, -0.58, 80.2);
+      sceneObj.rotation.y = 0.28;
+      sceneObj.traverse(c => {
+        if (c.isMesh && c.material) c.material.side = THREE.DoubleSide;
+      });
+      group.add(sceneObj);
     });
 
     // Ancient San d'Orian Ruined Pillars flanking the road & Stone Ridge
@@ -1100,9 +1231,13 @@ export function createThreeScenery(documentRoot) {
 
       waystation.windowMat.emissiveIntensity = preset.lanternIntensity > 0 ? 1.55 : 0.25;
       waystation.lanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.2 : 0.4;
+      harborLanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.3 : 0.4;
       if (waystation.lanternHalo) {
         waystation.lanternHalo.material.opacity = preset.lanternIntensity > 0 ? 0.72 : 0.08;
       }
+      harborLanternHalos.forEach(halo => {
+        halo.material.opacity = preset.lanternIntensity > 0 ? 0.76 : 0.08;
+      });
       waystation.banner.rotation.x = animate ? Math.sin(timeSeconds * 2.2) * 0.08 : 0;
 
       const flicker = animate ? 0.90 + 0.14 * Math.sin(timeSeconds * 8.5) : 1;

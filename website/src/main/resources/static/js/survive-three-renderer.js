@@ -247,7 +247,11 @@ export function createThreeWorldRenderer(canvas) {
   brazierLeft.position.set(-3.25, gateY, -16.45);
   const brazierRight = new THREE.PointLight(0xff8c38, PHASE_LIGHTING.DAY.brazierIntensity, 14, 1.6);
   brazierRight.position.set(3.25, gateY, -16.45);
-  scene.add(brazierLeft, brazierRight);
+  const pierLantern = new THREE.PointLight(0xffaa50, 0, 16, 1.5);
+  pierLantern.position.set(-0.72, 2.98, 79.6);
+  const dockLantern = new THREE.PointLight(0xffaa50, 0, 14, 1.5);
+  dockLantern.position.set(-12.58, 2.48, 77.1);
+  scene.add(brazierLeft, brazierRight, pierLantern, dockLantern);
 
   // Subtle character rim/fill light so the adventurer stays crisp and readable at dusk and night.
   const actorFillLight = new THREE.PointLight(0xeef4ff, 0.55, 10, 1.6);
@@ -353,6 +357,8 @@ export function createThreeWorldRenderer(canvas) {
       brazierLeft.intensity = preset.brazierIntensity * fireFlicker;
       brazierRight.intensity = preset.brazierIntensity * (animate ? 0.90 + 0.16 * Math.cos(animationSeconds * 6.8) : 1);
       lanternLight.intensity = preset.lanternIntensity;
+      pierLantern.intensity = preset.lanternIntensity * 1.15;
+      dockLantern.intensity = preset.lanternIntensity * 1.1;
 
       actorFillLight.position.set(position.x + Math.sin(yaw) * 2.2, elevation + 2.35, position.z + Math.cos(yaw) * 2.2);
       actorFillLight.color.setHex(state?.phase === 'DUSK' ? 0xffdfc2 : state?.phase === 'NIGHT' ? 0xcad8ff : 0xf4f7ff);

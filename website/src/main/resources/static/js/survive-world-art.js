@@ -51,12 +51,35 @@ export const WAYSTATION_LANTERN = Object.freeze([
   WAYSTATION_X + 0.79, terrainHeight(WAYSTATION_X, WAYSTATION_Z) + 1.48, WAYSTATION_Z + 1.96,
 ]);
 
-/** Anchors walking and rendering to the surface, including the bridge deck. */
+/** Anchors walking and rendering to the surface, including bridge, pier, dock, and Waystation porch steps. */
 export function groundHeight(x, z) {
-  const ground = terrainHeight(x, z);
-  if (Math.abs(x) >= 1.8 || Math.abs(z + 26) >= 5) return ground;
-  const deck = clampUnit((1.8 - Math.abs(x)) / 0.25) * clampUnit((5 - Math.abs(z + 26)) / 1.75);
-  return ground + (Math.max(ground, BRIDGE_HEIGHT) - ground) * deck;
+  let height = terrainHeight(x, z);
+  // North Gate creek bridge deck (y = 0.43)
+  if (Math.abs(x) < 1.8 && Math.abs(z + 26) < 5) {
+    const deck = clampUnit((1.8 - Math.abs(x)) / 0.25) * clampUnit((5 - Math.abs(z + 26)) / 1.75);
+    height = Math.max(height, height + (Math.max(height, BRIDGE_HEIGHT) - height) * deck);
+  }
+  // Boat Shore timber pier with landward beach step-up ramp (z = 67.4..69.0 -> deck y = 0.82)
+  if (Math.abs(x) < 1.85 && z > 67.4 && z < 80.2) {
+    const side = clampUnit((1.85 - Math.abs(x)) / 0.22);
+    const ramp = clampUnit((z - 67.4) / 1.6) * clampUnit((80.2 - z) / 0.35);
+    const target = Math.max(height, 0.82);
+    height = Math.max(height, height + (target - height) * side * ramp);
+  }
+  // Fishing Bank timber dock with landward shore step-up ramp (z = 70.2..71.4 -> deck y = 0.50)
+  if (Math.abs(x + 13) < 1.35 && z > 70.2 && z < 77.6) {
+    const side = clampUnit((1.35 - Math.abs(x + 13)) / 0.2);
+    const ramp = clampUnit((z - 70.2) / 1.2) * clampUnit((77.6 - z) / 0.35);
+    const target = Math.max(height, 0.50);
+    height = Math.max(height, height + (target - height) * side * ramp);
+  }
+  // Waystation front stone steps & covered porch (x in [2.3..4.7], z in [-36.8..-35.1])
+  if (Math.abs(x - WAYSTATION_X) < 1.2 && z > WAYSTATION_Z + 1.2 && z < WAYSTATION_Z + 2.9) {
+    const side = clampUnit((1.2 - Math.abs(x - WAYSTATION_X)) / 0.22);
+    const step = clampUnit((WAYSTATION_Z + 2.9 - z) / 0.75);
+    height = Math.max(height, height + 0.36 * side * step);
+  }
+  return height;
 }
 
 export function trailDistance(x, z) {

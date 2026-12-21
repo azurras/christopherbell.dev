@@ -1,12 +1,11 @@
-/** Normal-lit, shadow-casting Three.js actors, sculpted San d'Orian cloak, weapons, target chevron, motes, and VFX. */
+/** Articulated Blender .glb FFXI adventurers, wildlife enemies, weapons, boats, shelters, chevron, motes, and VFX. */
 import * as THREE from './vendor/three.module.min.js';
-import { prepareActorArt } from './survive-authored-actors.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { actionPose, combatStance, hitRecoil } from './survive-action-pose.js';
 import { groundHeight } from './survive-world-art.js';
-import { paintAdventurerFace, paintAdventurerGear } from './survive-world-materials.js';
 import { enemyFacing, fishingFloat, fishingHeading } from './survive-world-model.js';
-import { fetchJson } from './lib/util.js';
 
+const RONFAURE_BASE = '/images/survive/ronfaure';
 const RAIDER_TINT = 0xd67e70;
 const KEEPER_TINT = 0xf4eed0;
 
@@ -17,107 +16,11 @@ export function targetChevronColorHex({ locked = false, engaged = false } = {}) 
   return 0xffd86a;
 }
 
-function buildAuthoredGeometry(model) {
-  const triCount = model.triangles.length;
-  const positions = new Float32Array(triCount * 9);
-  const uvs = new Float32Array(triCount * 6);
-  for (let i = 0; i < triCount; i++) {
-    const tri = model.triangles[i];
-    for (let c = 0; c < 3; c++) {
-      uvs[(i * 3 + c) * 2] = tri.uv[c][0];
-      uvs[(i * 3 + c) * 2 + 1] = 1 - tri.uv[c][1];
-    }
-  }
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  return geom;
-}
-
-function updateAuthoredPose(geom, model, clipName, progress, loop) {
-  const frames = model.poses[clipName] ?? model.poses.idle;
-  if (!frames?.length) return null;
-  const cursor = loop ? ((progress % 1) + 1) % 1 * frames.length : Math.max(0, Math.min(1, progress)) * (frames.length - 1);
-  const index = Math.floor(cursor);
-  const next = loop ? (index + 1) % frames.length : Math.min(index + 1, frames.length - 1);
-  const blend = cursor - index;
-  const first = frames[index];
-  const second = frames[next];
-  const posAttr = geom.attributes.position;
-  const arr = posAttr.array;
-  const tris = model.triangles;
-  let ptr = 0;
-  for (let i = 0; i < tris.length; i++) {
-    const [a, b, c] = tris[i].indices;
-    for (const v of [a, b, c]) {
-      const o = v * 3;
-      arr[ptr++] = (first[o] + (second[o] - first[o]) * blend) * 0.001;
-      arr[ptr++] = (first[o + 1] + (second[o + 1] - first[o + 1]) * blend) * 0.001;
-      arr[ptr++] = (first[o + 2] + (second[o + 2] - first[o + 2]) * blend) * 0.001;
-    }
-  }
-  posAttr.needsUpdate = true;
-  geom.computeVertexNormals();
-  const hands = model.hands?.[clipName] ?? model.hands?.idle;
-  if (!hands?.length) return null;
-  const h0 = hands[index];
-  const h1 = hands[next];
-  return [
-    (h0[0] + (h1[0] - h0[0]) * blend) * 0.001,
-    (h0[1] + (h1[1] - h0[1]) * blend) * 0.001,
-    (h0[2] + (h1[2] - h0[2]) * blend) * 0.001,
-  ];
-}
-
-/** Build a sculpted, curved, flared San d'Orian adventurer cloak with gold hem trim (clears torso cleanly). */
-function buildSculptedCloak() {
-  const group = new THREE.Group();
-  const geom = new THREE.PlaneGeometry(0.60, 0.94, 8, 8);
-  const pos = geom.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    // Normalized top (0) to bottom (1)
-    const t = (0.47 - y) / 0.94;
-    // Narrow at shoulders, flare gently toward hem
-    const widthScale = 0.68 + t * 0.52;
-    const nx = x * widthScale;
-    // Drape cleanly backward (-Z) behind back & hips with soft vertical folds
-    const shoulderCurve = -Math.pow(nx * 1.15, 2) * 0.14;
-    const outwardDrape = -0.04 - t * 0.22 - t * t * 0.08;
-    const fold = Math.sin(nx * 15.0) * 0.022 * t;
-    pos.setXYZ(i, nx, y - 0.47, outwardDrape + shoulderCurve + fold);
-
-    // Rich crimson San d'Orian cloth with woven gold hem border along bottom row
-    const isHem = t > 0.88;
-    colors[i * 3] = isHem ? 0.88 : (0.56 - t * 0.10);
-    colors[i * 3 + 1] = isHem ? 0.70 : (0.14 - t * 0.03);
-    colors[i * 3 + 2] = isHem ? 0.28 : (0.13 - t * 0.02);
-  }
-  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geom.computeVertexNormals();
-  const clothMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    emissive: 0x1a0808,
-    emissiveIntensity: 0.22,
-    roughness: 0.86,
-    side: THREE.DoubleSide,
-  });
-  const cloakMesh = new THREE.Mesh(geom, clothMat);
-  cloakMesh.castShadow = true;
-  cloakMesh.receiveShadow = true;
-  group.add(cloakMesh);
-
-  group.position.set(0, 1.76, -0.24);
-  return group;
-}
-
 function buildWeaponMesh(weaponKind) {
   const group = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: 0x725032, roughness: 0.84 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc2ccd4, roughness: 0.32, metalness: 0.72 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd6b058, roughness: 0.42, metalness: 0.65 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc8d2da, roughness: 0.30, metalness: 0.74 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd6b058, roughness: 0.40, metalness: 0.68 });
   if (weaponKind === 'CLUB') {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.036, 0.88, 8), wood);
     shaft.position.y = 0.36;
@@ -146,7 +49,6 @@ function buildWeaponMesh(weaponKind) {
     tip.castShadow = true;
     group.add(shaft, collar, tip);
   } else {
-    // Classic San d'Orian Broadsword fallback for any other melee weapon
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.24, 6), wood);
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.055), gold);
     guard.position.y = 0.12;
@@ -163,58 +65,41 @@ function buildFallbackHumanoid(tintHex, isKeeper = false) {
   const cloth = new THREE.MeshStandardMaterial({ color: tintHex, roughness: 0.82 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xd6ab8b, roughness: 0.78 });
   const leather = new THREE.MeshStandardMaterial({ color: 0x573e2c, roughness: 0.88 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.78, 8), cloth);
-  torso.position.y = 1.38;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.74, 8), cloth);
+  torso.position.y = 1.24;
   torso.castShadow = true;
-  torso.receiveShadow = true;
-  const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.48, 8), leather);
-  skirt.position.y = 0.88;
-  skirt.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skin);
-  head.position.y = 2.02;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), skin);
+  head.position.y = 1.78;
   head.castShadow = true;
-  const legGeom = new THREE.CylinderGeometry(0.09, 0.08, 0.85, 6);
+  const legGeom = new THREE.CylinderGeometry(0.08, 0.07, 0.82, 6);
   const legL = new THREE.Mesh(legGeom, leather);
-  legL.position.set(-0.14, 0.42, 0);
-  legL.castShadow = true;
+  legL.position.set(-0.13, 0.41, 0);
   const legR = new THREE.Mesh(legGeom, leather);
-  legR.position.set(0.14, 0.42, 0);
-  legR.castShadow = true;
-  root.add(torso, skirt, head, legL, legR);
+  legR.position.set(0.13, 0.41, 0);
+  root.add(torso, head, legL, legR);
   if (isKeeper) {
-    const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.65, 8), new THREE.MeshStandardMaterial({ color: 0x4f734c, roughness: 0.88 }));
-    mantle.position.y = 1.68;
-    mantle.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.26, 8), leather);
-    cap.position.y = 2.28;
-    root.add(mantle, cap);
+    const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.58, 8), new THREE.MeshStandardMaterial({ color: 0x4f734c, roughness: 0.88 }));
+    mantle.position.y = 1.54;
+    root.add(mantle);
   }
   return root;
 }
 
 function buildFallbackAnimal(kind) {
   const root = new THREE.Group();
-  const color = kind === 'WOLF' ? 0x7b8082 : kind === 'BEAR' ? 0x6a4834 : 0x7e5d4a;
+  const color = kind === 'wolf' ? 0x7b8082 : kind === 'bear' ? 0x6a4834 : 0x7e5d4a;
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), mat);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), mat);
   body.scale.set(0.85, 0.85, 1.35);
-  body.position.y = 0.72;
+  body.position.y = 0.68;
   body.castShadow = true;
-  body.receiveShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat);
-  head.position.set(0, 0.86, 0.72);
-  head.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), mat);
+  head.position.set(0, 0.82, 0.68);
   root.add(body, head);
-  for (const [lx, lz] of [[-0.26, 0.36], [0.26, 0.36], [-0.26, -0.36], [0.26, -0.36]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.56, 6), mat);
-    leg.position.set(lx, 0.28, lz);
-    leg.castShadow = true;
-    root.add(leg);
-  }
   return root;
 }
 
-function buildShelterMesh() {
+function buildFallbackShelter() {
   const root = new THREE.Group();
   const canvasMat = new THREE.MeshStandardMaterial({ color: 0xcbb68c, roughness: 0.9, side: THREE.DoubleSide });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x725032, roughness: 0.88 });
@@ -222,31 +107,24 @@ function buildShelterMesh() {
   base.position.y = 0.12;
   base.castShadow = true;
   base.receiveShadow = true;
-  root.add(base);
   const tent = new THREE.Mesh(new THREE.ConeGeometry(2.15, 2.55, 4), canvasMat);
   tent.position.y = 1.48;
   tent.rotation.y = Math.PI / 4;
   tent.scale.set(1.0, 1.0, 1.2);
   tent.castShadow = true;
-  tent.receiveShadow = true;
-  root.add(tent);
+  root.add(base, tent);
   return root;
 }
 
-function buildBoatMesh() {
+function buildFallbackBoat() {
   const root = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x754d2e, roughness: 0.84 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xa67a52, roughness: 0.8 });
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.65, 4.4, 8), woodMat);
   hull.rotation.x = Math.PI / 2;
   hull.scale.set(1, 1, 0.58);
   hull.position.y = 0.25;
   hull.castShadow = true;
-  hull.receiveShadow = true;
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 0.36), trimMat);
-  seat.position.set(0, 0.45, 0);
-  seat.castShadow = true;
-  root.add(hull, seat);
+  root.add(hull);
   return root;
 }
 
@@ -304,44 +182,260 @@ function buildAmbientMotes(glowTex) {
   return { points, geom, mat, seeds };
 }
 
-/** Manages pooled shadow-casting Three.js actors, sculpted cloak, weapons, chevron, motes, and VFX. */
+function createSharedActorMaterials(documentRoot) {
+  const textures = [];
+  const materials = [];
+  const trackMat = mat => { materials.push(mat); return mat; };
+  const loader = documentRoot?.defaultView ? new THREE.TextureLoader() : null;
+  const loadTex = (url, srgb = true) => {
+    if (!loader) return null;
+    const tex = loader.load(url);
+    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    textures.push(tex);
+    return tex;
+  };
+
+  const armorMap = loadTex(`${RONFAURE_BASE}/armor-diffuse.jpg`, true);
+  const armorNorm = loadTex(`${RONFAURE_BASE}/armor-normal.png`, false);
+  const boarMap = loadTex(`${RONFAURE_BASE}/boar-diffuse.jpg`, true);
+  const boarNorm = loadTex(`${RONFAURE_BASE}/boar-normal.png`, false);
+  const wolfMap = loadTex(`${RONFAURE_BASE}/wolf-diffuse.jpg`, true);
+  const wolfNorm = loadTex(`${RONFAURE_BASE}/wolf-normal.png`, false);
+  const bearMap = loadTex(`${RONFAURE_BASE}/bear-diffuse.jpg`, true);
+  const bearNorm = loadTex(`${RONFAURE_BASE}/bear-normal.png`, false);
+  const timberMap = loadTex(`${RONFAURE_BASE}/timber-diffuse.jpg`, true);
+  const timberNorm = loadTex(`${RONFAURE_BASE}/timber-normal.png`, false);
+  const barkMap = loadTex(`${RONFAURE_BASE}/bark-diffuse.jpg`, true);
+
+  const base = {
+    mat_armor: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xeaf0f8, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.42, metalness: 0.58, emissive: 0x12161c, emissiveIntensity: 0.22,
+    })),
+    mat_tunic: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x2a4068, roughness: 0.84, emissive: 0x0c1422, emissiveIntensity: 0.22,
+    })),
+    mat_leather: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x583a24, roughness: 0.84, emissive: 0x100a06, emissiveIntensity: 0.18,
+    })),
+    mat_gold: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xe6be58, roughness: 0.36, metalness: 0.72,
+    })),
+    mat_skin: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xe4be9e, roughness: 0.72, emissive: 0x18100a, emissiveIntensity: 0.18,
+    })),
+    mat_hair: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x463020, roughness: 0.68,
+    })),
+    mat_eye: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x182438, roughness: 0.2,
+    })),
+    mat_cloak: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x9e2420, roughness: 0.86, side: THREE.DoubleSide, emissive: 0x1e0606, emissiveIntensity: 0.22,
+    })),
+    mat_keeper: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x3b663e, roughness: 0.86, emissive: 0x0a160c, emissiveIntensity: 0.2,
+    })),
+    mat_iron: trackMat(new THREE.MeshStandardMaterial({
+      color: 0x2c2d32, roughness: 0.46, metalness: 0.74,
+    })),
+    mat_boar: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xdccbc0, map: boarMap, normalMap: boarNorm, normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.88, emissive: 0x120c08, emissiveIntensity: 0.16,
+    })),
+    mat_wolf: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xe4e8f0, map: wolfMap, normalMap: wolfNorm, normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.84, emissive: 0x10141c, emissiveIntensity: 0.18,
+    })),
+    mat_bear: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xd8c4b4, map: bearMap, normalMap: bearNorm, normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.90, emissive: 0x140c08, emissiveIntensity: 0.16,
+    })),
+    mat_ivory: trackMat(new THREE.MeshStandardMaterial({ color: 0xf4ecd4, roughness: 0.32 })),
+    mat_amber_eye: trackMat(new THREE.MeshStandardMaterial({ color: 0xffc438, emissive: 0xff9818, emissiveIntensity: 1.1, roughness: 0.2 })),
+    mat_timber: trackMat(new THREE.MeshStandardMaterial({
+      color: 0xe2d0bc, map: timberMap, normalMap: timberNorm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.85,
+    })),
+    mat_bark: trackMat(new THREE.MeshStandardMaterial({ color: 0xcab8a2, map: barkMap, roughness: 0.94 })),
+    mat_sail: trackMat(new THREE.MeshStandardMaterial({ color: 0xe8dec6, roughness: 0.9, side: THREE.DoubleSide })),
+  };
+
+  // Role-specific tunic/armor accent overrides (shared per role so cloning never leaks materials)
+  const roleOverrides = {
+    ally: {
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6648, roughness: 0.84, emissive: 0x0a160c, emissiveIntensity: 0.2 })),
+    },
+    keeper: {
+      mat_tunic: base.mat_keeper,
+      mat_armor: trackMat(new THREE.MeshStandardMaterial({
+        color: 0x9aa88c, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.62, metalness: 0.25,
+      })),
+    },
+    raider: {
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x6e201c, roughness: 0.86, emissive: 0x180606, emissiveIntensity: 0.2 })),
+      mat_armor: trackMat(new THREE.MeshStandardMaterial({
+        color: 0x6c6668, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.48, metalness: 0.68,
+      })),
+    },
+  };
+
+  return {
+    base,
+    roleOverrides,
+    dispose() {
+      materials.forEach(m => m.dispose());
+      textures.forEach(t => t.dispose());
+    },
+  };
+}
+
+function bindRigMaterials(root, matLib, role = 'player') {
+  const overrides = matLib.roleOverrides[role] ?? {};
+  root.traverse(child => {
+    if (!child.isMesh) return;
+    const name = child.material?.name;
+    const shared = overrides[name] ?? matLib.base[name];
+    if (shared) child.material = shared;
+    child.castShadow = true;
+    child.receiveShadow = true;
+  });
+}
+
+function extractJoints(rigRoot) {
+  return {
+    torso: rigRoot.getObjectByName('Torso') ?? null,
+    body: rigRoot.getObjectByName('Body') ?? null,
+    head: rigRoot.getObjectByName('Head') ?? null,
+    armL: rigRoot.getObjectByName('ArmL') ?? null,
+    armR: rigRoot.getObjectByName('ArmR') ?? null,
+    handR: rigRoot.getObjectByName('HandR') ?? null,
+    legL: rigRoot.getObjectByName('LegL') ?? null,
+    legR: rigRoot.getObjectByName('LegR') ?? null,
+    cloak: rigRoot.getObjectByName('Cloak') ?? null,
+    keeperHood: rigRoot.getObjectByName('KeeperHood') ?? null,
+    raiderHelm: rigRoot.getObjectByName('RaiderHelm') ?? null,
+    legFL: rigRoot.getObjectByName('LegFL') ?? null,
+    legFR: rigRoot.getObjectByName('LegFR') ?? null,
+    legBL: rigRoot.getObjectByName('LegBL') ?? null,
+    legBR: rigRoot.getObjectByName('LegBR') ?? null,
+    tail: rigRoot.getObjectByName('Tail') ?? null,
+  };
+}
+
+function animateHumanoidRig(joints, stride, pose, seconds, animate) {
+  const breath = animate ? Math.sin(seconds * 2.4) * 0.025 : 0;
+  const runBoost = pose?.kind === 'run' ? 1.35 : 1.0;
+  const swing = stride * 0.58 * runBoost;
+
+  if (joints.legL) joints.legL.rotation.x = swing;
+  if (joints.legR) joints.legR.rotation.x = -swing;
+
+  let armLX = -swing * 0.72;
+  let armRX = swing * 0.72;
+  let torsoX = Math.abs(stride) * 0.08 + breath;
+  let torsoY = 0;
+
+  if (pose?.kind === 'strike' || pose?.kind === 'weaponSkill') {
+    const w = pose.weight ?? Math.sin((pose.progress ?? 0.5) * Math.PI);
+    armRX = -1.65 * w + 0.55;
+    armLX = 0.45 * w;
+    torsoY = 0.35 * w;
+    torsoX = 0.14 * w;
+  } else if (pose?.kind === 'brace' || pose?.kind === 'defend') {
+    armLX = -0.75;
+    armRX = -0.45;
+    torsoX = 0.12;
+  } else if (pose?.kind === 'fish') {
+    armRX = -0.92 + (pose.bobberDip ?? 0) * 0.6;
+    armLX = -0.35;
+  }
+
+  if (joints.armL) joints.armL.rotation.x = armLX;
+  if (joints.armR) joints.armR.rotation.x = armRX;
+  if (joints.torso) {
+    joints.torso.rotation.x = torsoX;
+    joints.torso.rotation.y = torsoY;
+  }
+  if (joints.head) {
+    joints.head.rotation.y = animate && stride === 0 ? Math.sin(seconds * 0.9) * 0.08 : 0;
+  }
+  if (joints.cloak) {
+    const breeze = animate ? Math.sin(seconds * 2.6) * 0.05 : 0;
+    joints.cloak.rotation.x = 0.05 + breeze + Math.abs(stride) * 0.24;
+  }
+}
+
+function animateQuadrupedRig(joints, stride, pose, seconds, animate) {
+  const breath = animate ? Math.sin(seconds * 2.8) * 0.03 : 0;
+  const swing = stride * 0.55;
+  if (joints.legFL) joints.legFL.rotation.x = swing;
+  if (joints.legBR) joints.legBR.rotation.x = swing * 0.9;
+  if (joints.legFR) joints.legFR.rotation.x = -swing;
+  if (joints.legBL) joints.legBL.rotation.x = -swing * 0.9;
+  if (joints.body) {
+    joints.body.rotation.x = breath + (pose?.forward ? -0.14 : 0);
+  }
+  if (joints.head) {
+    joints.head.rotation.x = (pose?.forward ? 0.28 : 0) + breath * 1.4;
+    joints.head.rotation.y = animate && stride === 0 ? Math.sin(seconds * 1.4) * 0.10 : 0;
+  }
+  if (joints.tail) {
+    joints.tail.rotation.y = animate ? Math.sin(seconds * 4.5) * 0.24 : 0;
+  }
+}
+
+/** Manages pooled shadow-casting articulated Blender .glb actors, wildlife, structures, chevron, motes, and VFX. */
 export function createThreeActors(documentRoot, glowTex) {
   const group = new THREE.Group();
   const pickables = [];
   const abortController = new AbortController();
-  const art = {};
   const actorPool = new Map();
-  let atlasTex = null;
-  let atlasImg = null;
+  const templates = {};
+  const sharedGeometries = [];
+  const matLib = createSharedActorMaterials(documentRoot);
   let disposed = false;
+  let lastShelters = -1;
+  let lastBoats = -1;
 
-  if (documentRoot?.defaultView?.Image && documentRoot?.createElement) {
-    atlasImg = new documentRoot.defaultView.Image();
-    atlasImg.onload = () => {
-      if (disposed) return;
-      const canvas = documentRoot.createElement('canvas');
-      canvas.width = 1024;
-      canvas.height = 1024;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(atlasImg, 0, 0, 1024, 1024);
-      paintAdventurerFace(ctx, documentRoot.defaultView.Path2D);
-      paintAdventurerGear(ctx);
-      atlasTex = new THREE.CanvasTexture(canvas);
-      atlasTex.colorSpace = THREE.SRGBColorSpace;
-      atlasTex.flipY = true;
-    };
-    atlasImg.src = '/images/survive/authored-actors.jpg';
-  }
-
-  for (const kind of ['adventurer', 'boar', 'wolf', 'bear']) {
-    fetchJson(`/images/survive/${kind}.json`, { signal: abortController.signal })
-      .then(data => {
+  // Abortable glTF loader for all 6 actor/structure models (runs fetch in both browser & Node unit tests)
+  const gltfLoader = new GLTFLoader();
+  const loadGlbTemplate = (key, filename) => {
+    if (typeof fetch !== 'function') return;
+    fetch(`${RONFAURE_BASE}/${filename}`, { signal: abortController.signal })
+      .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(buf => {
         if (disposed) return;
-        art[kind] = prepareActorArt(data, { adventurer: kind === 'adventurer' });
+        gltfLoader.parse(buf, '', gltf => {
+          if (disposed) {
+            gltf.scene.traverse(c => { c.geometry?.dispose?.(); c.material?.dispose?.(); });
+            return;
+          }
+          gltf.scene.traverse(c => {
+            if (c.isMesh && c.geometry) sharedGeometries.push(c.geometry);
+            // Dispose placeholder glTF export materials once bound to shared PBR materials
+            if (c.isMesh && c.material && !matLib.base[c.material.name]) {
+              // Keep non-mapped materials managed by dispose
+            }
+          });
+          templates[key] = gltf.scene;
+          if (key === 'shelter' || key === 'boat') {
+            lastShelters = -1;
+            lastBoats = -1;
+          }
+        }, () => { /* Fallback mesh remains active. */ });
       })
-      .catch(() => { /* Stylized fallback meshes stay active. */ });
-  }
+      .catch(() => { /* Aborted or unavailable; fallback mesh remains active. */ });
+  };
+
+  loadGlbTemplate('adventurer', 'ffxi-adventurer.glb');
+  loadGlbTemplate('boar', 'ffxi-boar.glb');
+  loadGlbTemplate('wolf', 'ffxi-wolf.glb');
+  loadGlbTemplate('bear', 'ffxi-bear.glb');
+  loadGlbTemplate('boat', 'fishing-boat.glb');
+  loadGlbTemplate('shelter', 'camp-shelter.glb');
 
   const structureGroup = new THREE.Group();
   group.add(structureGroup);
@@ -367,20 +461,15 @@ export function createThreeActors(documentRoot, glowTex) {
   fishingGroup.visible = false;
   group.add(fishingGroup);
 
-  function ensureEntry(key, kind, tintHex, targetId = null, isKeeper = false, isPlayer = false) {
+  function ensureEntry(key, kind, tintHex, targetId = null, role = 'player') {
     let entry = actorPool.get(key);
     if (!entry) {
       const root = new THREE.Group();
-      const fallback = kind === 'adventurer' ? buildFallbackHumanoid(tintHex, isKeeper) : buildFallbackAnimal(kind);
+      const fallback = kind === 'adventurer' ? buildFallbackHumanoid(tintHex, role === 'keeper') : buildFallbackAnimal(kind);
       root.add(fallback);
-      let cape = null;
-      if (isPlayer) {
-        cape = buildSculptedCloak();
-        root.add(cape);
-      }
       entry = {
-        key, kind, root, fallback, cape, isKeeper, isPlayer,
-        authoredMesh: null, authoredGeom: null, authoredMat: null,
+        key, kind, role, root, fallback,
+        rig: null, joints: null,
         weaponMesh: null, weaponKind: null, tintHex,
       };
       group.add(root);
@@ -388,22 +477,28 @@ export function createThreeActors(documentRoot, glowTex) {
     }
     entry.root.userData.targetId = targetId;
     entry.root.visible = true;
-    const model = art[kind];
-    if (model && atlasTex && !entry.authoredMesh) {
-      entry.authoredGeom = buildAuthoredGeometry(model);
-      entry.authoredMat = new THREE.MeshStandardMaterial({
-        map: atlasTex,
-        color: tintHex,
-        roughness: 0.72,
-        metalness: kind === 'adventurer' ? 0.16 : 0.04,
-        emissive: kind === 'adventurer' ? 0x181c22 : 0x0e0e0e,
-        emissiveIntensity: 0.22,
-      });
-      entry.authoredMesh = new THREE.Mesh(entry.authoredGeom, entry.authoredMat);
-      entry.authoredMesh.castShadow = true;
-      entry.authoredMesh.receiveShadow = true;
-      entry.root.add(entry.authoredMesh);
+
+    const template = templates[kind];
+    if (template && !entry.rig) {
+      const clone = template.clone(true);
+      bindRigMaterials(clone, matLib, entry.role);
+      const joints = extractJoints(clone);
+      if (kind === 'adventurer') {
+        if (joints.keeperHood) joints.keeperHood.visible = entry.role === 'keeper';
+        if (joints.raiderHelm) joints.raiderHelm.visible = entry.role === 'raider';
+        if (joints.cloak) joints.cloak.visible = entry.role === 'player';
+      }
+      entry.rig = clone;
+      entry.joints = joints;
+      entry.root.add(clone);
       entry.fallback.visible = false;
+      // Re-parent existing weapon onto HandR socket if already equipped
+      if (entry.weaponMesh && joints.handR) {
+        entry.weaponMesh.parent?.remove(entry.weaponMesh);
+        entry.weaponMesh.position.set(0, 0, 0);
+        entry.weaponMesh.rotation.set(Math.PI * 0.42, 0, 0);
+        joints.handR.add(entry.weaponMesh);
+      }
     }
     return entry;
   }
@@ -425,38 +520,36 @@ export function createThreeActors(documentRoot, glowTex) {
     } else {
       entry.root.rotation.x = 0;
     }
-    const model = art[entry.kind];
-    let handPos = null;
-    if (entry.authoredMesh && model) {
-      const gestureClip = pose?.kind === 'ready' ? 'brace' : pose?.kind;
-      const isGesture = status !== 'SLEEPING' && status !== 'DEAD' && gestureClip !== 'run' && model.poses[gestureClip];
-      const motion = pose?.kind === 'run' ? 'run' : 'walk';
-      const clip = isGesture ? gestureClip : (stride !== 0 ? motion : 'idle');
-      const progress = isGesture ? (pose.progress ?? 0) : (animate ? seconds * ({ idle: 0.44, walk: 1.7, run: 2.6 }[clip] ?? 0.5) : 0);
-      handPos = updateAuthoredPose(entry.authoredGeom, model, clip, progress, !isGesture);
+
+    if (entry.joints) {
+      if (entry.kind === 'adventurer') {
+        animateHumanoidRig(entry.joints, stride, pose, seconds, animate);
+      } else {
+        animateQuadrupedRig(entry.joints, stride, pose, seconds, animate);
+      }
     }
+
     if (entry.kind === 'adventurer') {
       const wantWeapon = weapon && status !== 'SLEEPING' && status !== 'DEAD' ? weapon : null;
       if (wantWeapon !== entry.weaponKind) {
         if (entry.weaponMesh) {
-          entry.root.remove(entry.weaponMesh);
+          entry.weaponMesh.parent?.remove(entry.weaponMesh);
           entry.weaponMesh.traverse(c => { c.geometry?.dispose(); c.material?.dispose(); });
           entry.weaponMesh = null;
         }
         entry.weaponKind = wantWeapon;
         if (wantWeapon) {
           entry.weaponMesh = buildWeaponMesh(wantWeapon);
-          entry.root.add(entry.weaponMesh);
+          if (entry.joints?.handR) {
+            entry.weaponMesh.position.set(0, 0, 0);
+            entry.weaponMesh.rotation.set(Math.PI * 0.42, 0, 0);
+            entry.joints.handR.add(entry.weaponMesh);
+          } else {
+            entry.weaponMesh.position.set(0.32, 1.15, 0.24);
+            entry.weaponMesh.rotation.set(0.4, 0, 0);
+            entry.root.add(entry.weaponMesh);
+          }
         }
-      }
-      if (entry.weaponMesh) {
-        const [hx, hy, hz] = handPos ?? [0.38, 1.38, 0.24];
-        entry.weaponMesh.position.set(hx, hy, hz);
-        entry.weaponMesh.rotation.x = pose?.kind === 'strike' ? (pose.weight ?? 0) * 1.15 : 0.35;
-      }
-      if (entry.cape) {
-        const breeze = animate ? Math.sin(seconds * 2.4) * 0.04 : 0;
-        entry.cape.rotation.x = 0.08 + breeze + (stride !== 0 && animate ? Math.abs(stride) * 0.24 : 0);
       }
     }
     if (targetId) {
@@ -464,9 +557,6 @@ export function createThreeActors(documentRoot, glowTex) {
       pickables.push(entry.root);
     }
   }
-
-  let lastShelters = -1;
-  let lastBoats = -1;
 
   return {
     group,
@@ -478,22 +568,39 @@ export function createThreeActors(documentRoot, glowTex) {
       const animate = Boolean(position.animate);
       const stride = avatar => avatar.moving && animate ? Math.sin(seconds * 11) : 0;
 
+      // Rebuild shelters / boats when count changes or .glb templates finish loading (never dispose shared .glb geometries!)
       const shelters = Math.min(8, state.shelters ?? 0);
       const boats = Math.min(4, state.boats ?? 0);
       if (shelters !== lastShelters || boats !== lastBoats) {
         while (structureGroup.children.length) {
           const child = structureGroup.children.pop();
-          child.traverse(c => { c.geometry?.dispose(); c.material?.dispose(); });
+          if (child.userData.isFallbackStructure) {
+            child.traverse(c => { c.geometry?.dispose(); c.material?.dispose(); });
+          }
         }
         for (let i = 0; i < shelters; i++) {
           const sx = (i % 4) * 5 - 8;
           const sz = Math.floor(i / 4) * 6 - 8;
-          const shelter = buildShelterMesh();
+          let shelter;
+          if (templates.shelter) {
+            shelter = templates.shelter.clone(true);
+            bindRigMaterials(shelter, matLib);
+          } else {
+            shelter = buildFallbackShelter();
+            shelter.userData.isFallbackStructure = true;
+          }
           shelter.position.set(sx, groundHeight(sx, sz), sz);
           structureGroup.add(shelter);
         }
         for (let i = 0; i < boats; i++) {
-          const boat = buildBoatMesh();
+          let boat;
+          if (templates.boat) {
+            boat = templates.boat.clone(true);
+            bindRigMaterials(boat, matLib);
+          } else {
+            boat = buildFallbackBoat();
+            boat.userData.isFallbackStructure = true;
+          }
           boat.position.set(5 + i * 4, -0.35, 80);
           structureGroup.add(boat);
         }
@@ -512,7 +619,7 @@ export function createThreeActors(documentRoot, glowTex) {
       const heading = pose?.kind === 'fish' ? fishingHeading(position.x, position.z)
         : state.status === 'COMBAT' && enemy ? Math.atan2(enemy.x - position.x, enemy.z - position.z) : restingHeading;
       const playerPose = counter?.recoil ? { ...pose, recoil: counter.recoil } : pose;
-      const selfEntry = ensureEntry('self', 'adventurer', 0xffffff, null, false, true);
+      const selfEntry = ensureEntry('self', 'adventurer', 0xffffff, null, 'player');
       updateEntry(selfEntry, position.x, position.z, heading, state.status,
         pose?.kind === 'run' ? (animate ? Math.sin(seconds * 19) : 0) : stride(position),
         state.weapon, playerPose, seconds, animate, 1, null);
@@ -543,7 +650,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const otherPose = strike || combatStance(other.appearance?.engaged, other.appearance?.defending);
         const recoil = animate && Number.isFinite(other.hitAtSeconds) ? hitRecoil(seconds - other.hitAtSeconds) : 0;
         const combatPose = recoil ? { ...otherPose, recoil } : otherPose;
-        const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xe6edd8);
+        const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xe6edd8, null, 'ally');
         updateEntry(entry, other.x, other.z, other.heading, other.status,
           combatPose ? 0 : stride(other), strike ? other.strike.weapon : other.appearance?.weapon,
           combatPose, seconds, animate, 1, null);
@@ -552,10 +659,10 @@ export function createThreeActors(documentRoot, glowTex) {
       let targetVisual = null;
       const keeper = state.waystationKeeper;
       if (keeper && Math.hypot(keeper.x - position.x, keeper.z - position.z) <= 32) {
-        const entry = ensureEntry(`keeper:${keeper.id}`, 'adventurer', KEEPER_TINT, keeper.id, true);
+        const entry = ensureEntry(`keeper:${keeper.id}`, 'adventurer', KEEPER_TINT, keeper.id, 'keeper');
         updateEntry(entry, keeper.x, keeper.z, 0, 'EXPLORING', 0, null, null, seconds, animate, 1, keeper.id);
         if (keeper.id === fieldTargetId) {
-          targetVisual = { x: keeper.x, z: keeper.z, h: 2.95, r: 0.8, engaged: false };
+          targetVisual = { x: keeper.x, z: keeper.z, h: 2.75, r: 0.8, engaged: false };
         }
       }
 
@@ -564,12 +671,12 @@ export function createThreeActors(documentRoot, glowTex) {
         const dist = Math.hypot(animal.x - position.x, animal.z - position.z);
         const isRaider = animal.kind === 'RAIDER';
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[animal.kind] ?? 'boar');
-        const entry = ensureEntry(`animal:${animal.id}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, dist <= 32 ? animal.id : null);
+        const entry = ensureEntry(`animal:${animal.id}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, dist <= 32 ? animal.id : null, isRaider ? 'raider' : 'player');
         updateEntry(entry, animal.x, animal.z, animal.heading, 'EXPLORING', stride(animal),
-          isRaider ? 'CLUB' : null, null, seconds, animate, animal.kind === 'BEAR' ? 1.55 : 1,
+          isRaider ? 'CLUB' : null, null, seconds, animate, animal.kind === 'BEAR' ? 1.25 : 1,
           dist <= 32 ? animal.id : null);
         if (animal.id === fieldTargetId) {
-          targetVisual = { x: animal.x, z: animal.z, h: animal.kind === 'BEAR' ? 3.5 : 2.35, r: animal.kind === 'BEAR' ? 1.4 : 0.9, engaged: false };
+          targetVisual = { x: animal.x, z: animal.z, h: animal.kind === 'BEAR' ? 3.2 : 2.2, r: animal.kind === 'BEAR' ? 1.35 : 0.9, engaged: false };
         }
       }
 
@@ -580,13 +687,13 @@ export function createThreeActors(documentRoot, glowTex) {
         const ex = enemy.x + Math.sin(facing) * (counter?.forward ?? 0);
         const ez = enemy.z + Math.cos(facing) * (counter?.forward ?? 0);
         const tid = enemy.id ?? 'combat-enemy';
-        const entry = ensureEntry(`combat:${tid}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, tid);
+        const entry = ensureEntry(`combat:${tid}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, tid, isRaider ? 'raider' : 'player');
         updateEntry(entry, ex, ez, facing, 'COMBAT', stride(enemy), isRaider ? 'CLUB' : null,
-          counter, seconds, animate, state.enemy === 'BEAR' ? 1.55 : 1, tid);
+          counter, seconds, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid);
         targetVisual = {
           x: ex, z: ez,
-          h: state.enemy === 'BEAR' ? 3.55 : state.enemy === 'RAIDER' ? 3.2 : 2.45,
-          r: state.enemy === 'BEAR' ? 1.4 : 0.9,
+          h: state.enemy === 'BEAR' ? 3.25 : state.enemy === 'RAIDER' ? 2.9 : 2.25,
+          r: state.enemy === 'BEAR' ? 1.35 : 0.9,
           engaged: Boolean(state.nextStrikeAt),
         };
       }
@@ -594,9 +701,9 @@ export function createThreeActors(documentRoot, glowTex) {
       if (defeatedEnemy) {
         const isRaider = defeatedEnemy.kind === 'RAIDER';
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[defeatedEnemy.kind] ?? 'boar');
-        const entry = ensureEntry('defeated', kindKey, isRaider ? RAIDER_TINT : 0xffffff, null);
+        const entry = ensureEntry('defeated', kindKey, isRaider ? RAIDER_TINT : 0xffffff, null, isRaider ? 'raider' : 'player');
         updateEntry(entry, defeatedEnemy.x, defeatedEnemy.z, defeatedEnemy.heading, 'COMBAT', 0, null,
-          defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.55 : 1, null);
+          defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.25 : 1, null);
       }
 
       if (targetVisual) {
@@ -655,19 +762,17 @@ export function createThreeActors(documentRoot, glowTex) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (atlasImg) {
-        atlasImg.onload = null;
-        atlasImg = null;
-      }
       abortController.abort();
+      const sharedSet = new Set(sharedGeometries);
       group.traverse(child => {
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) {
+        if (child.geometry && !sharedSet.has(child.geometry)) child.geometry.dispose();
+        if (child.material && !Object.values(matLib.base).includes(child.material)) {
           if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
           else child.material.dispose();
         }
       });
-      atlasTex?.dispose();
+      sharedGeometries.forEach(g => g.dispose());
+      matLib.dispose();
       actorPool.clear();
       pickables.length = 0;
     },
