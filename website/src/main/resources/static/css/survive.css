@@ -353,6 +353,9 @@
 @media (max-width: 600px) {
   .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; }
   .survive-clock .survive-badge { display: none; }
+  .survive-world[data-active] .survive-game-log { width: calc(100% - 1.2rem); bottom: .6rem; }
+  .survive-world[data-active] .survive-game-vitals { bottom: 7.8rem; max-width: calc(100% - 1.2rem); min-width: 10.5rem; }
+  .survive-world[data-active] .survive-command-window { bottom: 7.8rem; }
 }
 
 .survive-play-shell[data-locked="true"] :is(#surviveGame, #surviveJoin, #surviveError) { display: none; }
