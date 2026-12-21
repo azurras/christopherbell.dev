@@ -136,3 +136,27 @@ test('notificationPreferencePayload reads checkbox settings from a form root', (
     wflSessions: false
   });
 });
+
+test('the first notification request never sends the DOM ready event as a cursor', async t => {
+  let onReady;
+  const requests = [];
+  const previousDocument = globalThis.document;
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+  globalThis.document = {
+    cookie: 'CBELL_AUTH_STATE=signed-in',
+    getElementById: id => id === 'notificationsPage' ? {} : null,
+    addEventListener: (event, listener) => {
+      if (event === 'DOMContentLoaded') onReady = listener;
+    },
+  };
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url);
+    return Response.json({ payload: { items: [] } });
+  });
+  await import('../../main/resources/static/js/notifications.js');
+  await onReady(new Event('DOMContentLoaded'));
+  assert.deepEqual(requests, ['/api/notifications/2026-07-26?size=25']);
+});
