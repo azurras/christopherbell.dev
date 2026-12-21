@@ -3,12 +3,20 @@ WORKDIR /src
 COPY gradlew build.gradle.kts settings.gradle.kts ./
 COPY gradle/ gradle/
 COPY cbell-lib/build.gradle.kts cbell-lib/
-COPY cbell-lib/src/ cbell-lib/src/
 COPY website/build.gradle.kts website/
+COPY ops/production/linux/gradle-with-retry.sh ops/production/linux/
+RUN sh ops/production/linux/gradle-with-retry.sh --no-daemon \
+        -PreleaseVersion=0.0.0-dev.0000000000000000000000000000000000000000 \
+        :website:dependencies --configuration compileClasspath \
+    && sh ops/production/linux/gradle-with-retry.sh --no-daemon \
+        -PreleaseVersion=0.0.0-dev.0000000000000000000000000000000000000000 \
+        :website:dependencies --configuration runtimeClasspath
+COPY cbell-lib/src/ cbell-lib/src/
 COPY website/src/ website/src/
 ARG SOURCE_REVISION
 RUN printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[a-f0-9]{40}$' \
-    && ./gradlew --no-daemon :website:bootJar "-PreleaseVersion=0.0.0-dev.$SOURCE_REVISION"
+    && sh ops/production/linux/gradle-with-retry.sh --no-daemon \
+        :website:bootJar "-PreleaseVersion=0.0.0-dev.$SOURCE_REVISION"
 RUN printf '{"sha":"%s","source":"oci","builtAt":"%s","musicSchema":"TARGET","domainSchema":"TARGET"}\n' \
     "$SOURCE_REVISION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /src/release.json
 
