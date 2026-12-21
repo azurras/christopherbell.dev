@@ -1,9 +1,11 @@
-/** West Ronfaure / San d'Oria Three.js scenery: terrain, cliffs, pines, ruins, bridge, and water. */
+/** West Ronfaure / San d'Oria Three.js scenery: 4-layer splat terrain, Blender .glb foliage & ruins, and water. */
 import * as THREE from './vendor/three.module.min.js';
-import { groundHeight, streamCenter, terrainHeight, WAYSTATION_LANTERN, WAYSTATION_X, WAYSTATION_Z } from './survive-world-art.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_LANTERN, WAYSTATION_X, WAYSTATION_Z } from './survive-world-art.js';
 import { LANDMARKS } from './survive-world-model.js';
 
 const TAU = Math.PI * 2;
+const RONFAURE_BASE = '/images/survive/ronfaure';
 const clamp01 = value => Math.max(0, Math.min(1, value));
 const smoothstep = (edge0, edge1, x) => {
   const t = clamp01((x - edge0) / (edge1 - edge0));
@@ -16,53 +18,45 @@ const mixColor = (out, a, b, t) => {
   return out;
 };
 
-function trailDistance(x, z) {
-  let distance = Math.hypot(x, z) * 0.21;
-  if (z < 0 && z > -41) distance = Math.min(distance, Math.abs(x));
-  for (const landmark of LANDMARKS.slice(1)) {
-    const length = Math.hypot(landmark.x, landmark.z);
-    const along = (x * landmark.x + z * landmark.z) / length;
-    if (along < 0 || along > length + 3) continue;
-    const across = (x * landmark.z - z * landmark.x) / length;
-    distance = Math.min(distance, Math.abs(across - 1.15 * Math.sin(along * 0.17)));
-  }
-  return distance;
+/** Compute 4-layer terrain splat weights (grass, dirt, cliff, sand) for a world point and surface normal. */
+export function terrainSplatWeights(x, y, z, normalY) {
+  const radius = Math.hypot(x, z);
+  const dirt = clamp01((3.3 - trailDistance(x, z)) / 2.2) * 0.94;
+  const shore = clamp01((radius - 63 - Math.sin(x * 0.18) * 2) / 10);
+  const streamNear = clamp01((15 - Math.abs(x)) / 4) * clamp01((3.4 - Math.abs(z - streamCenter(x))) / 1.9);
+  const sand = clamp01(Math.max(shore, streamNear * 0.65));
+  const cliff = (1 - smoothstep(0.68, 0.85, normalY)) * 0.96;
+  const grass = clamp01(1 - Math.max(dirt, cliff, sand));
+  return { grass, dirt, cliff, sand };
 }
 
-/** Deterministic West Ronfaure vertex color blending olive grass, trails, sand, and steep rocky cliffs. */
+/** Deterministic West Ronfaure fallback vertex color blending olive grass, trails, sand, and steep rocky cliffs. */
 export function terrainVertexColor(x, y, z, normalY, trees = []) {
-  const radius = Math.hypot(x, z);
   const patch = 0.5 + 0.28 * Math.sin(x * 0.11 + z * 0.05) + 0.22 * Math.cos(z * 0.17 - x * 0.08);
-  const meadow = [0.36, 0.44, 0.19];
-  const sunlitGold = [0.49, 0.52, 0.24];
-  const mossyShade = [0.23, 0.30, 0.14];
-  const trailColor = [0.56, 0.47, 0.32];
-  const sandColor = [0.68, 0.61, 0.44];
-  const wetSandColor = [0.42, 0.39, 0.29];
-  const cliffRock = [0.38, 0.38, 0.34];
-  const cliffDark = [0.24, 0.25, 0.22];
+  const weights = terrainSplatWeights(x, y, z, normalY);
+  const meadow = [0.42, 0.52, 0.22];
+  const sunlitGold = [0.56, 0.60, 0.28];
+  const mossyShade = [0.28, 0.36, 0.16];
+  const trailColor = [0.62, 0.53, 0.36];
+  const sandColor = [0.74, 0.67, 0.48];
+  const cliffRock = [0.46, 0.45, 0.40];
+  const cliffDark = [0.30, 0.31, 0.27];
 
   const color = [0, 0, 0];
   mixColor(color, meadow, sunlitGold, clamp01(patch));
+  mixColor(color, color, trailColor, weights.dirt);
+  mixColor(color, color, sandColor, weights.sand);
 
-  const trail = clamp01((3.2 - trailDistance(x, z)) / 2.2);
-  mixColor(color, color, trailColor, trail * 0.92);
-
-  const shore = clamp01((radius - 63 - Math.sin(x * 0.18) * 2) / 10);
-  mixColor(color, color, sandColor, shore);
-
-  const wet = smoothstep(74.5, 79.5, radius);
-  mixColor(color, color, wetSandColor, wet * 0.65);
-
-  const streamNear = clamp01((15 - Math.abs(x)) / 4) * clamp01((3.6 - Math.abs(z - streamCenter(x))) / 2.0);
-  mixColor(color, color, [0.34, 0.35, 0.27], streamNear * 0.72);
-
-  // Steep slopes become mossy limestone/shale cliffs instead of stretched grass.
-  const slopeCliff = 1 - smoothstep(0.68, 0.84, normalY);
   const strata = 0.5 + 0.5 * Math.sin(y * 3.8 + x * 0.2 + z * 0.15);
   const rockTone = mixColor([0, 0, 0], cliffDark, cliffRock, strata);
-  mixColor(color, color, rockTone, slopeCliff * 0.95);
+  mixColor(color, color, rockTone, weights.cliff);
 
+  const canopyShade = treeCanopyShade(x, z, trees);
+  mixColor(color, color, mossyShade, canopyShade * 0.42);
+  return color;
+}
+
+function treeCanopyShade(x, z, trees) {
   let canopyShade = 0;
   for (const tree of trees) {
     const dx = x - tree.x;
@@ -71,9 +65,7 @@ export function terrainVertexColor(x, y, z, normalY, trees = []) {
     const d = Math.hypot(dx - 0.8, dz + 0.8);
     canopyShade = Math.max(canopyShade, clamp01((tree.height * 0.35 - d) / 2.2));
   }
-  mixColor(color, color, mossyShade, canopyShade * 0.52);
-
-  return color;
+  return canopyShade;
 }
 
 function deterministicTrees() {
@@ -83,205 +75,94 @@ function deterministicTrees() {
     const radius = 17 + (index * 19 % 52);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    if (trailDistance(x, z) < 4.4 || Math.hypot(x - 31, z + 14) < 12 || Math.hypot(x + 36, z - 25) < 9.5) continue;
+    if (trailDistance(x, z) < 4.5 || Math.hypot(x - 31, z + 14) < 12 || Math.hypot(x + 36, z - 25) < 9.5) continue;
     if (Math.abs(z - streamCenter(x)) < 4.2 && Math.abs(x) < 15) continue;
     if (Math.hypot(x - WAYSTATION_X, z - WAYSTATION_Z) < 6.5) continue;
-    trees.push({ x, z, height: 6.4 + (index * 13 % 28) * 0.22, angle, broadleaf: index % 4 === 0 });
+    trees.push({ x, z, height: 6.8 + (index * 13 % 28) * 0.22, angle, broadleaf: index % 4 === 0 });
   }
   for (let index = 0; index < 32; index++) {
     const angle = index * 2.39996;
     const radius = 4 + Math.sqrt(index) * 2.1;
     const x = -24 + Math.cos(angle) * radius;
     const z = -15 + Math.sin(angle) * radius;
-    if (trailDistance(x, z) > 3.4) {
-      trees.push({ x, z, height: 7.4 + (index % 7) * 0.65, angle, broadleaf: index % 5 === 0 });
+    if (trailDistance(x, z) > 3.5) {
+      trees.push({ x, z, height: 7.6 + (index % 7) * 0.65, angle, broadleaf: index % 5 === 0 });
     }
   }
   return trees;
 }
 
-function makeCanvas(documentRoot, width, height, paintFn) {
+function makeGlowTexture(documentRoot) {
   if (!documentRoot?.createElement) return null;
   const canvas = documentRoot.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = 64;
+  canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  paintFn(ctx, width, height);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255, 255, 240, 1)');
+  grad.addColorStop(0.28, 'rgba(255, 232, 175, 0.72)');
+  grad.addColorStop(0.7, 'rgba(255, 195, 110, 0.16)');
+  grad.addColorStop(1, 'rgba(255, 180, 90, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-function makeProceduralTextures(documentRoot) {
+function loadPaintedTextures(documentRoot) {
   const disposables = [];
-  const track = tex => { if (tex) disposables.push(tex); return tex; };
-  const pseudo = seed => {
-    const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-    return s - Math.floor(s);
+  const glow = makeGlowTexture(documentRoot);
+  if (glow) disposables.push(glow);
+  if (!documentRoot?.defaultView) {
+    return { hasPainted: false, glow, disposables };
+  }
+
+  const loader = new THREE.TextureLoader();
+  const loadTex = (url, { srgb = true, repeat = 1, clamp = false } = {}) => {
+    const tex = loader.load(url);
+    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    if (!clamp && repeat !== 1) tex.repeat.set(repeat, repeat);
+    tex.anisotropy = 4;
+    disposables.push(tex);
+    return tex;
   };
 
-  const grass = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#c8ceb4';
-    ctx.fillRect(0, 0, w, h);
-    // Soft broad painterly ground washes (no hard circles or dots).
-    for (let i = 0; i < 36; i++) {
-      const x = pseudo(i * 9.7) * w;
-      const y = pseudo(i * 11.3) * h;
-      const r = 34 + pseudo(i * 13.1) * 42;
-      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, i % 2 === 0 ? 'rgba(130, 138, 102, 0.14)' : 'rgba(232, 228, 194, 0.14)');
-      grad.addColorStop(1, 'rgba(200, 206, 180, 0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    // Fine multi-direction grass blade brush strokes.
-    for (let i = 0; i < 2400; i++) {
-      const x = pseudo(i * 1.1) * w;
-      const y = pseudo(i * 2.3) * h;
-      const len = 3 + pseudo(i * 3.7) * 7;
-      const shade = 165 + Math.floor(pseudo(i * 5.1) * 68);
-      ctx.strokeStyle = `rgba(${shade - 4}, ${shade + 8}, ${shade - 20}, 0.24)`;
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + (pseudo(i * 7.3) - 0.5) * 4.5, y - len);
-      ctx.stroke();
-    }
-  }));
-  if (grass) grass.repeat.set(14, 14);
-
-  // Alpha-cutout wild grass blade cluster for instanced tufts.
-  const grassTuft = track(makeCanvas(documentRoot, 128, 128, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h);
-    const blades = [
-      [18, 126, 8, 52, 10, '#6a8238'],
-      [34, 126, 20, 34, 11, '#7c9342'],
-      [50, 126, 44, 16, 12, '#8da14c'],
-      [66, 126, 68, 10, 12, '#91a550'],
-      [82, 126, 94, 24, 11, '#778f3e'],
-      [98, 126, 112, 42, 10, '#688036'],
-      [110, 126, 122, 62, 9, '#5b7330'],
-    ];
-    for (const [bx, by, tx, ty, bw, color] of blades) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(bx - bw / 2, by);
-      ctx.quadraticCurveTo((bx + tx) / 2 - bw * 0.25, (by + ty) / 2, tx, ty);
-      ctx.quadraticCurveTo((bx + tx) / 2 + bw * 0.25, (by + ty) / 2, bx + bw / 2, by);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }));
-  if (grassTuft) {
-    grassTuft.wrapS = THREE.ClampToEdgeWrapping;
-    grassTuft.wrapT = THREE.ClampToEdgeWrapping;
-  }
-
-  const stone = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#4e4f45';
-    ctx.fillRect(0, 0, w, h);
-    const rows = 8;
-    const rh = h / rows;
-    for (let row = 0; row < rows; row++) {
-      const cols = 4;
-      const cw = w / cols;
-      const offset = (row % 2) * (cw * 0.5);
-      for (let col = -1; col <= cols; col++) {
-        const bx = col * cw + offset;
-        const by = row * rh;
-        const v = 132 + Math.floor(pseudo(row * 17 + col * 31) * 46);
-        const moss = pseudo(row * 43 + col * 19) > 0.72;
-        ctx.fillStyle = moss ? `rgb(${v - 16}, ${v + 2}, ${v - 20})` : `rgb(${v + 4}, ${v + 2}, ${v - 8})`;
-        ctx.fillRect(bx + 2, by + 2, cw - 4, rh - 4);
-        ctx.strokeStyle = 'rgba(255, 250, 230, 0.16)';
-        ctx.strokeRect(bx + 2.5, by + 2.5, cw - 5, rh - 5);
-      }
-    }
-    for (let i = 0; i < 650; i++) {
-      const x = pseudo(i * 4.3) * w;
-      const y = pseudo(i * 8.9) * h;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(60, 74, 48, 0.18)' : 'rgba(28, 28, 24, 0.16)';
-      ctx.fillRect(x, y, 2 + pseudo(i) * 4, 2 + pseudo(i * 1.9) * 3);
-    }
-  }));
-  if (stone) stone.repeat.set(2, 2);
-
-  const bark = track(makeCanvas(documentRoot, 128, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#4c3828';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 160; i++) {
-      const x = pseudo(i * 3.1) * w;
-      const y = pseudo(i * 5.7) * h;
-      const seg = 18 + pseudo(i * 7.1) * 40;
-      const bright = pseudo(i * 11.3) > 0.5;
-      ctx.strokeStyle = bright ? 'rgba(116, 88, 60, 0.42)' : 'rgba(34, 24, 16, 0.48)';
-      ctx.lineWidth = 1.5 + pseudo(i * 2.2) * 3;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + (pseudo(i) - 0.5) * 6, y + seg);
-      ctx.stroke();
-    }
-  }));
-
-  const wood = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#6c4d32';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 120; i++) {
-      const y = pseudo(i * 2.7) * h;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(48, 32, 19, 0.35)' : 'rgba(148, 112, 74, 0.25)';
-      ctx.lineWidth = 1 + pseudo(i) * 3;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(w * 0.33, y + (pseudo(i * 3) - 0.5) * 8, w * 0.66, y + (pseudo(i * 5) - 0.5) * 8, w, y);
-      ctx.stroke();
-    }
-  }));
-
-  const roof = track(makeCanvas(documentRoot, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#7e3d2b';
-    ctx.fillRect(0, 0, w, h);
-    const rows = 10;
-    const rh = h / rows;
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < 8; col++) {
-        const bx = col * 32 + (row % 2) * 16;
-        const by = row * rh;
-        const s = 105 + Math.floor(pseudo(row * 13 + col * 29) * 42);
-        ctx.fillStyle = `rgb(${s + 26}, ${Math.floor(s * 0.55)}, ${Math.floor(s * 0.38)})`;
-        ctx.fillRect(bx - 16, by + 1, 30, rh - 3);
-      }
-      ctx.fillStyle = 'rgba(36, 14, 10, 0.35)';
-      ctx.fillRect(0, row * rh, w, 2);
-    }
-  }));
-
-  const glow = track(makeCanvas(documentRoot, 64, 64, (ctx, w, h) => {
-    const grad = ctx.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
-    grad.addColorStop(0, 'rgba(255, 255, 240, 1)');
-    grad.addColorStop(0.28, 'rgba(255, 232, 175, 0.68)');
-    grad.addColorStop(0.7, 'rgba(255, 195, 110, 0.14)');
-    grad.addColorStop(1, 'rgba(255, 180, 90, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  }));
-  if (glow) {
-    glow.wrapS = THREE.ClampToEdgeWrapping;
-    glow.wrapT = THREE.ClampToEdgeWrapping;
-  }
-
-  return { grass, grassTuft, stone, bark, wood, roof, glow, disposables };
+  return {
+    hasPainted: true,
+    glow,
+    grass: loadTex(`${RONFAURE_BASE}/grass-diffuse.jpg`, { srgb: true }),
+    grassNormal: loadTex(`${RONFAURE_BASE}/grass-normal.png`, { srgb: false, repeat: 28 }),
+    dirt: loadTex(`${RONFAURE_BASE}/dirt-diffuse.jpg`, { srgb: true }),
+    cliff: loadTex(`${RONFAURE_BASE}/cliff-diffuse.jpg`, { srgb: true }),
+    cliffNormal: loadTex(`${RONFAURE_BASE}/cliff-normal.png`, { srgb: false }),
+    stone: loadTex(`${RONFAURE_BASE}/stone-diffuse.jpg`, { srgb: true }),
+    stoneNormal: loadTex(`${RONFAURE_BASE}/stone-normal.png`, { srgb: false }),
+    bark: loadTex(`${RONFAURE_BASE}/bark-diffuse.jpg`, { srgb: true }),
+    barkNormal: loadTex(`${RONFAURE_BASE}/bark-normal.png`, { srgb: false }),
+    timber: loadTex(`${RONFAURE_BASE}/timber-diffuse.jpg`, { srgb: true }),
+    timberNormal: loadTex(`${RONFAURE_BASE}/timber-normal.png`, { srgb: false }),
+    roof: loadTex(`${RONFAURE_BASE}/roof-diffuse.jpg`, { srgb: true }),
+    roofNormal: loadTex(`${RONFAURE_BASE}/roof-normal.png`, { srgb: false }),
+    banner: loadTex(`${RONFAURE_BASE}/banner-diffuse.jpg`, { srgb: true, clamp: true }),
+    foliageAtlas: loadTex('/images/survive/foliage-atlas.png', { srgb: true, clamp: true }),
+    floraAlpha: loadTex(`${RONFAURE_BASE}/flora-alpha.png`, { srgb: true, clamp: true }),
+    disposables,
+  };
 }
 
 function buildSkyDome() {
   const uniforms = {
-    uTopColor: { value: new THREE.Color(0x4c79b5) },
-    uHorizonColor: { value: new THREE.Color(0xcde0ec) },
-    uSunColor: { value: new THREE.Color(0xfff1c4) },
-    uSunDir: { value: new THREE.Vector3(-0.48, 0.45, -0.75).normalize() },
-    uCloudColor: { value: new THREE.Color(0xf6f3ea) },
+    uTopColor: { value: new THREE.Color(0x3b76bd) },
+    uHorizonColor: { value: new THREE.Color(0xd9ecf5) },
+    uSunColor: { value: new THREE.Color(0xfff4d4) },
+    uSunDir: { value: new THREE.Vector3(0.58, 0.62, 0.52).normalize() },
+    uCloudColor: { value: new THREE.Color(0xfdfbf4) },
     uStars: { value: 0.0 },
     uTime: { value: 0.0 },
   };
@@ -321,31 +202,34 @@ function buildSkyDome() {
         );
       }
       float fbm(vec2 p) {
-        return vnoise(p) * 0.56 + vnoise(p * 2.13) * 0.28 + vnoise(p * 4.41) * 0.16;
+        return vnoise(p) * 0.52 + vnoise(p * 2.08) * 0.28 + vnoise(p * 4.25) * 0.14 + vnoise(p * 8.3) * 0.06;
       }
       void main() {
         vec3 dir = normalize(vWorldDir);
         float elev = clamp(dir.y, 0.0, 1.0);
-        vec3 sky = mix(uHorizonColor, uTopColor, pow(elev, 0.58));
+        vec3 sky = mix(uHorizonColor, uTopColor, pow(elev, 0.54));
         float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
-        float sunDisc = smoothstep(0.9968, 0.9988, sunCos);
-        float sunHalo = pow(sunCos, 11.0) * 0.45 + pow(sunCos, 64.0) * 0.42;
+        float sunDisc = smoothstep(0.9965, 0.9988, sunCos);
+        float sunHalo = pow(sunCos, 9.0) * 0.42 + pow(sunCos, 48.0) * 0.38;
         sky += uSunColor * (sunDisc * 1.15 + sunHalo);
-        if (dir.y > 0.04) {
-          vec2 cuv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.009, -uTime * 0.004);
-          float cloud = smoothstep(0.49, 0.78, fbm(cuv)) * smoothstep(0.04, 0.26, dir.y);
-          sky = mix(sky, uCloudColor, cloud * 0.72);
+        if (dir.y > 0.02) {
+          vec2 cuv = dir.xz / (dir.y + 0.24) * 1.35 + vec2(uTime * 0.008, -uTime * 0.004);
+          float c1 = fbm(cuv);
+          float c2 = fbm(cuv * 1.7 + vec2(3.4, -1.8));
+          float cloud = smoothstep(0.46, 0.76, c1 * 0.72 + c2 * 0.28) * smoothstep(0.02, 0.22, dir.y);
+          vec3 cloudTint = mix(uHorizonColor * 0.92, uCloudColor, smoothstep(0.45, 0.78, c1));
+          sky = mix(sky, cloudTint, cloud * 0.78);
         }
         if (uStars > 0.01 && dir.y > 0.06) {
           vec2 starCell = floor(dir.xz / max(0.12, dir.y) * 95.0);
           float star = step(0.995, hash21(starCell)) * smoothstep(0.06, 0.35, dir.y);
-          sky += vec3(0.86, 0.91, 1.0) * star * uStars * 0.9;
+          sky += vec3(0.88, 0.93, 1.0) * star * uStars * 0.9;
         }
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 20), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(245, 32, 20), material);
   mesh.userData.pickable = false;
   return { mesh, uniforms, material };
 }
@@ -353,12 +237,12 @@ function buildSkyDome() {
 function buildWaterMaterial(isStream) {
   const uniforms = {
     uTime: { value: 0 },
-    uDeepColor: { value: new THREE.Color(isStream ? 0x1e5c5c : 0x1e4d63) },
-    uShallowColor: { value: new THREE.Color(isStream ? 0x5ca08e : 0x45808f) },
-    uSunColor: { value: new THREE.Color(0xfff1c4) },
-    uSunDir: { value: new THREE.Vector3(-0.48, 0.45, -0.75).normalize() },
-    uFogColor: { value: new THREE.Color(0xc5d8e5) },
-    uFogDensity: { value: 0.0085 },
+    uDeepColor: { value: new THREE.Color(isStream ? 0x1e6060 : 0x1d526a) },
+    uShallowColor: { value: new THREE.Color(isStream ? 0x5ea694 : 0x488899) },
+    uSunColor: { value: new THREE.Color(0xfff4d4) },
+    uSunDir: { value: new THREE.Vector3(0.58, 0.62, 0.52).normalize() },
+    uFogColor: { value: new THREE.Color(0xcbe0ea) },
+    uFogDensity: { value: 0.0068 },
   };
   return new THREE.ShaderMaterial({
     uniforms,
@@ -391,7 +275,7 @@ function buildWaterMaterial(isStream) {
         float waveA = sin(vWorld.x * 1.65 + vWorld.z * 0.85 - uTime * 2.2);
         float waveB = sin(vWorld.z * 2.4 - vWorld.x * 1.1 + uTime * 1.7);
         float crest = smoothstep(0.62, 1.0, (waveA + waveB) * 0.5 + 0.35);
-        vec3 water = mix(uDeepColor, uShallowColor, ${isStream ? '0.45 + 0.25 * waveA' : '0.32 + 0.22 * waveB'});
+        vec3 water = mix(uDeepColor, uShallowColor, ${isStream ? '0.48 + 0.24 * waveA' : '0.35 + 0.22 * waveB'});
         vec3 viewDir = normalize(cameraPosition - vWorld);
         vec3 n = normalize(vec3(waveA * 0.14, 1.0, waveB * 0.14));
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
@@ -400,9 +284,9 @@ function buildWaterMaterial(isStream) {
         water = mix(water, uFogColor * 1.05, fresnel * 0.42);
         water += uSunColor * (spec + crest * 0.14);
         ${isStream
-          ? 'float alpha = 0.82;'
+          ? 'float alpha = 0.84;'
           : `float foam = (1.0 - smoothstep(0.08, 1.55, abs(length(vWorld.xz) - 78.8))) * (0.45 + 0.3 * waveA);
-             water = mix(water, vec3(0.86, 0.91, 0.90), foam * 0.72);
+             water = mix(water, vec3(0.88, 0.93, 0.92), foam * 0.72);
              float alpha = 1.0;`}
         float dist = length(cameraPosition - vWorld);
         float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -413,52 +297,32 @@ function buildWaterMaterial(isStream) {
   });
 }
 
-function buildSanDorianGate(group, occluders, stoneMat, mossStoneMat) {
+function buildFallbackGate(group, occluders, stoneMat, mossStoneMat) {
+  const gateGroup = new THREE.Group();
   const z = -18;
   const base = groundHeight(0, z) - 0.35;
+  const meshes = [];
   const addSolid = (geom, mat, x, y, pz, rx = 0, ry = 0, rz = 0) => {
     const mesh = new THREE.Mesh(geom, mat);
     mesh.position.set(x, y, pz);
     mesh.rotation.set(rx, ry, rz);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    gateGroup.add(mesh);
     occluders.push(mesh);
-    return mesh;
+    meshes.push(mesh);
   };
   for (const side of [-1, 1]) {
-    const x = side * 3.18;
-    addSolid(new THREE.BoxGeometry(2.38, 0.65, 3.15), mossStoneMat, x, base + 0.25, z);
-    addSolid(new THREE.BoxGeometry(1.72, 3.45, 2.28), stoneMat, x, base + 2.05, z);
-    addSolid(new THREE.BoxGeometry(2.05, 0.28, 2.65), stoneMat, x, base + 3.85, z);
-    addSolid(new THREE.BoxGeometry(1.86, 0.18, 2.48), mossStoneMat, x, base + 4.06, z);
-    // Crumbling mossy wing walls inspired by Ronfaure ruins.
-    const heights = side < 0 ? [2.6, 2.5, 1.75, 1.25, 0.85] : [2.2, 1.85, 1.65, 1.0, 0.55];
-    heights.forEach((h, idx) => {
-      const wx = side * (4.7 + idx * 1.45);
-      const wy = groundHeight(wx, z) - 0.3;
-      addSolid(new THREE.BoxGeometry(1.48, h, 1.32 + (idx % 2) * 0.14), idx > 2 ? mossStoneMat : stoneMat, wx, wy + h / 2, z);
-    });
+    addSolid(new THREE.BoxGeometry(2.0, 3.8, 2.4), stoneMat, side * 3.2, base + 1.9, z);
   }
-  // True semicircular stone arch built from interlocking beveled voussoirs + keystone.
-  const archRadius = 2.85;
-  const archCenterY = base + 3.42;
-  const blocks = 15;
-  for (let i = 0; i < blocks; i++) {
-    const t = i / (blocks - 1);
-    const angle = Math.PI * (0.0 + t * 1.0);
-    const bx = Math.cos(angle) * archRadius;
-    const by = archCenterY + Math.sin(angle) * archRadius;
-    const isKey = i === Math.floor(blocks / 2);
-    addSolid(
-      new THREE.BoxGeometry(isKey ? 0.88 : 0.76, isKey ? 1.12 : 0.94, isKey ? 2.52 : 2.38),
-      isKey ? mossStoneMat : stoneMat,
-      bx, by, z, 0, 0, angle - Math.PI / 2,
-    );
-  }
+  addSolid(new THREE.BoxGeometry(7.2, 1.2, 2.4), mossStoneMat, 0, base + 4.4, z);
+  group.add(gateGroup);
+  return { gateGroup, meshes };
 }
 
-function buildWaystation(group, occluders, stoneMat, woodMat, roofMat, glowTex) {
+function buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, bannerMat, glowTex) {
+  const wsGroup = new THREE.Group();
+  const meshes = [];
   const x = WAYSTATION_X;
   const z = WAYSTATION_Z;
   const base = terrainHeight(x, z);
@@ -468,51 +332,30 @@ function buildWaystation(group, occluders, stoneMat, woodMat, roofMat, glowTex) 
     mesh.rotation.set(rx, ry, rz);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    wsGroup.add(mesh);
     occluders.push(mesh);
-    return mesh;
+    meshes.push(mesh);
   };
-  addSolid(new THREE.BoxGeometry(4.4, 2.9, 3.6), stoneMat, x, base + 1.25, z);
+  addSolid(new THREE.BoxGeometry(4.4, 2.9, 3.6), stoneMat, x, base + 1.35, z);
+  addSolid(new THREE.BoxGeometry(3.1, 0.22, 4.4), roofMat, x - 1.3, base + 3.55, z, 0, 0, 0.62);
+  addSolid(new THREE.BoxGeometry(3.1, 0.22, 4.4), roofMat, x + 1.3, base + 3.55, z, 0, 0, -0.62);
+  group.add(wsGroup);
+
   const front = z + 1.82;
-  addSolid(new THREE.BoxGeometry(1.12, 1.9, 0.14), woodMat, x, base + 0.85, front);
-  addSolid(new THREE.BoxGeometry(1.65, 0.25, 0.38), stoneMat, x, base + 1.85, front + 0.08);
-  addSolid(new THREE.BoxGeometry(1.8, 0.22, 0.75), stoneMat, x, base + 0.01, front + 0.4);
-  for (const side of [-1, 1]) {
-    addSolid(new THREE.BoxGeometry(0.42, 2.85, 0.48), stoneMat, x + side * 2.05, base + 1.25, front + 0.06);
-  }
-  addSolid(new THREE.BoxGeometry(4.65, 0.26, 0.46), stoneMat, x, base + 2.55, front + 0.08);
-
   const windowMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3830, emissive: 0xffa64d, emissiveIntensity: 0.25, roughness: 0.35,
+    color: 0x4c4234, emissive: 0xffa64d, emissiveIntensity: 0.25, roughness: 0.35,
   });
-  for (const side of [-1, 1]) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.74, 0.1), windowMat);
-    win.position.set(x + side * 1.38, base + 1.36, front + 0.01);
-    group.add(win);
-    addSolid(new THREE.BoxGeometry(0.82, 0.12, 0.26), stoneMat, x + side * 1.38, base + 0.96, front + 0.08);
-  }
-
-  // Pitched San d'Orian terracotta roof.
-  const roofSlope = new THREE.BoxGeometry(3.05, 0.22, 4.35);
-  for (const side of [-1, 1]) {
-    addSolid(roofSlope, roofMat, x + side * 1.28, base + 3.45, z, 0, 0, -side * 0.62);
-  }
-  addSolid(new THREE.BoxGeometry(0.28, 0.24, 4.42), woodMat, x, base + 4.38, z);
-
-  // San d'Orian banner pennant.
-  const bannerMat = new THREE.MeshStandardMaterial({ color: 0x9b3124, roughness: 0.85, side: THREE.DoubleSide });
-  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.32), bannerMat);
-  banner.position.set(x - 1.34, base + 1.78, front + 0.36);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.24), bannerMat);
+  banner.position.set(x - 1.15, base + 1.82, front + 0.96);
   banner.castShadow = true;
   group.add(banner);
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.82, 6), woodMat);
-  rod.position.set(x - 1.34, base + 2.46, front + 0.36);
+  rod.position.set(x - 1.15, base + 2.46, front + 0.96);
   rod.rotation.z = Math.PI / 2;
   group.add(rod);
 
-  // Lantern housing + glowing glass + soft bloom halo.
   const [lx, ly, lz] = WAYSTATION_LANTERN;
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x292722, roughness: 0.65, metalness: 0.6 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2b2926, roughness: 0.6, metalness: 0.65 });
   const lanternGlassMat = new THREE.MeshStandardMaterial({
     color: 0xffd27a, emissive: 0xff9a36, emissiveIntensity: 0.6, roughness: 0.25,
   });
@@ -532,20 +375,53 @@ function buildWaystation(group, occluders, stoneMat, woodMat, roofMat, glowTex) 
     lanternHalo.userData.pickable = false;
     group.add(lanternHalo);
   }
-  return { windowMat, lanternGlassMat, lanternHalo, banner };
+  return { wsGroup, meshes, windowMat, lanternGlassMat, lanternHalo, banner };
 }
 
-/** Build the complete West Ronfaure Three.js scenery graph. */
+function buildFallbackBridge(group, occluders, woodMat) {
+  const bridge = new THREE.Group();
+  const meshes = [];
+  for (let board = 0; board < 15; board++) {
+    const bz = -30.55 + board * 0.65;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.16, 0.59), woodMat);
+    plank.position.set(0, groundHeight(0, bz) - 0.08, bz);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    bridge.add(plank);
+    occluders.push(plank);
+    meshes.push(plank);
+  }
+  group.add(bridge);
+  return { bridge, meshes };
+}
+
+function removeFromOccluders(occluders, targets) {
+  const set = new Set(targets);
+  for (let i = occluders.length - 1; i >= 0; i--) {
+    if (set.has(occluders[i])) occluders.splice(i, 1);
+  }
+}
+
+function disposeObjectSubtree(obj) {
+  obj.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+  });
+}
+
+/** Build the complete West Ronfaure Three.js scenery graph with 4-layer terrain splatting and Blender .glb assets. */
 export function createThreeScenery(documentRoot) {
   const group = new THREE.Group();
   const occluders = [];
-  const textures = makeProceduralTextures(documentRoot);
+  const abortController = new AbortController();
+  const textures = loadPaintedTextures(documentRoot);
+  const loadedGeometries = [];
+  let disposed = false;
 
   // 1. Sky Dome
   const sky = buildSkyDome();
   group.add(sky.mesh);
 
-  // 2. High-res terrain using terrainHeight (keeps North Gate stream open under bridge!)
+  // 2. High-res 4-layer splatted terrain using terrainHeight (keeps North Gate stream open under bridge)
   const terrainGeom = new THREE.PlaneGeometry(164, 164, 128, 128);
   terrainGeom.rotateX(-Math.PI / 2);
   const pos = terrainGeom.attributes.position;
@@ -556,88 +432,182 @@ export function createThreeScenery(documentRoot) {
   const trees = deterministicTrees();
   const normals = terrainGeom.attributes.normal;
   const colors = new Float32Array(pos.count * 3);
+  const splats = new Float32Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) {
-    const c = terrainVertexColor(pos.getX(i), pos.getY(i), pos.getZ(i), normals.getY(i), trees);
-    colors[i * 3] = c[0];
-    colors[i * 3 + 1] = c[1];
-    colors[i * 3 + 2] = c[2];
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ny = normals.getY(i);
+    const w = terrainSplatWeights(x, y, z, ny);
+    const shade = treeCanopyShade(x, z, trees);
+    splats[i * 4] = w.dirt;
+    splats[i * 4 + 1] = w.cliff;
+    splats[i * 4 + 2] = w.sand;
+    splats[i * 4 + 3] = shade;
+
+    if (textures.hasPainted) {
+      // Bright neutral macro meadow variation so sRGB splat textures stay vivid and never double-darken!
+      const macro = 0.5 + 0.3 * Math.sin(x * 0.08 + z * 0.06) + 0.2 * Math.cos(z * 0.13 - x * 0.07);
+      colors[i * 3] = 0.90 + macro * 0.16;
+      colors[i * 3 + 1] = 0.94 + macro * 0.14;
+      colors[i * 3 + 2] = 0.86 + macro * 0.12;
+    } else {
+      const c = terrainVertexColor(x, y, z, ny, trees);
+      colors[i * 3] = c[0];
+      colors[i * 3 + 1] = c[1];
+      colors[i * 3 + 2] = c[2];
+    }
   }
   terrainGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  terrainGeom.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
+
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    map: textures.grass ?? null,
-    roughness: 0.94,
+    normalMap: textures.grassNormal ?? null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.92,
     metalness: 0.0,
   });
+  if (textures.hasPainted) {
+    terrainMat.onBeforeCompile = shader => {
+      shader.uniforms.uGrassMap = { value: textures.grass };
+      shader.uniforms.uDirtMap = { value: textures.dirt };
+      shader.uniforms.uCliffMap = { value: textures.cliff };
+      shader.vertexShader = `attribute vec4 aSplat;\nvarying vec4 vSplat;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNorm;\n${shader.vertexShader}`
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vSplat = aSplat;
+           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
+        );
+      shader.fragmentShader = `uniform sampler2D uGrassMap;\nuniform sampler2D uDirtMap;\nuniform sampler2D uCliffMap;\nvarying vec4 vSplat;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNorm;\n${shader.fragmentShader}`
+        .replace(
+          '#include <map_fragment>',
+          `vec2 groundUv = vWorldPos.xz * 0.17;
+           vec3 grassCol = texture2D(uGrassMap, groundUv).rgb;
+           vec3 dirtCol = texture2D(uDirtMap, groundUv * 1.15).rgb;
+           vec3 sandCol = dirtCol * vec3(1.18, 1.12, 0.94);
+           vec3 wn = abs(normalize(vWorldNorm));
+           vec3 cliffX = texture2D(uCliffMap, vWorldPos.zy * 0.16).rgb;
+           vec3 cliffZ = texture2D(uCliffMap, vWorldPos.xy * 0.16).rgb;
+           vec3 cliffCol = mix(cliffX, cliffZ, wn.z / max(0.001, wn.x + wn.z));
+           vec3 splatCol = mix(grassCol, dirtCol, clamp(vSplat.x, 0.0, 1.0));
+           splatCol = mix(splatCol, sandCol, clamp(vSplat.z, 0.0, 1.0));
+           splatCol = mix(splatCol, cliffCol, clamp(vSplat.y, 0.0, 1.0));
+           splatCol *= (1.0 - clamp(vSplat.w, 0.0, 1.0) * 0.30);
+           diffuseColor.rgb *= splatCol;`,
+        );
+    };
+  }
   const terrain = new THREE.Mesh(terrainGeom, terrainMat);
   terrain.receiveShadow = true;
   group.add(terrain);
   occluders.push(terrain);
 
-  // 3. Distant West Ronfaure mountain & ridge ring.
-  const ridgeGeom = new THREE.CylinderGeometry(168, 178, 42, 72, 4, true);
-  const rPos = ridgeGeom.attributes.position;
-  for (let i = 0; i < rPos.count; i++) {
-    const y = rPos.getY(i);
-    if (y > -10) {
-      const a = Math.atan2(rPos.getZ(i), rPos.getX(i));
-      const peak = 11 * Math.sin(a * 5 + 0.4) + 7 * Math.cos(a * 9 - 0.8) + 4 * Math.sin(a * 17);
-      rPos.setY(i, y + peak * clamp01((y + 21) / 36));
+  // 3. Multi-layered Distant West Ronfaure Mountain & Forest Ridge Rings
+  const makeRidgeRing = (radius, height, colorHex, freqA, freqB, yPos) => {
+    const geom = new THREE.CylinderGeometry(radius, radius + 12, height, 80, 4, true);
+    const rPos = geom.attributes.position;
+    for (let i = 0; i < rPos.count; i++) {
+      const y = rPos.getY(i);
+      if (y > -height * 0.25) {
+        const a = Math.atan2(rPos.getZ(i), rPos.getX(i));
+        const peak = 12 * Math.sin(a * freqA + 0.4) + 7.5 * Math.cos(a * freqB - 0.8) + 4 * Math.sin(a * 17);
+        rPos.setY(i, y + peak * clamp01((y + height * 0.5) / (height * 0.85)));
+      }
     }
-  }
-  ridgeGeom.computeVertexNormals();
-  const ridgeMat = new THREE.MeshStandardMaterial({
-    color: 0x455846, roughness: 0.98, metalness: 0.0, side: THREE.BackSide,
+    geom.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.98, metalness: 0.0, side: THREE.BackSide });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.y = yPos;
+    mesh.userData.pickable = false;
+    group.add(mesh);
+    return mesh;
+  };
+  makeRidgeRing(152, 34, 0x4b634a, 6, 11, 5);
+  makeRidgeRing(194, 58, 0x677d88, 5, 9, 14);
+
+  // Shared painted PBR materials (bound to both fallback meshes and Blender .glb exports)
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xe8e5dc : 0xbcb8a4,
+    map: textures.stone ?? null,
+    normalMap: textures.stoneNormal ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.88,
   });
-  const ridges = new THREE.Mesh(ridgeGeom, ridgeMat);
-  ridges.position.y = 8;
-  group.add(ridges);
+  const mossStoneMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xd2d8c5 : 0x899076,
+    map: textures.stone ?? null,
+    normalMap: textures.stoneNormal ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.92,
+  });
+  const cliffRockMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xe5e2d8 : 0x7b7c72,
+    map: textures.cliff ?? null,
+    normalMap: textures.cliffNormal ?? null,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.92,
+  });
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xd9cbb8 : 0x8f7760,
+    map: textures.bark ?? null,
+    normalMap: textures.barkNormal ?? null,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.95,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xe6d6c2 : 0xaa8660,
+    map: textures.timber ?? null,
+    normalMap: textures.timberNormal ?? null,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughness: 0.86,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xf2e2d8 : 0xb56c50,
+    map: textures.roof ?? null,
+    normalMap: textures.roofNormal ?? null,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.82,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2d2b28, roughness: 0.52, metalness: 0.72 });
+  const bannerMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xffffff : 0x9b3124,
+    map: textures.banner ?? null,
+    roughness: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const pineFoliageMat = new THREE.MeshStandardMaterial({
+    color: 0xe6f0d8,
+    map: textures.foliageAtlas ?? null,
+    alphaTest: textures.foliageAtlas ? 0.38 : 0,
+    roughness: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const oakFoliageMat = new THREE.MeshStandardMaterial({
+    color: 0xecf2d8,
+    map: textures.foliageAtlas ?? null,
+    alphaTest: textures.foliageAtlas ? 0.38 : 0,
+    roughness: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const fallbackPineMat = new THREE.MeshStandardMaterial({ color: 0x3b5e32, roughness: 0.88, flatShading: true });
+  const fallbackOakMat = new THREE.MeshStandardMaterial({ color: 0x567536, roughness: 0.88, flatShading: true });
 
-  // Shared materials
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb8a4, map: textures.stone ?? null, roughness: 0.9 });
-  const mossStoneMat = new THREE.MeshStandardMaterial({ color: 0x899076, map: textures.stone ?? null, roughness: 0.94 });
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x998068, map: textures.bark ?? null, roughness: 0.96 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xaa8660, map: textures.wood ?? null, roughness: 0.88 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xb56c50, map: textures.roof ?? null, roughness: 0.82 });
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0x32522d, roughness: 0.88, flatShading: true });
-  const pineTopMat = new THREE.MeshStandardMaterial({ color: 0x436636, roughness: 0.86, flatShading: true });
-  const oakMat = new THREE.MeshStandardMaterial({ color: 0x516e32, roughness: 0.88, flatShading: true });
-
-  // 4. Instanced Towering Ronfaure Pines & Broadleaf Oaks
+  // 4. Instanced Ronfaure Pines & Oaks (fallback meshes stay active until Blender .glb foliage cards finish loading)
   const pines = trees.filter(t => !t.broadleaf);
   const oaks = trees.filter(t => t.broadleaf);
   const dummy = new THREE.Object3D();
 
-  const pineTrunkGeom = new THREE.CylinderGeometry(0.14, 0.34, 1, 7);
-  pineTrunkGeom.translate(0, 0.5, 0);
-  const pineTrunks = new THREE.InstancedMesh(pineTrunkGeom, barkMat, Math.max(1, pines.length));
-  pineTrunks.castShadow = true;
-  pineTrunks.receiveShadow = true;
-
-  const pineTierGeom = new THREE.ConeGeometry(1, 1, 14, 2);
-  const ptPos = pineTierGeom.attributes.position;
-  for (let i = 0; i < ptPos.count; i++) {
-    const py = ptPos.getY(i);
-    if (py < 0.1) {
-      const px = ptPos.getX(i);
-      const pz = ptPos.getZ(i);
-      const r = Math.hypot(px, pz);
-      if (r > 0.1) {
-        const ang = Math.atan2(pz, px);
-        const lobe = 0.78 + 0.28 * Math.abs(Math.sin(ang * 3.5));
-        const droop = py < -0.4 ? -0.14 * Math.abs(Math.sin(ang * 3.5)) : -0.05 * Math.cos(ang * 7);
-        ptPos.setXYZ(i, px * lobe, py + droop, pz * lobe);
-      }
-    }
-  }
-  pineTierGeom.computeVertexNormals();
-  const pineTiers = new THREE.InstancedMesh(pineTierGeom, pineMat, Math.max(1, pines.length * 4));
-  pineTiers.castShadow = true;
-  pineTiers.receiveShadow = true;
-
-  const pineCrownGeom = new THREE.ConeGeometry(0.75, 1.15, 7);
-  const pineCrowns = new THREE.InstancedMesh(pineCrownGeom, pineTopMat, Math.max(1, pines.length));
-  pineCrowns.castShadow = true;
+  const fbPineTrunkGeom = new THREE.CylinderGeometry(0.14, 0.34, 1, 7);
+  fbPineTrunkGeom.translate(0, 0.5, 0);
+  const fbPineTrunks = new THREE.InstancedMesh(fbPineTrunkGeom, barkMat, Math.max(1, pines.length));
+  fbPineTrunks.castShadow = true;
+  fbPineTrunks.receiveShadow = true;
+  const fbPineTierGeom = new THREE.ConeGeometry(1, 1, 10);
+  const fbPineTiers = new THREE.InstancedMesh(fbPineTierGeom, fallbackPineMat, Math.max(1, pines.length * 3));
+  fbPineTiers.castShadow = true;
 
   pines.forEach((tree, i) => {
     const y = terrainHeight(tree.x, tree.z) - 0.15;
@@ -645,67 +615,57 @@ export function createThreeScenery(documentRoot) {
     dummy.rotation.set(0, tree.angle, 0);
     dummy.scale.set(1, tree.height * 0.88, 1);
     dummy.updateMatrix();
-    pineTrunks.setMatrixAt(i, dummy.matrix);
-    for (let tier = 0; tier < 4; tier++) {
-      const f = tier / 3;
-      const r = (2.45 - f * 1.15) * (tree.height / 7.5);
-      const h = (2.35 - f * 0.45) * (tree.height / 7.5);
-      dummy.position.set(tree.x, y + tree.height * (0.36 + f * 0.47), tree.z);
-      dummy.rotation.set(0, tree.angle + tier * 0.7, 0);
+    fbPineTrunks.setMatrixAt(i, dummy.matrix);
+    for (let tier = 0; tier < 3; tier++) {
+      const f = tier / 2;
+      const r = (2.3 - f * 0.9) * (tree.height / 7.5);
+      const h = (2.2 - f * 0.3) * (tree.height / 7.5);
+      dummy.position.set(tree.x, y + tree.height * (0.4 + f * 0.42), tree.z);
       dummy.scale.set(r, h, r);
       dummy.updateMatrix();
-      pineTiers.setMatrixAt(i * 4 + tier, dummy.matrix);
+      fbPineTiers.setMatrixAt(i * 3 + tier, dummy.matrix);
     }
-    dummy.position.set(tree.x, y + tree.height * 0.96, tree.z);
-    dummy.scale.set(tree.height * 0.16, tree.height * 0.24, tree.height * 0.16);
-    dummy.updateMatrix();
-    pineCrowns.setMatrixAt(i, dummy.matrix);
   });
-  pineTrunks.instanceMatrix.needsUpdate = true;
-  pineTiers.instanceMatrix.needsUpdate = true;
-  pineCrowns.instanceMatrix.needsUpdate = true;
-  group.add(pineTrunks, pineTiers, pineCrowns);
+  fbPineTrunks.instanceMatrix.needsUpdate = true;
+  fbPineTiers.instanceMatrix.needsUpdate = true;
+  group.add(fbPineTrunks, fbPineTiers);
+  occluders.push(fbPineTrunks);
 
-  const oakTrunkGeom = new THREE.CylinderGeometry(0.22, 0.46, 1, 7);
-  oakTrunkGeom.translate(0, 0.5, 0);
-  const oakTrunks = new THREE.InstancedMesh(oakTrunkGeom, barkMat, Math.max(1, oaks.length));
-  oakTrunks.castShadow = true;
-  oakTrunks.receiveShadow = true;
-  const oakCanopyGeom = new THREE.DodecahedronGeometry(1, 1);
-  const oakCanopies = new THREE.InstancedMesh(oakCanopyGeom, oakMat, Math.max(1, oaks.length * 3));
-  oakCanopies.castShadow = true;
-  oakCanopies.receiveShadow = true;
+  const fbOakTrunkGeom = new THREE.CylinderGeometry(0.22, 0.46, 1, 7);
+  fbOakTrunkGeom.translate(0, 0.5, 0);
+  const fbOakTrunks = new THREE.InstancedMesh(fbOakTrunkGeom, barkMat, Math.max(1, oaks.length));
+  fbOakTrunks.castShadow = true;
+  fbOakTrunks.receiveShadow = true;
+  const fbOakCanopyGeom = new THREE.DodecahedronGeometry(1, 1);
+  const fbOakCanopies = new THREE.InstancedMesh(fbOakCanopyGeom, fallbackOakMat, Math.max(1, oaks.length));
+  fbOakCanopies.castShadow = true;
 
   oaks.forEach((tree, i) => {
     const y = terrainHeight(tree.x, tree.z) - 0.15;
     dummy.position.set(tree.x, y, tree.z);
     dummy.rotation.set(0, tree.angle, 0);
-    dummy.scale.set(1, tree.height * 0.56, 1);
+    dummy.scale.set(1, tree.height * 0.55, 1);
     dummy.updateMatrix();
-    oakTrunks.setMatrixAt(i, dummy.matrix);
-    const offsets = [[0, 0.72, 0, 2.3], [1.1, 0.62, 0.55, 1.55], [-1.0, 0.65, -0.45, 1.65]];
-    offsets.forEach(([ox, oy, oz, sr], j) => {
-      const s = sr * (tree.height / 7.5);
-      dummy.position.set(tree.x + ox, y + tree.height * oy, tree.z + oz);
-      dummy.rotation.set(0, tree.angle + j * 1.1, 0);
-      dummy.scale.set(s * 1.05, s * 0.72, s);
-      dummy.updateMatrix();
-      oakCanopies.setMatrixAt(i * 3 + j, dummy.matrix);
-    });
+    fbOakTrunks.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(tree.x, y + tree.height * 0.72, tree.z);
+    dummy.scale.setScalar(tree.height * 0.32);
+    dummy.updateMatrix();
+    fbOakCanopies.setMatrixAt(i, dummy.matrix);
   });
-  oakTrunks.instanceMatrix.needsUpdate = true;
-  oakCanopies.instanceMatrix.needsUpdate = true;
-  group.add(oakTrunks, oakCanopies);
+  fbOakTrunks.instanceMatrix.needsUpdate = true;
+  fbOakCanopies.instanceMatrix.needsUpdate = true;
+  group.add(fbOakTrunks, fbOakCanopies);
+  occluders.push(fbOakTrunks);
 
-  // 5. Instanced swaying wild grass tufts (wind uniform frozen under reduced motion)
+  // 5. Dense Instanced Swaying Woodland Ferns, Wildflowers & Grass Tufts
   const grassUniforms = { uTime: { value: 0 } };
-  const tuftGeom = new THREE.PlaneGeometry(0.46, 0.42, 1, 2);
-  tuftGeom.translate(0, 0.21, 0);
+  const tuftGeom = new THREE.PlaneGeometry(0.95, 0.85, 1, 2);
+  tuftGeom.translate(0, 0.38, 0);
   const tuftMat = new THREE.MeshStandardMaterial({
-    color: 0xb8c896,
-    map: textures.grassTuft ?? null,
-    alphaTest: textures.grassTuft ? 0.35 : 0,
-    roughness: 0.92,
+    color: textures.floraAlpha ? 0xc2ce9e : 0x7a9644,
+    map: textures.floraAlpha ?? null,
+    alphaTest: textures.floraAlpha ? 0.38 : 0,
+    roughness: 0.94,
     side: THREE.DoubleSide,
   });
   tuftMat.onBeforeCompile = shader => {
@@ -713,30 +673,39 @@ export function createThreeScenery(documentRoot) {
     shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       float sway = smoothstep(0.05, 0.42, position.y);
+       float sway = smoothstep(0.08, 0.82, position.y);
        #ifdef USE_INSTANCING
          float phase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35;
        #else
          float phase = 0.0;
        #endif
-       transformed.x += sin(uTime * 1.9 + phase) * 0.09 * sway;
-       transformed.z += cos(uTime * 1.4 + phase) * 0.05 * sway;`,
+       transformed.x += sin(uTime * 1.85 + phase) * 0.08 * sway;
+       transformed.z += cos(uTime * 1.35 + phase) * 0.05 * sway;`,
     );
   };
   const tuftPositions = [];
-  for (let i = 0; i < 1100; i++) {
+  for (let i = 0; i < 650; i++) {
     const a = i * 2.39996;
-    const r = 3.5 + Math.sqrt(i) * 1.95;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (r > 70 || trailDistance(x, z) < 2.2) continue;
-    if (Math.abs(z - streamCenter(x)) < 3.4 && Math.abs(x) < 14) continue;
-    tuftPositions.push([x, terrainHeight(x, z), z, a, 0.72 + (i % 5) * 0.14]);
+    const r = 3.5 + Math.sqrt(i) * 2.45;
+    const cx = Math.cos(a) * r;
+    const cz = Math.sin(a) * r;
+    if (r > 66 || trailDistance(cx, cz) < 2.35) continue;
+    if (Math.abs(cz - streamCenter(cx)) < 3.4 && Math.abs(cx) < 14) continue;
+    // Organic clumps of 2-3 woodland fern & grass tufts instead of isolated evenly-spaced dots
+    const clumpSize = 2 + (i % 2);
+    for (let k = 0; k < clumpSize; k++) {
+      const ka = a + k * 2.1;
+      const kr = k === 0 ? 0 : 0.35 + (k * 0.28);
+      const x = cx + Math.cos(ka) * kr;
+      const z = cz + Math.sin(ka) * kr;
+      if (trailDistance(x, z) < 2.2) continue;
+      tuftPositions.push([x, terrainHeight(x, z), z, ka, 0.52 + ((i + k * 3) % 5) * 0.13]);
+    }
   }
   const grassTufts = new THREE.InstancedMesh(tuftGeom, tuftMat, Math.max(1, tuftPositions.length * 2));
   tuftPositions.forEach(([x, y, z, a, s], i) => {
     for (let cross = 0; cross < 2; cross++) {
-      dummy.position.set(x, y - 0.03, z);
+      dummy.position.set(x, y - 0.06, z);
       dummy.rotation.set(0, a + cross * (Math.PI / 2), 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
@@ -747,43 +716,30 @@ export function createThreeScenery(documentRoot) {
   grassTufts.userData.pickable = false;
   group.add(grassTufts);
 
-  // 6. San d'Orian North Gate & Waystation
-  buildSanDorianGate(group, occluders, stoneMat, mossStoneMat);
-  const waystation = buildWaystation(group, occluders, stoneMat, woodMat, roofMat, textures.glow);
+  // 6. Fallback Hero Structures (replaced asynchronously by Blender .glb models)
+  const fallbackGate = buildFallbackGate(group, occluders, stoneMat, mossStoneMat);
+  const waystation = buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, bannerMat, textures.glow);
+  const fallbackBridge = buildFallbackBridge(group, occluders, woodMat);
 
-  // 7. Timber Bridge spanning open stream
-  const bridge = new THREE.Group();
-  for (let board = 0; board < 15; board++) {
-    const bz = -30.55 + board * 0.65;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.16, 0.59), woodMat);
-    plank.position.set(0, groundHeight(0, bz) - 0.08, bz);
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    bridge.add(plank);
-    occluders.push(plank);
-  }
-  for (const side of [-1, 1]) {
-    const rx = side * 1.62;
-    const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 7.6), woodMat);
-    stringer.position.set(side * 1.38, 0.2, -26);
-    stringer.castShadow = true;
-    bridge.add(stringer);
-    for (const pz of [-28.8, -26, -23.2]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.75, 6), woodMat);
-      post.position.set(rx, 0.34, pz);
-      post.castShadow = true;
-      bridge.add(post);
+  // North Gate Wrought-Iron Brazier Fire Sprites
+  const brazierFlames = [];
+  if (textures.glow) {
+    const gateY = groundHeight(0, -18) + 2.68;
+    for (const side of [-1, 1]) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: textures.glow, color: 0xff8c30, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      sp.position.set(side * 3.25, gateY, -16.45);
+      sp.scale.set(0.95, 1.25, 1);
+      sp.userData.pickable = false;
+      group.add(sp);
+      brazierFlames.push(sp);
     }
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 6.4), woodMat);
-    rail.position.set(rx, 1.12, -26);
-    rail.castShadow = true;
-    bridge.add(rail);
   }
-  group.add(bridge);
 
-  // 8. Animated Shimmering Ocean & North Gate Creek
+  // 7. Animated Shimmering Ocean & North Gate Creek
   const oceanMat = buildWaterMaterial(false);
-  const ocean = new THREE.Mesh(new THREE.CircleGeometry(210, 72), oceanMat);
+  const ocean = new THREE.Mesh(new THREE.CircleGeometry(215, 72), oceanMat);
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = -0.66;
   ocean.userData.pickable = false;
@@ -802,14 +758,14 @@ export function createThreeScenery(documentRoot) {
   stream.userData.pickable = false;
   group.add(stream);
 
-  // 9. Campfire Pit, Workbench, Barrels, Signposts, Quarry Rocks & Docks
+  // 8. Campfire Pit, Workbench, Barrels, Signposts, Quarry Boulders & Docks
   const pitBase = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0x362d24, roughness: 1 }));
   pitBase.position.set(4, 0.02, 0);
   pitBase.receiveShadow = true;
   group.add(pitBase);
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * TAU;
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.04, 0), stoneMat);
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.04, 0), cliffRockMat);
     stone.position.set(4 + Math.cos(a) * 0.92, 0.12, Math.sin(a) * 0.92);
     stone.scale.set(1, 0.65, 1);
     stone.castShadow = true;
@@ -842,7 +798,6 @@ export function createThreeScenery(documentRoot) {
     group.add(flameCore);
   }
 
-  // Workbench & supply barrels
   const wbY = groundHeight(-5, 3);
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), woodMat);
   bench.position.set(-5, wbY + 0.95, 3);
@@ -865,8 +820,6 @@ export function createThreeScenery(documentRoot) {
     barrel.receiveShadow = true;
     group.add(barrel);
   }
-
-  // Landmark signposts
   for (const landmark of LANDMARKS.slice(1)) {
     const sx = landmark.x + 2.7;
     const sz = landmark.z + 1.6;
@@ -881,8 +834,7 @@ export function createThreeScenery(documentRoot) {
     group.add(board);
   }
 
-  // Quarry rocks at Stone Ridge & shoreline boulders (kept clear of trails and North Gate road).
-  const rockGeom = new THREE.DodecahedronGeometry(1, 0);
+  // Quarry rocks & mossy hillside boulders (kept strictly clear of trails and North Gate road)
   const rockPlacements = [];
   for (let i = 0; i < 48; i++) {
     const a = i * 2.39996;
@@ -892,21 +844,22 @@ export function createThreeScenery(documentRoot) {
     if (trailDistance(rx, rz) < 5.5) continue;
     if (Math.abs(rx) < 6 && rz > -42 && rz < 6) continue;
     if (Math.hypot(rx - WAYSTATION_X, rz - WAYSTATION_Z) < 6) continue;
-    rockPlacements.push([rx, rz, 0.7 + (i * 7 % 11) * 0.22, i * 0.4, a, i * 0.2]);
+    rockPlacements.push([rx, rz, 0.75 + (i * 7 % 11) * 0.22, a]);
   }
-  const rocks = new THREE.InstancedMesh(rockGeom, mossStoneMat, Math.max(1, rockPlacements.length));
-  rocks.castShadow = true;
-  rocks.receiveShadow = true;
-  rockPlacements.forEach(([rx, rz, s, rxRot, ryRot, rzRot], idx) => {
-    dummy.position.set(rx, terrainHeight(rx, rz) + s * 0.28, rz);
-    dummy.rotation.set(rxRot, ryRot, rzRot);
+  const fbRockGeom = new THREE.DodecahedronGeometry(1, 0);
+  const fbRocks = new THREE.InstancedMesh(fbRockGeom, cliffRockMat, Math.max(1, rockPlacements.length));
+  fbRocks.castShadow = true;
+  fbRocks.receiveShadow = true;
+  rockPlacements.forEach(([rx, rz, s, a], idx) => {
+    dummy.position.set(rx, terrainHeight(rx, rz) + s * 0.25, rz);
+    dummy.rotation.set(0, a, 0);
     dummy.scale.set(s * 1.15, s * 0.78, s * 0.95);
     dummy.updateMatrix();
-    rocks.setMatrixAt(idx, dummy.matrix);
+    fbRocks.setMatrixAt(idx, dummy.matrix);
   });
-  rocks.instanceMatrix.needsUpdate = true;
-  group.add(rocks);
-  occluders.push(rocks);
+  fbRocks.instanceMatrix.needsUpdate = true;
+  group.add(fbRocks);
+  occluders.push(fbRocks);
 
   // Boat shore pier & Fishing bank dock
   const pier = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, 12.2), woodMat);
@@ -931,9 +884,193 @@ export function createThreeScenery(documentRoot) {
     }
   }
 
+  // 9. Async Abortable Blender .glb Asset Loader (swaps in real branching foliage cards & carved San d'Orian ruins)
+  if (documentRoot?.defaultView && typeof fetch === 'function') {
+    const gltfLoader = new GLTFLoader();
+    const materialMap = {
+      mat_bark: barkMat,
+      mat_pine_foliage: pineFoliageMat,
+      mat_oak_foliage: oakFoliageMat,
+      mat_stone: stoneMat,
+      mat_moss_stone: mossStoneMat,
+      mat_timber: woodMat,
+      mat_roof: roofMat,
+      mat_iron: ironMat,
+      mat_banner: bannerMat,
+      mat_window: waystation.windowMat,
+      mat_cliff: cliffRockMat,
+    };
+
+    const bindSharedMaterials = root => {
+      root.traverse(child => {
+        if (!child.isMesh) return;
+        const name = child.material?.name;
+        const shared = materialMap[name];
+        if (shared) {
+          child.material?.dispose?.();
+          child.material = shared;
+        }
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.geometry) loadedGeometries.push(child.geometry);
+      });
+    };
+
+    const loadGlb = (filename, onLoaded) => {
+      fetch(`${RONFAURE_BASE}/${filename}`, { signal: abortController.signal })
+        .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .then(buf => {
+          if (disposed) return;
+          gltfLoader.parse(buf, '', gltf => {
+            if (disposed) {
+              disposeObjectSubtree(gltf.scene);
+              return;
+            }
+            bindSharedMaterials(gltf.scene);
+            onLoaded(gltf.scene);
+          }, () => { /* Keep fallback mesh active. */ });
+        })
+        .catch(() => { /* Aborted or unavailable; fallback geometry remains active. */ });
+    };
+
+    // Instanced Blender West Ronfaure Pines
+    loadGlb('ronfaure-pine.glb', sceneObj => {
+      const trunkMesh = sceneObj.getObjectByName('PineTrunk');
+      const foliageMesh = sceneObj.getObjectByName('PineFoliage');
+      if (!trunkMesh?.geometry || !foliageMesh?.geometry) return;
+      const instTrunks = new THREE.InstancedMesh(trunkMesh.geometry, barkMat, Math.max(1, pines.length));
+      const instFoliage = new THREE.InstancedMesh(foliageMesh.geometry, pineFoliageMat, Math.max(1, pines.length));
+      instTrunks.castShadow = true;
+      instTrunks.receiveShadow = true;
+      instFoliage.castShadow = true;
+      instFoliage.receiveShadow = true;
+      pines.forEach((tree, i) => {
+        const y = terrainHeight(tree.x, tree.z) - 0.1;
+        const sc = tree.height / 8.0;
+        dummy.position.set(tree.x, y, tree.z);
+        dummy.rotation.set(0, tree.angle, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        instTrunks.setMatrixAt(i, dummy.matrix);
+        instFoliage.setMatrixAt(i, dummy.matrix);
+      });
+      instTrunks.instanceMatrix.needsUpdate = true;
+      instFoliage.instanceMatrix.needsUpdate = true;
+      group.add(instTrunks, instFoliage);
+      removeFromOccluders(occluders, [fbPineTrunks]);
+      occluders.push(instTrunks);
+      group.remove(fbPineTrunks, fbPineTiers);
+      fbPineTrunkGeom.dispose();
+      fbPineTierGeom.dispose();
+    });
+
+    // Instanced Blender West Ronfaure Oaks
+    loadGlb('ronfaure-oak.glb', sceneObj => {
+      const trunkMesh = sceneObj.getObjectByName('OakTrunk');
+      const foliageMesh = sceneObj.getObjectByName('OakFoliage');
+      if (!trunkMesh?.geometry || !foliageMesh?.geometry) return;
+      const instTrunks = new THREE.InstancedMesh(trunkMesh.geometry, barkMat, Math.max(1, oaks.length));
+      const instFoliage = new THREE.InstancedMesh(foliageMesh.geometry, oakFoliageMat, Math.max(1, oaks.length));
+      instTrunks.castShadow = true;
+      instTrunks.receiveShadow = true;
+      instFoliage.castShadow = true;
+      instFoliage.receiveShadow = true;
+      oaks.forEach((tree, i) => {
+        const y = terrainHeight(tree.x, tree.z) - 0.1;
+        const sc = tree.height / 7.5;
+        dummy.position.set(tree.x, y, tree.z);
+        dummy.rotation.set(0, tree.angle, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        instTrunks.setMatrixAt(i, dummy.matrix);
+        instFoliage.setMatrixAt(i, dummy.matrix);
+      });
+      instTrunks.instanceMatrix.needsUpdate = true;
+      instFoliage.instanceMatrix.needsUpdate = true;
+      group.add(instTrunks, instFoliage);
+      removeFromOccluders(occluders, [fbOakTrunks]);
+      occluders.push(instTrunks);
+      group.remove(fbOakTrunks, fbOakCanopies);
+      fbOakTrunkGeom.dispose();
+      fbOakCanopyGeom.dispose();
+    });
+
+    // Hero San d'Orian North Gate Archway
+    loadGlb('north-gate.glb', sceneObj => {
+      sceneObj.position.set(0, groundHeight(0, -18) - 0.15, -18);
+      group.add(sceneObj);
+      removeFromOccluders(occluders, fallbackGate.meshes);
+      sceneObj.traverse(c => { if (c.isMesh && c.name !== 'NorthGateBanners') occluders.push(c); });
+      group.remove(fallbackGate.gateGroup);
+      disposeObjectSubtree(fallbackGate.gateGroup);
+    });
+
+    // Hero San d'Orian Waystation Outpost
+    loadGlb('waystation.glb', sceneObj => {
+      sceneObj.position.set(WAYSTATION_X, terrainHeight(WAYSTATION_X, WAYSTATION_Z) - 0.12, WAYSTATION_Z);
+      group.add(sceneObj);
+      removeFromOccluders(occluders, waystation.meshes);
+      sceneObj.traverse(c => { if (c.isMesh) occluders.push(c); });
+      group.remove(waystation.wsGroup);
+      disposeObjectSubtree(waystation.wsGroup);
+    });
+
+    // Hero Arched Stone & Timber Creek Bridge
+    loadGlb('creek-bridge.glb', sceneObj => {
+      sceneObj.position.set(0, 0.02, -26);
+      group.add(sceneObj);
+      removeFromOccluders(occluders, fallbackBridge.meshes);
+      sceneObj.traverse(c => { if (c.isMesh) occluders.push(c); });
+      group.remove(fallbackBridge.bridge);
+      disposeObjectSubtree(fallbackBridge.bridge);
+    });
+
+    // Instanced Sculpted Mossy Limestone Boulders
+    loadGlb('mossy-boulder.glb', sceneObj => {
+      const boulderMesh = sceneObj.getObjectByName('MossyBoulder');
+      if (!boulderMesh?.geometry) return;
+      const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, cliffRockMat, Math.max(1, rockPlacements.length));
+      instRocks.castShadow = true;
+      instRocks.receiveShadow = true;
+      rockPlacements.forEach(([rx, rz, s, a], idx) => {
+        dummy.position.set(rx, terrainHeight(rx, rz) - 0.08, rz);
+        dummy.rotation.set(0, a, 0);
+        dummy.scale.set(s, s * 0.9, s);
+        dummy.updateMatrix();
+        instRocks.setMatrixAt(idx, dummy.matrix);
+      });
+      instRocks.instanceMatrix.needsUpdate = true;
+      group.add(instRocks);
+      removeFromOccluders(occluders, [fbRocks]);
+      occluders.push(instRocks);
+      group.remove(fbRocks);
+      fbRockGeom.dispose();
+    });
+
+    // Ancient San d'Orian Ruined Pillars flanking the road & Stone Ridge
+    loadGlb('ruined-pillar.glb', sceneObj => {
+      const placements = [
+        [-6.8, -11.5, 0.4, 0.95],
+        [7.2, -12.8, 1.8, 1.05],
+        [-7.5, -24.5, 2.5, 0.88],
+        [24.5, -14.0, 0.9, 1.15],
+        [28.0, -18.5, 3.1, 1.0],
+      ];
+      for (const [px, pz, rotY, sc] of placements) {
+        const clone = sceneObj.clone(true);
+        clone.position.set(px, terrainHeight(px, pz) - 0.1, pz);
+        clone.rotation.y = rotY;
+        clone.scale.setScalar(sc);
+        group.add(clone);
+        clone.traverse(c => { if (c.isMesh) occluders.push(c); });
+      }
+    });
+  }
+
   return {
     group,
     occluders,
+    waystationBanner: waystation.banner,
     skyUniforms: sky.uniforms,
     oceanUniforms: oceanMat.uniforms,
     streamUniforms: streamMat.uniforms,
@@ -961,21 +1098,28 @@ export function createThreeScenery(documentRoot) {
       streamMat.uniforms.uFogColor.value.setHex(preset.fogColor);
       streamMat.uniforms.uFogDensity.value = preset.fogDensity;
 
-      waystation.windowMat.emissiveIntensity = preset.lanternIntensity > 0 ? 1.4 : 0.22;
-      waystation.lanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.1 : 0.4;
+      waystation.windowMat.emissiveIntensity = preset.lanternIntensity > 0 ? 1.55 : 0.25;
+      waystation.lanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.2 : 0.4;
       if (waystation.lanternHalo) {
         waystation.lanternHalo.material.opacity = preset.lanternIntensity > 0 ? 0.72 : 0.08;
       }
-      if (animate) {
-        waystation.banner.rotation.x = Math.sin(timeSeconds * 2.2) * 0.08;
-      }
+      waystation.banner.rotation.x = animate ? Math.sin(timeSeconds * 2.2) * 0.08 : 0;
+
+      const flicker = animate ? 0.90 + 0.14 * Math.sin(timeSeconds * 8.5) : 1;
       if (flameSprite && flameCore) {
-        const flicker = animate ? 0.9 + 0.14 * Math.sin(timeSeconds * 8.5) : 1;
         flameSprite.scale.set(1.65 * flicker, 2.05 * flicker, 1);
         flameCore.scale.set(0.95 * flicker, 1.25 * flicker, 1);
       }
+      brazierFlames.forEach((spFlame, idx) => {
+        const bf = animate ? 0.88 + 0.15 * Math.sin(timeSeconds * 9.2 + idx * 1.7) : 1;
+        spFlame.scale.set(0.95 * bf, 1.25 * bf, 1);
+        spFlame.material.opacity = preset.brazierIntensity > 1 ? 0.92 : 0.55;
+      });
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      abortController.abort();
       group.traverse(child => {
         if (child.geometry) child.geometry.dispose();
         if (child.material) {
@@ -983,7 +1127,9 @@ export function createThreeScenery(documentRoot) {
           else child.material.dispose();
         }
       });
+      loadedGeometries.forEach(g => g.dispose());
       textures.disposables.forEach(tex => tex.dispose());
+      occluders.length = 0;
     },
   };
 }

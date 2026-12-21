@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../../main/resources/static/js/vendor/three.module.min.js';
-import { PHASE_LIGHTING } from '../../main/resources/static/js/survive-three-renderer.js';
-import { createThreeScenery, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
+import { GLTFLoader } from '../../main/resources/static/js/vendor/GLTFLoader.js';
+import { PHASE_LIGHTING, supportsHalfFloatBloom } from '../../main/resources/static/js/survive-three-renderer.js';
+import { createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
 import { createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
-import { groundHeight, streamCenter, terrainHeight } from '../../main/resources/static/js/survive-world-art.js';
+import { groundHeight, streamCenter, terrainHeight, trailDistance } from '../../main/resources/static/js/survive-world-art.js';
 import { paintAdventurerFace, paintAdventurerGear } from '../../main/resources/static/js/survive-world-materials.js';
 
-test('vendored Three.js 0.169.0 loads cleanly in Node ESM', () => {
+test('vendored Three.js 0.169.0 and GLTFLoader load cleanly in Node ESM', () => {
   assert.equal(THREE.REVISION, '169');
   assert.equal(typeof THREE.Raycaster, 'function');
   assert.equal(typeof THREE.PCFSoftShadowMap, 'number');
+  assert.equal(typeof GLTFLoader, 'function');
 });
 
-test('phase lighting presets provide distinct West Ronfaure day, dusk and night atmospheres', () => {
+test('phase lighting presets use 3/4 front-side cross-lighting and luminous West Ronfaure fill', () => {
+  for (const [phase, preset] of Object.entries(PHASE_LIGHTING)) {
+    assert.ok(preset.sunDir[2] > 0, `${phase} sunDir[2] must stay > 0 for front-side cross-lighting`);
+    assert.ok(preset.hemiIntensity >= 1.0, `${phase} hemisphere fill must prevent crushed black silhouettes`);
+  }
   assert.ok(PHASE_LIGHTING.DAY.sunIntensity > PHASE_LIGHTING.NIGHT.sunIntensity);
   assert.ok(PHASE_LIGHTING.NIGHT.fogDensity > PHASE_LIGHTING.DAY.fogDensity);
   assert.equal(PHASE_LIGHTING.DAY.stars, 0);
@@ -22,19 +28,36 @@ test('phase lighting presets provide distinct West Ronfaure day, dusk and night 
   assert.equal(PHASE_LIGHTING.DAY.lanternIntensity, 0);
 });
 
+test('supportsHalfFloatBloom detects WebGL2 float render target capability safely', () => {
+  assert.equal(supportsHalfFloatBloom(null), false);
+  assert.equal(supportsHalfFloatBloom({ capabilities: { isWebGL2: false }, extensions: { has: () => true } }), false);
+  assert.equal(supportsHalfFloatBloom({ capabilities: { isWebGL2: true }, extensions: { has: () => false } }), false);
+  assert.equal(
+    supportsHalfFloatBloom({ capabilities: { isWebGL2: true }, extensions: { has: name => name === 'EXT_color_buffer_half_float' } }),
+    true,
+  );
+});
+
 test('terrainHeight keeps the North Gate stream open under the bridge while groundHeight supports walking', () => {
   const streamZ = streamCenter(0);
   assert.ok(terrainHeight(0, streamZ) < -0.33, 'stream bed must sit below the -0.33 water level');
   assert.ok(groundHeight(0, streamZ) >= 0.4, 'bridge deck must support walking above water');
+  assert.equal(typeof trailDistance, 'function');
+  assert.equal(trailDistance(0, -10), 0, 'North Gate road centerline has zero trail distance');
 });
 
-test('terrainVertexColor blends steep slopes toward rocky cliff tones', () => {
+test('terrainSplatWeights and terrainVertexColor separate meadow, road, sand, and steep rocky cliffs', () => {
+  const road = terrainSplatWeights(0, 0.5, -10, 0.99);
+  const cliff = terrainSplatWeights(12, 2.5, 12, 0.55);
+  const meadow = terrainSplatWeights(14, 1.5, 14, 0.98);
+  assert.ok(road.dirt > 0.8, 'North Gate road uses dirt splat weight');
+  assert.ok(cliff.cliff > 0.85, 'steep slope uses cliff rock splat weight');
+  assert.ok(meadow.grass > 0.8, 'flat meadow favors grass splat weight');
+
   const flat = terrainVertexColor(10, 1.5, 10, 0.98, []);
   const steep = terrainVertexColor(10, 1.5, 10, 0.55, []);
   assert.ok(flat[1] > flat[2], 'flat meadow grass favors olive green over blue');
-  const flatSpread = Math.abs(flat[1] - flat[2]);
-  const steepSpread = Math.abs(steep[1] - steep[2]);
-  assert.ok(steepSpread < flatSpread, 'steep slope blends toward neutral rocky cliff tone');
+  assert.ok(Math.abs(steep[1] - steep[2]) < Math.abs(flat[1] - flat[2]), 'steep slope blends toward neutral rocky cliff tone');
 });
 
 test('targetChevronColorHex matches FFXI lock, engaged and ready colors', () => {
@@ -72,7 +95,6 @@ test('createThreeActors excludes VFX helpers from pickables and aborts fetches o
     'hog-1',
   );
 
-  // Every VFX/HUD helper must carry pickable === false and stay outside pickables.
   const pickableSet = new Set(actors.pickables);
   assert.ok(pickableSet.size >= 1, 'targetable actors must appear in pickables');
   let vfxHelperCount = 0;
@@ -93,9 +115,11 @@ test('createThreeActors excludes VFX helpers from pickables and aborts fetches o
   actors.dispose();
 });
 
-test('createThreeScenery excludes sky, water, grass and flame from occluders and disposes safely', () => {
+test('createThreeScenery includes tree trunks in occluders, resets banner under reduced motion, and disposes safely', () => {
   const scenery = createThreeScenery(null);
-  assert.ok(scenery.occluders.length >= 4, 'expected solid terrain, gate, waystation, bridge, rocks and piers in occluders');
+  assert.ok(scenery.occluders.length >= 6, 'expected solid terrain, tree trunks, gate, waystation, bridge, rocks and piers in occluders');
+  const instancedOccluders = scenery.occluders.filter(obj => obj.isInstancedMesh);
+  assert.ok(instancedOccluders.length >= 3, 'expected pine trunks, oak trunks, and boulders in occluders');
   for (const solid of scenery.occluders) {
     assert.notEqual(solid.userData?.pickable, false, 'non-solid/VFX scenery must never enter occluders');
   }
@@ -107,7 +131,14 @@ test('createThreeScenery excludes sky, water, grass and flame from occluders and
       assert.equal(occluderSet.has(child), false, 'sky/water/grass/flame must be excluded from occluders');
     }
   });
-  assert.ok(excludedCount >= 4, 'expected sky, ocean, stream and grass tufts tagged pickable === false');
+  assert.ok(excludedCount >= 5, 'expected sky, ridges, ocean, stream and grass tufts tagged pickable === false');
+
+  scenery.update(1.5, PHASE_LIGHTING.DAY, true);
+  assert.notEqual(scenery.waystationBanner.rotation.x, 0, 'banner sways when animation is enabled');
+  scenery.update(2.5, PHASE_LIGHTING.DAY, false);
+  assert.equal(scenery.waystationBanner.rotation.x, 0, 'banner resets to 0 under reduced motion');
+
   scenery.dispose();
+  assert.equal(scenery.occluders.length, 0, 'dispose clears occluders');
   scenery.dispose();
 });
