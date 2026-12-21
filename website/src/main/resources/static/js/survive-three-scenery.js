@@ -22,7 +22,7 @@ const mixColor = (out, a, b, t) => {
 export function terrainSplatWeights(x, y, z, normalY) {
   const radius = Math.hypot(x, z);
   const dirt = clamp01((3.3 - trailDistance(x, z)) / 2.2) * 0.94;
-  const shore = clamp01((radius - 63 - Math.sin(x * 0.18) * 2) / 10);
+  const shore = clamp01((radius - 59 - Math.sin(x * 0.18) * 2) / 10);
   const streamNear = clamp01((15 - Math.abs(x)) / 4) * clamp01((3.4 - Math.abs(z - streamCenter(x))) / 1.9);
   const sand = clamp01(Math.max(shore, streamNear * 0.65));
   const cliff = (1 - smoothstep(0.68, 0.85, normalY)) * 0.96;
@@ -302,9 +302,9 @@ function buildWaterMaterial(isStream) {
         water += uSunColor * spec;
         ${isStream
           ? 'float alpha = 0.84;'
-          : `float shoreDist = abs(length(vWorld.xz) - 78.8);
-             float foam = (1.0 - smoothstep(0.08, 1.65, shoreDist)) * (0.45 + 0.38 * w2);
-             water = mix(water, vec3(0.88, 0.93, 0.92), foam * 0.72);
+          : `float shoreDist = abs(length(vWorld.xz) - 72.5);
+             float foam = (1.0 - smoothstep(0.08, 1.85, shoreDist)) * (0.48 + 0.38 * w2);
+             water = mix(water, vec3(0.88, 0.93, 0.92), foam * 0.76);
              float alpha = 1.0;`}
         float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
         water = mix(water, uFogColor, clamp(fogFactor, 0.0, 1.0));
@@ -829,7 +829,7 @@ export function createThreeScenery(documentRoot) {
       group.add(leg);
     }
   }
-  for (const [bx, bz] of [[-4.45, 3.95], [2.62, -2.55], [-14.5, 72.1]]) {
+  for (const [bx, bz] of [[-4.45, 3.95], [2.62, -2.55], [-14.5, 69.8]]) {
     const by = groundHeight(bx, bz);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.78, 10), woodMat);
     barrel.position.set(bx, by + 0.39, bz);
@@ -906,15 +906,15 @@ export function createThreeScenery(documentRoot) {
   occluders.push(dock);
 
   // Coastal Fishing Bank driftwood, cove boulders, swaying shoreline cattails/reeds, and harbor lantern halos
-  const driftwoodY = terrainHeight(-17.8, 70.4);
+  const driftwoodY = terrainHeight(-16.2, 68.8);
   const driftLog = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.8, 8), barkMat);
-  driftLog.position.set(-18.0, driftwoodY + 0.18, 70.5);
+  driftLog.position.set(-16.2, driftwoodY + 0.18, 68.8);
   driftLog.rotation.set(0.08, 0.35, Math.PI / 2);
   driftLog.castShadow = true;
   driftLog.receiveShadow = true;
   group.add(driftLog);
   const driftBranch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.05, 6), barkMat);
-  driftBranch.position.set(-18.4, driftwoodY + 0.44, 70.1);
+  driftBranch.position.set(-16.6, driftwoodY + 0.44, 68.4);
   driftBranch.rotation.set(-0.4, 0.5, 0.8);
   driftBranch.castShadow = true;
   group.add(driftBranch);
@@ -940,8 +940,8 @@ export function createThreeScenery(documentRoot) {
   const reedMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 }));
   const cattailMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 }));
   const reedClusterSpots = [
-    [-16.2, 71.2], [-15.8, 73.8], [-16.0, 75.5], [-10.4, 71.6], [-10.2, 74.0], [-10.0, 70.2],
-    [-3.4, 68.8], [3.4, 69.2], [-3.8, 71.8], [3.9, 72.2],
+    [-16.0, 69.8], [-15.6, 70.8], [-15.8, 71.6], [-10.2, 70.2], [-10.0, 71.2], [-9.8, 69.4],
+    [-3.4, 68.8], [3.4, 69.2], [-3.8, 71.2], [3.9, 71.4],
   ];
   const reedStemGeom = new THREE.CylinderGeometry(0.014, 0.024, 1.25, 5);
   reedStemGeom.translate(0, 0.625, 0);
@@ -1141,9 +1141,9 @@ export function createThreeScenery(documentRoot) {
       const boulderMesh = sceneObj.getObjectByName('MossyBoulder');
       if (!boulderMesh?.geometry) return;
       const coveRocks = [
-        [-18.2, 72.1, 1.15, 0.6], [-17.1, 73.9, 0.82, 1.9],
-        [-9.0, 72.9, 1.05, 0.2], [-8.0, 74.2, 0.72, 1.5],
-        [-4.2, 70.4, 0.88, 2.2], [4.6, 70.8, 0.95, 0.8],
+        [-17.6, 69.5, 1.15, 0.6], [-16.8, 71.0, 0.82, 1.9],
+        [-8.8, 70.2, 1.05, 0.2], [-7.8, 71.2, 0.72, 1.5],
+        [-4.2, 69.6, 0.88, 2.2], [4.6, 69.8, 0.95, 0.8],
       ];
       const allRocks = rockPlacements.concat(coveRocks);
       const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, cliffRockMat, Math.max(1, allRocks.length));
@@ -1188,7 +1188,7 @@ export function createThreeScenery(documentRoot) {
     const boatHullMat = woodMat.clone();
     boatHullMat.side = THREE.DoubleSide;
     loadGlb('fishing-boat.glb', sceneObj => {
-      sceneObj.position.set(3.8, -0.58, 80.2);
+      sceneObj.position.set(3.8, -0.58, 78.6);
       sceneObj.rotation.y = 0.28;
       sceneObj.traverse(c => {
         if (c.isMesh && c.material === woodMat) c.material = boatHullMat;
