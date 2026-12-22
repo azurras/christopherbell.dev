@@ -7,10 +7,12 @@ import static org.mockito.Mockito.when;
 import dev.christopherbell.post.like.PostLikeStore;
 import dev.christopherbell.post.model.Post;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -50,5 +52,27 @@ class PostFeedItemAssemblerTest {
     verify(engagement).replyCounts(ids);
     verify(likes).counts(ids);
     verify(likes).likedPostIds("viewer", ids);
+  }
+
+  @Test
+  void stripsLegacyExpiresOnWhenExpirationIsDisabledAndKeepsItWhenEnabled() {
+    var legacyExpiry = Instant.parse("2025-01-01T00:00:00Z");
+    var post = Post.builder()
+        .id("legacy-1")
+        .accountId("author-1")
+        .createdOn(Instant.parse("2024-12-31T00:00:00Z"))
+        .expiresOn(legacyExpiry)
+        .build();
+    when(engagement.replyCounts(List.of("legacy-1"))).thenReturn(Map.of());
+    when(likes.counts(List.of("legacy-1"))).thenReturn(Map.of());
+    when(likes.likedPostIds("viewer", List.of("legacy-1"))).thenReturn(Set.of());
+
+    var disabledItems = new PostFeedItemAssembler(engagement, likes, false)
+        .assemble(List.of(post), Map.of("author-1", "alice"), "viewer");
+    var enabledItems = new PostFeedItemAssembler(engagement, likes, true)
+        .assemble(List.of(post), Map.of("author-1", "alice"), "viewer");
+
+    assertThat(disabledItems.getFirst().expiresOn()).isNull();
+    assertThat(enabledItems.getFirst().expiresOn()).isEqualTo(legacyExpiry);
   }
 }

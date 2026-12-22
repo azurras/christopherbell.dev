@@ -204,7 +204,7 @@ posts:
     success-ttl: 7d
     failure-ttl: 15m
   expiration:
-    enabled: true
+    enabled: false
     cleanup-interval: 600000
   new-account-limits:
     account-age: 7d

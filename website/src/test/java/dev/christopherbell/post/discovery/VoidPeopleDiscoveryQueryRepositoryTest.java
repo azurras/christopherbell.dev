@@ -68,4 +68,24 @@ class VoidPeopleDiscoveryQueryRepositoryTest {
         .contains("_kind=post", "expiresOn", "lastExtendedOn", "createdOn", "$group", "$limit=128")
         .doesNotContain("likesCount", "threadReplyLikesCount", "follower");
   }
+
+  @Test
+  void disabledExpirationOmitsExpirationStagesForInterestsAndCandidates() {
+    when(likes.recentLikedPostIds("self")).thenReturn(List.of("liked-post"));
+    when(mongo.aggregate(any(Aggregation.class), eq("content"), eq(Document.class)))
+        .thenReturn(new AggregationResults<>(List.of(), new Document()));
+    var repository = new VoidPeopleDiscoveryQueryRepository(
+        DomainMongoOperationsTestFactory.create(mongo), likes, false);
+
+    repository.interestsFor("self", NOW);
+    repository.recentActiveCandidates(NOW, 12);
+
+    var aggregations = ArgumentCaptor.forClass(Aggregation.class);
+    verify(mongo, org.mockito.Mockito.times(2))
+        .aggregate(aggregations.capture(), eq("content"), eq(Document.class));
+    for (var aggregation : aggregations.getAllValues()) {
+      assertThat(aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).toString())
+          .doesNotContain("expirationRoot", "expiresOn");
+    }
+  }
 }

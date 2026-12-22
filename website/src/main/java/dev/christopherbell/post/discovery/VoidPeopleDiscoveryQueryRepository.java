@@ -15,6 +15,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.bson.Document;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -29,11 +31,22 @@ public class VoidPeopleDiscoveryQueryRepository implements VoidPeopleDiscoveryQu
 
   private final KindScopedMongoOperations<Post> posts;
   private final PostLikeStore likes;
+  private final boolean expirationEnabled;
 
+  @Autowired
   public VoidPeopleDiscoveryQueryRepository(
-      DomainMongoOperationsFactory factory, PostLikeStore likes) {
+      DomainMongoOperationsFactory factory,
+      PostLikeStore likes,
+      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
     this.posts = factory.forType(Post.class);
     this.likes = likes;
+    this.expirationEnabled = expirationEnabled;
+  }
+
+  /** Test compatibility constructor that keeps expiration filtering enabled. */
+  public VoidPeopleDiscoveryQueryRepository(
+      DomainMongoOperationsFactory factory, PostLikeStore likes) {
+    this(factory, likes, true);
   }
 
   @Override
@@ -43,7 +56,9 @@ public class VoidPeopleDiscoveryQueryRepository implements VoidPeopleDiscoveryQu
         Criteria.where("id").in(likes.recentLikedPostIds(accountId)));
     var stages = new ArrayList<AggregationOperation>();
     stages.add(context -> new Document("$match", participation.getCriteriaObject()));
-    stages.addAll(PostExpirationAggregation.activeAt(now));
+    if (expirationEnabled) {
+      stages.addAll(PostExpirationAggregation.activeAt(now));
+    }
     stages.add(context -> new Document("$sort", new Document("createdOn", -1).append("_id", -1)));
     stages.add(context -> new Document("$limit", MAX_INTEREST_POSTS));
     var interests = new LinkedHashSet<String>();
@@ -62,7 +77,9 @@ public class VoidPeopleDiscoveryQueryRepository implements VoidPeopleDiscoveryQu
     int limit = Math.max(1, Math.min(requestedLimit, MAX_CANDIDATES));
     var stages = new ArrayList<AggregationOperation>();
     stages.add(context -> new Document("$match", new Document("accountId", new Document("$type", "string"))));
-    stages.addAll(PostExpirationAggregation.activeAt(now));
+    if (expirationEnabled) {
+      stages.addAll(PostExpirationAggregation.activeAt(now));
+    }
     stages.addAll(List.of(
         context -> new Document("$project", new Document("accountId", 1)
             .append("topics", 1)

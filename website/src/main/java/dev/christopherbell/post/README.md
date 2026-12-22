@@ -45,12 +45,13 @@ Owns Void posts and feed behavior.
   viewer-specific fields like `liked`; write operations still require a resolved
   current account. Suspended accounts cannot create new posts, which prevents
   already-issued sessions from posting after suspension.
-- Expiration is enabled by default. New root posts start with a 24-hour
-  lifespan. Root likes, every reply in the thread, and every active like on a
-  reply each add another 24 hours from the root post creation timestamp.
-  Removing a like removes that like's extension. Missing or stale expiration
-  timestamps are repaired on read and during cleanup so older data remains
-  usable.
+- Expiration is disabled by default (`posts.expiration.enabled: false`) so Void
+  posts are permanent and legacy `expiresOn` values are ignored on read and
+  omitted from `PostFeedItem` responses. When `posts.expiration.enabled: true`,
+  new root posts start with a 24-hour lifespan, and root likes, replies, and
+  reply likes each add 24 hours from the root creation timestamp. Removing a
+  like removes that like's extension. Missing or stale expiration timestamps are
+  repaired on read and during cleanup when enabled.
 - Replies are stored as regular posts with `parentId`, `rootId`, and `level`.
   The root id lets thread reads avoid recursive traversal.
 - Replies use the current thread root expiration. Feed queries resolve that deadline

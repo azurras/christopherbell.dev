@@ -5,15 +5,31 @@ import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostFeedItem;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Maps a whole post collection with batched reply and like state. */
 @Component
-@RequiredArgsConstructor
 public class PostFeedItemAssembler {
   private final PostEngagementQueryPort engagement;
   private final PostLikeStore likes;
+  private final boolean expirationEnabled;
+
+  @Autowired
+  public PostFeedItemAssembler(
+      PostEngagementQueryPort engagement,
+      PostLikeStore likes,
+      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
+    this.engagement = engagement;
+    this.likes = likes;
+    this.expirationEnabled = expirationEnabled;
+  }
+
+  /** Test compatibility constructor that preserves legacy expiration projection. */
+  public PostFeedItemAssembler(PostEngagementQueryPort engagement, PostLikeStore likes) {
+    this(engagement, likes, true);
+  }
 
   public List<PostFeedItem> assemble(
       List<Post> posts,
@@ -45,7 +61,7 @@ public class PostFeedItemAssembler {
             .editedOn(post.getEditedOn())
             .lastExtendedOn(post.getLastExtendedOn())
             .topics(post.getTopics())
-            .expiresOn(post.getExpiresOn())
+            .expiresOn(expirationEnabled ? post.getExpiresOn() : null)
             .build())
         .toList();
   }

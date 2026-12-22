@@ -2,6 +2,7 @@ package dev.christopherbell.post;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -193,5 +194,27 @@ class PostExpirationServiceTest {
     verify(mongo, times(1)).findAndModify(
         any(Query.class), any(UpdateDefinition.class), any(FindAndModifyOptions.class),
         eq(Document.class), eq("content"));
+  }
+
+  @Test
+  void expirationForNewPost_whenDisabled_returnsNullForRootAndReply() {
+    var service = new PostExpirationService(postRepository, false);
+    var createdOn = Instant.parse("2026-07-29T01:00:00Z");
+    var inheritedExpiration = createdOn.plus(Duration.ofHours(48));
+
+    assertNull(service.expirationForNewPost(createdOn, null));
+    assertNull(service.expirationForNewPost(createdOn, inheritedExpiration));
+  }
+
+  @Test
+  void purgeExpiredPosts_whenDisabled_queriesAndDeletesNothing() {
+    var service = new PostExpirationService(postRepository, false);
+
+    service.purgeExpiredPosts();
+
+    verify(postRepository, never()).findByExpiresOnIsNull(any());
+    verify(postRepository, never()).findByExpiresOnLessThanEqual(any(), any());
+    verify(postRepository, never()).deleteAll(any());
+    verify(postRepository, never()).save(any());
   }
 }

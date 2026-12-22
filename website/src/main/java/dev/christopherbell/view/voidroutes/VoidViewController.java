@@ -6,11 +6,12 @@ import dev.christopherbell.view.PublicSiteUrls;
 import dev.christopherbell.view.ViewIndexingPolicy;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriUtils;
@@ -19,10 +20,25 @@ import org.springframework.web.util.UriUtils;
  * Serves Void feed, profile, messaging, notification, and post pages.
  */
 @Controller
-@RequiredArgsConstructor
 public class VoidViewController {
   private final VoidPostSocialPreviewService postPreviews;
   private final VoidUserSocialPreviewService userPreviews;
+  private final boolean postExpirationEnabled;
+
+  public VoidViewController(
+      VoidPostSocialPreviewService postPreviews,
+      VoidUserSocialPreviewService userPreviews,
+      @Value("${posts.expiration.enabled:false}") boolean postExpirationEnabled) {
+    this.postPreviews = postPreviews;
+    this.userPreviews = userPreviews;
+    this.postExpirationEnabled = postExpirationEnabled;
+  }
+
+  /** Exposes whether 24-hour post expiration UI and copy are active for Void templates. */
+  @ModelAttribute("postExpirationEnabled")
+  public boolean postExpirationEnabled() {
+    return postExpirationEnabled;
+  }
 
   /**
    * Serves the Void home page.

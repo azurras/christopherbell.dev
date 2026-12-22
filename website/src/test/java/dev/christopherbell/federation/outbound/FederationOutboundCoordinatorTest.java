@@ -117,6 +117,43 @@ class FederationOutboundCoordinatorTest {
   }
 
   @Test
+  void disabledExpirationDeliversPastDeadlinePostsAndRepliesWhileRejectingOrphanReplies() {
+    var pastDeadline = post("post-1", true);
+    pastDeadline.setExpiresOn(NOW.minusSeconds(60));
+    var store = new InMemoryStore();
+    store.claimed = job(1);
+    var posts = mock(PostRepository.class);
+    when(posts.findById("post-1")).thenReturn(Optional.of(pastDeadline));
+    var accounts = mock(AccountRepository.class);
+    when(accounts.findById("account-123")).thenReturn(Optional.of(account(true)));
+    var gateway = new RecordingGateway(new FederationDeliveryResult.Delivered(202));
+    var coordinator = new FederationOutboundCoordinator(
+        properties(true), store, posts, accounts, gateway,
+        Clock.fixed(NOW, ZoneOffset.UTC), "worker-1", false);
+
+    coordinator.deliver();
+    assertThat(gateway.calls).isEqualTo(1);
+    assertThat(store.terminal).isEqualTo("succeeded:202");
+
+    var orphanReply = post("post-1", true);
+    orphanReply.setParentId("missing-root");
+    orphanReply.setRootId("missing-root");
+    orphanReply.setExpiresOn(null);
+    when(posts.findById("post-1")).thenReturn(Optional.of(orphanReply));
+    when(posts.findById("missing-root")).thenReturn(Optional.empty());
+    var orphanStore = new InMemoryStore();
+    orphanStore.claimed = job(1);
+    var orphanGateway = new RecordingGateway(new FederationDeliveryResult.Delivered(202));
+    var orphanCoordinator = new FederationOutboundCoordinator(
+        properties(true), orphanStore, posts, accounts, orphanGateway,
+        Clock.fixed(NOW, ZoneOffset.UTC), "worker-1", false);
+
+    orphanCoordinator.deliver();
+    assertThat(orphanGateway.calls).isZero();
+    assertThat(orphanStore.terminal).isEqualTo("cancelled:POST_INELIGIBLE");
+  }
+
+  @Test
   void successfulDeliveryCompletesTheExactClaim() {
     var store = new InMemoryStore();
     store.claimed = job(1);

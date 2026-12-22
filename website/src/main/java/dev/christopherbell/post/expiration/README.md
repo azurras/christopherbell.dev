@@ -8,7 +8,9 @@ Owns Void post lifespan behavior.
 
 ## Design Notes
 
-All replies live exactly as long as the root thread. Root likes, replies, and reply likes extend the root lifespan, then the root expiration is synchronized across every reply.
+Post expiration is disabled by default (`posts.expiration.enabled: false`). When disabled, new posts store `expiresOn: null`, scheduled cleanup returns immediately, and existing documents with stored `expiresOn` values remain permanent.
+
+When enabled (`posts.expiration.enabled: true`), all replies live exactly as long as the root thread. Root likes, replies, and reply likes extend the root lifespan, then the root expiration is synchronized across every reply.
 
 The scheduled cleanup job stays quiet when there is no work. It logs at info level only when it repairs posts missing expiration timestamps or deletes expired post trees.
 

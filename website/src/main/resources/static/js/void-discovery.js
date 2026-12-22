@@ -105,12 +105,12 @@ function renderPeople(container, items) {
 
 function emptyCopy(kind) {
   if (kind === 'topics') {
-    return 'No active topics are transmitting right now.';
+    return 'No topics yet.';
   }
   if (kind === 'people') {
     return 'No recent people to suggest right now.';
   }
-  return 'No active conversations in this section right now.';
+  return 'No conversations in this section yet.';
 }
 
 function renderSection(definition, state, rendererContext) {

@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;
 import org.bson.Document;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -25,11 +27,22 @@ public class FederationOutboxQueryRepository implements FederationOutboxQueryPor
 
   private final KindScopedMongoOperations<Post> mongo;
   private final StableCursorCodec cursors;
+  private final boolean expirationEnabled;
 
+  @Autowired
   public FederationOutboxQueryRepository(
-      DomainMongoOperationsFactory factory, StableCursorCodec cursors) {
+      DomainMongoOperationsFactory factory,
+      StableCursorCodec cursors,
+      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
     this.mongo = factory.forType(Post.class);
     this.cursors = cursors;
+    this.expirationEnabled = expirationEnabled;
+  }
+
+  /** Test compatibility constructor that keeps expiration filtering enabled. */
+  public FederationOutboxQueryRepository(
+      DomainMongoOperationsFactory factory, StableCursorCodec cursors) {
+    this(factory, cursors, true);
   }
 
   @Override
@@ -77,10 +90,12 @@ public class FederationOutboxQueryRepository implements FederationOutboxQueryPor
         .stream().findFirst().map(CountRow::total).orElse(0L);
   }
 
-  private static ArrayList<AggregationOperation> activeStages(Criteria criteria, Instant now) {
+  private ArrayList<AggregationOperation> activeStages(Criteria criteria, Instant now) {
     var stages = new ArrayList<AggregationOperation>();
     stages.add(context -> new Document("$match", criteria.getCriteriaObject()));
-    stages.addAll(PostExpirationAggregation.activeAt(now));
+    if (expirationEnabled) {
+      stages.addAll(PostExpirationAggregation.activeAt(now));
+    }
     return stages;
   }
 

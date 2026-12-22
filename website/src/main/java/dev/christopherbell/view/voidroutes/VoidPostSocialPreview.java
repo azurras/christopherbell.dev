@@ -16,6 +16,14 @@ public record VoidPostSocialPreview(String title, String description) {
     String username = bounded(normalize(post.username()), MAX_USERNAME_CODE_POINTS);
     String title = username.isBlank() ? "A post in the Void" : "@" + username + " in the Void";
     String text = normalize(post.text());
+    if (post.expiresOn() == null) {
+      String permanentExcerpt = text.isBlank()
+          ? "A thread in the Void"
+          : boundedWithEllipsis(text, MAX_EXCERPT_CODE_POINTS);
+      return new VoidPostSocialPreview(
+          title,
+          permanentExcerpt + " · View this thread in the Void.");
+    }
     String excerpt = text.isBlank()
         ? "A temporary Void thread"
         : boundedWithEllipsis(text, MAX_EXCERPT_CODE_POINTS);
