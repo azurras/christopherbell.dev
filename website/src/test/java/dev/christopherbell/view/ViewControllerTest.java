@@ -192,6 +192,8 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString("data-discovery-section=\"new\"")))
         .andExpect(content().string(containsString("data-discovery-section=\"topics\"")))
         .andExpect(content().string(containsString("data-discovery-section=\"people\"")))
+        .andExpect(content().string(containsString("Find new conversations, topics, and people in the Void.")))
+        .andExpect(content().string(not(containsString("fading, and recently revived"))))
         .andExpect(content().string(not(containsString("data-discovery-section=\"fading\""))))
         .andExpect(content().string(not(containsString("data-discovery-section=\"revived\""))));
   }

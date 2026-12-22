@@ -37,6 +37,9 @@ class VoidExpirationEnabledViewControllerTest {
   void voidExploreRestoresFadingAndRevivedPanelsWhenEnabled() throws Exception {
     mockMvc.perform(get("/void/explore"))
         .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Find new, fading, and recently revived conversations in the Void.")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(
+            containsString("Find new conversations, topics, and people in the Void."))))
         .andExpect(content().string(containsString("data-discovery-section=\"fading\"")))
         .andExpect(content().string(containsString("data-discovery-section=\"revived\"")));
   }
