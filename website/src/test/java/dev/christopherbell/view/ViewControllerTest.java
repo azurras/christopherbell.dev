@@ -163,29 +163,37 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Void page renders Void social title")
+  @DisplayName("Void page renders permanent Void copy without expiration rules or sort dropdown")
   public void getVoidHomePage_rendersVoidSocialTitle() throws Exception {
     mockMvc
         .perform(get("/void"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("CB | Void")))
-        .andExpect(content().string(containsString("Nothing lasts unless people care.")))
-        .andExpect(content().string(containsString("Every thread starts with 24 hours.")))
-        .andExpect(content().string(containsString("Each keep-alive adds 24 hours.")))
-        .andExpect(content().string(containsString("Each reply adds 24 hours to the whole thread.")))
+        .andExpect(content().string(containsString("Send a signal into the Void.")))
+        .andExpect(content().string(containsString("Everything you share stays here.")))
+        .andExpect(content().string(containsString("Sign in or create an account to post, reply, and like threads.")))
+        .andExpect(content().string(not(containsString("Nothing lasts unless people care."))))
+        .andExpect(content().string(not(containsString("Every thread starts with 24 hours."))))
+        .andExpect(content().string(not(containsString("Each keep-alive adds 24 hours."))))
+        .andExpect(content().string(not(containsString("id=\"feedSort\""))))
+        .andExpect(content().string(not(containsString("Expiring Soon"))))
         .andExpect(content().string(containsString("href=\"/login?redirect=/void\"")))
         .andExpect(content().string(containsString("href=\"/signup?redirect=/void\"")))
         .andExpect(content().string(not(containsString("value=\"active\""))));
   }
 
   @Test
-  @DisplayName("Void Explore renders the public failure-isolated shell")
+  @DisplayName("Void Explore renders only permanent discovery panels without caching")
   public void getVoidExplorePage_rendersDiscoveryShellWithoutCaching() throws Exception {
     mockMvc.perform(get("/void/explore"))
         .andExpect(status().isOk())
         .andExpect(header().string("Cache-Control", containsString("no-store")))
         .andExpect(content().string(containsString("Explore the signal")))
-        .andExpect(content().string(containsString("data-discovery-section=\"people\"")));
+        .andExpect(content().string(containsString("data-discovery-section=\"new\"")))
+        .andExpect(content().string(containsString("data-discovery-section=\"topics\"")))
+        .andExpect(content().string(containsString("data-discovery-section=\"people\"")))
+        .andExpect(content().string(not(containsString("data-discovery-section=\"fading\""))))
+        .andExpect(content().string(not(containsString("data-discovery-section=\"revived\""))));
   }
 
   @Test
@@ -548,11 +556,13 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString("https://www.christopherbell.dev/p/post-123")))
         .andExpect(content().string(containsString("@alice in the Void")))
         .andExpect(content().string(containsString("Hello &amp; goodbye &lt;script&gt;")))
+        .andExpect(content().string(containsString("Share a reply in this thread.")))
+        .andExpect(content().string(not(containsString("Replies add 24 hours"))))
         .andExpect(content().string(not(containsString("<script>alert('no')</script>"))));
   }
 
   @Test
-  @DisplayName("Missing or expired post renders a content-free vanished page")
+  @DisplayName("Missing post renders a content-free permanent vanished page")
   public void getPostPage_whenUnavailable_rendersContentFree404() throws Exception {
     when(postPreviews.preview("missing-post"))
         .thenThrow(new ResourceNotFoundException("SECRET_SENTINEL_POST_BODY"));
@@ -562,6 +572,8 @@ public class ViewControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(header().string("Cache-Control", containsString("no-store")))
         .andExpect(content().string(containsString("This post vanished into the Void")))
+        .andExpect(content().string(containsString("This post is no longer available.")))
+        .andExpect(content().string(not(containsString("Nothing lasts unless people care."))))
         .andExpect(content().string(containsString(
             "name=\"robots\" content=\"noindex,nofollow\"")))
         .andExpect(content().string(containsString("href=\"/void\"")))

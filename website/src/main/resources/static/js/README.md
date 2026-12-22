@@ -54,15 +54,20 @@ Owns browser-side behavior for server-rendered pages.
   `lib/profile-stats.js` so counts do not depend on how many feed cards have
   been loaded in the browser.
 - The Void feed toolbar keeps the primary feed filter surface to `All` and
-  `Following`; its Newest and Expiring Soon sorts use time only, never keep-alive
-  or reply totals. Profile and thread pages handle personal post and reply views.
+  `Following`. When `posts.expiration.enabled` is `false` (default), the main
+  feed sorts by newest and omits the `Expiring Soon` selector. When enabled,
+  Newest and Expiring Soon sorts use time only, never keep-alive or reply totals.
+  Profile and thread pages handle personal post and reply views.
 - `void-discovery.js` renders the public `/void/explore` and `/void/topic/{topic}`
-  surfaces. New, fading, revived, topic, and people panels load independently so
-  one failed request cannot blank the page; topic and account values are inserted
-  as text, and every panel owns its retry, empty, and pagination state.
-- Shared feed cards present the existing Like mutation as Keep alive, apply
-  server-confirmed expiration/count state before showing `+24h`, and share a
-  canonical post URL through the native share sheet or clipboard fallback.
+  surfaces. By default Explore renders New arrivals, Topics, and People; Fading
+  soon and Recently revived appear only when `posts.expiration.enabled` is `true`.
+  Panels load independently so one failed request cannot blank the page; topic and
+  account values are inserted as text, and every panel owns its retry, empty, and
+  pagination state.
+- Shared feed cards present the Like mutation as `Like` / `Liked` for permanent
+  posts (`expiresOn` absent). When server-returned `expiresOn` is present, cards
+  present Keep alive and show `+24h` after a server-confirmed mutation. Cards share
+  a canonical post URL through the native share sheet or clipboard fallback.
 - `home-feed.js` wires the signed-in Void composer preview mount. The preview is
   rendered client-side from draft text and does not store preview-only data.
   Infinite-feed load failures appear in the page alert, clear an empty feed's

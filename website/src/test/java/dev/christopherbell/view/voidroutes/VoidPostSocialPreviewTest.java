@@ -40,14 +40,30 @@ class VoidPostSocialPreviewTest {
   }
 
   @Test
-  void from_usesSafeFallbacksForBlankPersistedFields() {
+  void from_usesPermanentCopyWithoutExpiresOnAndSafeFallbacksForBlankFields() {
     var post = PostFeedItem.builder().username(" ").text("\n\t").build();
 
     var preview = VoidPostSocialPreview.from(post, NOW);
 
     assertThat(preview.title()).isEqualTo("A post in the Void");
     assertThat(preview.description())
-        .isEqualTo("A temporary Void thread · Temporary thread. "
-            + "Keep it alive or let it disappear.");
+        .isEqualTo("A thread in the Void · View this thread in the Void.");
+    assertThat(preview.description())
+        .doesNotContain("Temporary thread")
+        .doesNotContain("Keep it alive");
+  }
+
+  @Test
+  void from_usesPermanentCopyForRegularPostWithoutExpiresOn() {
+    var post = PostFeedItem.builder()
+        .username("alice")
+        .text("  Hello\n\tfrom   the Void  ")
+        .build();
+
+    var preview = VoidPostSocialPreview.from(post, NOW);
+
+    assertThat(preview.title()).isEqualTo("@alice in the Void");
+    assertThat(preview.description())
+        .isEqualTo("Hello from the Void · View this thread in the Void.");
   }
 }

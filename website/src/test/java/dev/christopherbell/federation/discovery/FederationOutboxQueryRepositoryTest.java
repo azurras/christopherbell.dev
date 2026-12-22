@@ -97,6 +97,27 @@ class FederationOutboxQueryRepositoryTest {
     assertThat(aggregation.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT).toString()).contains("$limit=21");
   }
 
+  @Test
+  void disabledExpirationOmitsExpirationLookupFromPageAndCount() {
+    when(mongo.aggregate(any(Aggregation.class), eq("content"), eq(Document.class)))
+        .thenReturn(new AggregationResults<>(List.of(), new Document()));
+    var disabledRepository = new FederationOutboxQueryRepository(
+        dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsTestFactory.create(mongo),
+        cursors,
+        false);
+
+    disabledRepository.page("account-123", Optional.empty(), 10, NOW);
+    disabledRepository.count("account-123", NOW);
+
+    var aggregations = ArgumentCaptor.forClass(Aggregation.class);
+    verify(mongo, org.mockito.Mockito.times(2))
+        .aggregate(aggregations.capture(), eq("content"), eq(Document.class));
+    for (var aggregation : aggregations.getAllValues()) {
+      assertThat(aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).toString())
+          .doesNotContain("expirationRoot", "expiresOn");
+    }
+  }
+
   private static Document postDocument(Post post) {
     return new Document("_id", post.getId()).append("text", post.getText())
         .append("accountId", post.getAccountId()).append("createdOn", Date.from(post.getCreatedOn()));

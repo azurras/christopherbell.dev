@@ -386,15 +386,26 @@ export function expiresSoon(post, now = Date.now()) {
   return delta > 0 && delta <= 12 * 60 * 60 * 1000;
 }
 
-/** Returns the complete accessible presentation for one keep-alive state. */
-export function keepAlivePresentation(keptAlive, count) {
+/** Returns the complete accessible presentation for one post-like / keep-alive state. */
+export function keepAlivePresentation(keptAlive, count, { expirationEnabled = false } = {}) {
   const selected = keptAlive === true;
+  const safeCount = Number.isSafeInteger(count) && count >= 0 ? count : 0;
+  if (expirationEnabled) {
+    return {
+      ariaLabel: selected
+        ? 'Remove keep alive and 24 hours'
+        : 'Keep alive and add 24 hours',
+      count: safeCount,
+      countAriaLabel: `${safeCount} keep-alives`,
+      label: selected ? 'Kept alive' : 'Keep alive · +24h',
+      selected
+    };
+  }
   return {
-    ariaLabel: selected
-      ? 'Remove keep alive and 24 hours'
-      : 'Keep alive and add 24 hours',
-    count: Number.isSafeInteger(count) && count >= 0 ? count : 0,
-    label: selected ? 'Kept alive' : 'Keep alive · +24h',
+    ariaLabel: selected ? 'Remove like' : 'Like post',
+    count: safeCount,
+    countAriaLabel: `${safeCount} ${safeCount === 1 ? 'like' : 'likes'}`,
+    label: selected ? 'Liked' : 'Like',
     selected
   };
 }
@@ -404,7 +415,7 @@ export function postStatusChips(post, liked) {
   if (post.level && post.level > 0) {
     chips.push(['reply', 'Reply']);
   }
-  if (liked) {
+  if (liked && post.expiresOn) {
     chips.push(['kept-alive', 'Kept alive']);
   }
   if (post.editedOn) {
@@ -457,7 +468,7 @@ function renderKeepAlivePresentation(button, presentation) {
   }
   if (count) {
     count.textContent = presentation.count;
-    count.setAttribute('aria-label', `${presentation.count} keep-alives`);
+    count.setAttribute('aria-label', presentation.countAriaLabel);
   }
 }
 
@@ -607,7 +618,7 @@ export function createFeedItem(post, ctx) {
   const avatarInitial = (post.username || 'U')[0].toUpperCase();
   const liked = !!post.liked;
   const likes = post.likesCount || 0;
-  const keepAlive = keepAlivePresentation(liked, likes);
+  const keepAlive = keepAlivePresentation(liked, likes, { expirationEnabled: Boolean(post.expiresOn) });
   const repliesCount = post.replyCount || 0;
   const shouldCollapse = (post.text || '').length > COLLAPSE_AT;
   const previewMarkup = (post.linkPreviews || [])
@@ -666,7 +677,7 @@ export function createFeedItem(post, ctx) {
           <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}">
             <i class="fa ${liked ? 'fa-heart' : 'fa-heart-o'}" aria-hidden="true"></i>
             <span class="keep-alive-label">${keepAlive.label}</span>
-            <span class="keep-alive-count" aria-label="${keepAlive.count} keep-alives">${keepAlive.count}</span>
+            <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>
             <span class="keep-alive-feedback" aria-live="polite"></span>
           </button>
           <button class="post-action post-replies-toggle" type="button" data-post="${post.id}" aria-expanded="false">
@@ -724,7 +735,8 @@ export function createFeedItem(post, ctx) {
       if (!ctx.isLoggedIn()) { window.location.href = loginRedirectUrl(); return; }
       try {
         const updated = await ctx.onLike(post.id, keepAliveBtn.dataset.keptAlive === 'true');
-        const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount);
+        const hasExpiration = Boolean(updated.expiresOn);
+        const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount, { expirationEnabled: hasExpiration });
         renderKeepAlivePresentation(keepAliveBtn, presentation);
         keepAliveBtn.classList.add('keep-alive-pulse');
         setTimeout(() => keepAliveBtn.classList.remove('keep-alive-pulse'), 420);
@@ -738,8 +750,8 @@ export function createFeedItem(post, ctx) {
         }
         const feedback = keepAliveBtn.querySelector('.keep-alive-feedback');
         if (feedback) {
-          feedback.textContent = presentation.selected ? '+24h' : '';
-          if (presentation.selected) {
+          feedback.textContent = hasExpiration && presentation.selected ? '+24h' : '';
+          if (hasExpiration && presentation.selected) {
             setTimeout(() => { feedback.textContent = ''; }, 1200);
           }
         }

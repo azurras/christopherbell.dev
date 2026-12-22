@@ -3,7 +3,9 @@ package dev.christopherbell.post.discovery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsTestFactory;
@@ -122,6 +124,37 @@ class VoidDiscoveryQueryRepositoryTest {
     assertThat(pipeline)
         .contains("_kind=post", "$unwind", "$lookup", "root.expiresOn", "$group", "activityOn",
             "canonical", "$limit=13");
+  }
+
+  @Test
+  void disabledExpirationOmitsExpiresOnFiltersAndReturnsEmptyFadingPage() {
+    var disabledRepository = new VoidDiscoveryQueryRepository(
+        DomainMongoOperationsTestFactory.create(mongo), cursors, false);
+    clearInvocations(mongo);
+
+    var fading = disabledRepository.fadingSoon(Optional.empty(), 12, NOW);
+    assertThat(fading.items()).isEmpty();
+    assertThat(fading.nextCursor()).isNull();
+    verifyNoInteractions(mongo);
+
+    when(mongo.find(any(Query.class), eq(Document.class), eq("content"))).thenReturn(List.of());
+    when(mongo.aggregate(any(Aggregation.class), eq("content"), eq(Document.class)))
+        .thenReturn(new AggregationResults<>(List.of(), new Document()));
+
+    disabledRepository.newArrivals(Optional.empty(), 12, NOW);
+    var query = ArgumentCaptor.forClass(Query.class);
+    verify(mongo).find(query.capture(), eq(Document.class), eq("content"));
+    assertThat(query.getValue().getQueryObject().toString()).doesNotContain("expiresOn");
+
+    disabledRepository.topic("music", Optional.empty(), 12, NOW);
+    disabledRepository.topics(Optional.empty(), 12, NOW);
+    var aggregations = ArgumentCaptor.forClass(Aggregation.class);
+    verify(mongo, org.mockito.Mockito.times(2))
+        .aggregate(aggregations.capture(), eq("content"), eq(Document.class));
+    for (var aggregation : aggregations.getAllValues()) {
+      assertThat(aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).toString())
+          .doesNotContain("expiresOn");
+    }
   }
 
   private static Post post(String id, Instant createdOn) {

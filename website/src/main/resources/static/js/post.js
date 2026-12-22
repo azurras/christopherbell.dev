@@ -200,9 +200,13 @@ function showReplyComposer(viewer) {
 
   composer.classList.remove('d-none');
   if (meta) {
-    meta.textContent = viewer
-      ? 'Replies add 24 hours to the entire thread.'
-      : 'Log in to reply.';
+    if (!viewer) {
+      meta.textContent = 'Log in to reply.';
+    } else {
+      meta.textContent = currentPost?.expiresOn
+        ? 'Replies add 24 hours to the entire thread.'
+        : 'Share a reply in this thread.';
+    }
   }
 
   const replyButton = document.getElementById('replyBtn');

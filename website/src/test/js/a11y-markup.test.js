@@ -142,11 +142,16 @@ test('back office Music permissions expose labelled read and write controls', ()
   assert.match(html, /<label[^>]+for="musicWritePermission">Manage Music<\/label>/);
 });
 
-test('Void Explore exposes five independently labelled live regions', () => {
+test('Void Explore exposes permanent sections and gates expiration sections by config', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/void/explore.html', 'utf8');
 
-  for (const section of ['new', 'fading', 'revived', 'topics', 'people']) {
+  for (const section of ['new', 'topics', 'people']) {
     assert.match(html, new RegExp(`data-discovery-section="${section}"`));
+  }
+  for (const section of ['fading', 'revived']) {
+    assert.match(
+      html,
+      new RegExp(`data-discovery-section="${section}"[^>]*th:if="\\$\\{postExpirationEnabled\\}"`));
   }
   assert.match(html, /aria-labelledby="voidExploreTitle"/);
   assert.match(html, /aria-live="polite"/);
