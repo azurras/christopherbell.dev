@@ -56,7 +56,7 @@ export function sharedRecycleMarkup(items) {
         </div>
         <div class="operation-actions">
           <button class="btn btn-sm btn-outline-primary" type="button" data-shared-recycle-action="restore" data-id="${id}">Restore</button>
-          <button class="btn btn-sm btn-outline-warning" type="button" data-shared-recycle-action="replace" data-id="${id}">Restore and replace</button>
+          <button class="btn btn-sm btn-outline-secondary" type="button" data-shared-recycle-action="replace" data-id="${id}">Restore and replace</button>
           <button class="btn btn-sm btn-outline-danger" type="button" data-shared-recycle-action="purge" data-id="${id}">Permanently purge</button>
         </div>
       </article>
