@@ -7,18 +7,18 @@ Owns site styling for server-rendered pages and frontend components.
 - `survive.css` owns the desktop play view, responsive shared-world adventure, double-beveled translucent sapphire-indigo FFXI windows, animated menu cursors, floating text-shadowed nameplates, indigo Target Window, HP/TP gauge bars, color-coded chat log lines, sound toggle, survivor stats, camp, and Items list.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
-- `main.css` is the primary shared stylesheet for the current site, Void feed,
+- `main.css` is the primary shared stylesheet for the light minimalist site shell, Void feed,
   tools, auth, profile, messages, post cards, and responsive layout.
-- `void-discovery.css` owns the public Void Explore and topic discovery surfaces.
-- `whats-for-lunch.css` owns the `/wfl` Void decision console, accessible binary
+- `void-discovery.css` owns the public Void Explore and topic discovery surfaces on light panels.
+- `whats-for-lunch.css` owns the `/wfl` light decision console, accessible binary
   vote controls, and public restaurant-profile presentation; shared Favorites
   and Top Liked list primitives remain in `main.css`.
 - `command-center.css` owns the Command Center controls within Back Office.
-  `main.css` supplies the shared Void page shell.
+  `main.css` supplies the shared light page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer.
-- `site-media-player.css` owns the persistent site media player and navigation
+- `site-media-player.css` owns the persistent light site media player and navigation
   frame; its loader adds the stylesheet only when the player runtime is needed.
-- `music.css` owns the three-pane desktop and stacked mobile Music hub, including its track,
+- `music.css` owns the three-pane desktop and stacked mobile light Music hub, including its track,
   playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
 - `blog.css` contains older blog-specific styling.
 - `simple.css` contains legacy/simple page styling.
@@ -30,12 +30,17 @@ Owns site styling for server-rendered pages and frontend components.
   stylesheet when their class family is not shared site-wide.
 - `main.css` imports the pinned, application-served Bootstrap 5.3.8 WebJar once; current templates must not add a second Bootstrap stylesheet or a Bootstrap CDN URL.
 - Shared components and page modules rely on stable class names in `main.css`.
-- The shared nav uses `.void-console-nav` classes for the Signal Online status
-  row, Void brand mark, compact nav pills, auth actions, dark dropdowns, and
-  notification/profile menu styling. The green `.void-signal-dot` uses a slow
-  blink animation to read like an old router status light.
-- The homepage uses `.home-tools` and `.home-tool-*` classes for its responsive
-  public tools grid and `.home-feed-link` for its secondary Void link.
+- The shared nav uses `.void-console-nav` classes for one flat light top bar
+  branded `christopherbell.dev`, plain nav links (`Tools`, `Void`, `Explore`,
+  `Messages`), clean auth actions, light dropdowns, and notification/profile menu
+  styling. The `Signal Online` status strip, blinking dot, and boxed brand mark
+  were removed.
+- The homepage uses `.home-tools` and `.home-tool-*` classes for its quiet
+  two-column typographic directory listing `/void` alongside the six public tools
+  without icon boxes or decorative arrows.
+- `survive.css` explicitly overrides `body.survive-page`, its minimal navbar, its
+  light mobile `.navbar-toggler-icon`, and its footer back to dark slate so the
+  FFXI game interface remains visually isolated from the light site theme.
 - The Void feed composer uses `.composer-preview-*` classes for the live draft
   preview, including mention links, clickable URLs, and shared rich media embeds.
 - Void survival messaging uses `.void-rules`; feed cards use
@@ -67,11 +72,15 @@ Owns site styling for server-rendered pages and frontend components.
   text log console, pending-action countdown, native accessible challenge dialog,
   and visually separate danger zone. Its responsive rules preserve readable log
   controls and action targets on narrow screens.
-- Void-related templates opt into `void-shell-page`; `main.css` owns the Lost
-  Signal shell, Void-aware nav/footer treatment, shared lifespan countdown
-  styling, rich post link preview cards, allowlisted media embeds, grouped post
-  image/GIF grids, GIF badges, the shared image lightbox/fallback states, and
-  expiry motion for those pages.
+- Void-related templates opt into `void-shell-page`; `main.css` defines shared
+  `--cb-*` light minimalist tokens (`#fafafa` canvas, `#ffffff` surfaces,
+  `#111827` ink, `#e5e7eb` borders, `#0f766e` accent) and owns the flat
+  nav/footer treatment, shared lifespan countdown styling, rich post link preview
+  cards, allowlisted media embeds, grouped post image/GIF grids, GIF badges, the
+  shared image lightbox/fallback states, and expiry motion for those pages.
+- Bare-body templates (`error/404.html`, `photo/usage.html`, `void/login.html`,
+  `void/sign_up.html`) inherit the light minimalist `body` canvas and ink from
+  `main.css`.
 - Shared Void controls have explicit `:focus-visible` outlines so feed actions,
   menus, rich image triggers, thread controls, notification buttons, and avatar
   controls remain keyboard-visible.

@@ -103,10 +103,10 @@ test('Tools gates moved destinations and sorts every visible item alphabetically
   );
 });
 
-test('void nav uses Feed as the primary Void link', () => {
+test('void nav uses Void as the primary Void link', () => {
   assert.deepEqual(
     topLevelNavItems(true).find((item) => item.href === '/void'),
-    { href: '/void', label: 'Feed' }
+    { href: '/void', label: 'Void' }
   );
 });
 

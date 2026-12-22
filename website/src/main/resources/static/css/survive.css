@@ -1,3 +1,71 @@
+/* Preserve Survive's dark world shell independently of the light site theme. */
+body.survive-page {
+  background: #070b10;
+  background-image: none;
+  color: #e9ebe4;
+}
+.survive-page #nav .void-console-nav {
+  background: #0b1015 !important;
+  border-bottom: 1px solid #2b352d;
+  box-shadow: none;
+}
+.survive-page #nav .void-nav-brand,
+.survive-page #nav .nav-link {
+  color: #d6ddd3;
+}
+.survive-page #nav .void-nav-brand:hover,
+.survive-page #nav .void-nav-brand:focus-visible,
+.survive-page #nav .nav-link:hover,
+.survive-page #nav .nav-link:focus-visible,
+.survive-page #nav .nav-link.active,
+.survive-page #nav .show > .nav-link {
+  color: #ffffff;
+  border-bottom-color: #adc6a9;
+  background: transparent;
+}
+.survive-page #nav .navbar-toggler {
+  border-color: #52664c;
+  color: #e9ebe4;
+}
+.survive-page #nav .navbar-toggler-icon {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28233, 235, 228, 0.92%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+}
+.survive-page #nav .dropdown-menu,
+.survive-page #nav .profile-menu,
+.survive-page #nav .notification-panel {
+  background: #10171d;
+  border-color: #2b352d;
+  color: #e9ebe4;
+}
+.survive-page #nav .dropdown-item {
+  color: #d6ddd3;
+}
+.survive-page #nav .dropdown-item:hover,
+.survive-page #nav .dropdown-item:focus-visible {
+  background: #1d2922;
+  color: #ffffff;
+}
+.survive-page #nav .void-login-action,
+.survive-page #nav .avatar-btn,
+.survive-page #nav .notification-btn {
+  border-color: #52664c;
+  color: #e9ebe4;
+  background: transparent;
+}
+.survive-page #nav .void-signup-action {
+  background: #d4a075;
+  border-color: #d4a075;
+  color: #1b211a;
+}
+.survive-page #footer footer {
+  background: #070b10;
+  border-top: 1px solid #2b352d;
+  margin-top: 0 !important;
+}
+.survive-page #footer .text-muted {
+  color: #9ea89c !important;
+}
+
 .survive-main { max-width: 1180px; margin: 0 auto; padding: 40px 24px 64px; color: #e9ebe4; }
 .survive-hero { padding: 22px 0 22px; border-bottom: 1px solid #384139; margin-bottom: 28px; background: radial-gradient(ellipse at 80% 50%, #1b382940, transparent 65%); }
 .survive-eyebrow { color: #adc6a9; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; margin: 0 0 14px; }

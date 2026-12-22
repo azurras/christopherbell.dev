@@ -84,7 +84,7 @@ function renderExpiredRootState(root) {
       <p class="thread-label">Signal lost</p>
       <h2>This thread vanished into the Void.</h2>
       <p>The root and its replies share one lifespan.</p>
-      <a class="btn btn-outline-light btn-sm" href="/void">Back to feed</a>
+      <a class="btn btn-outline-secondary btn-sm" href="/void">Back to feed</a>
     </div>`;
 
   const heroMeta = document.getElementById('postHeroMeta');

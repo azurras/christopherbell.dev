@@ -16,7 +16,7 @@ export function canesBoxIndexResultMarkup(result) {
         <div class="operation-review-row">
           <span><strong>${sanitize(row.metroName || 'Metro')}</strong>${sanitize(row.sourceName || 'Source')} ${formatCanesBoxIndexPrice(row.price)}</span>
           <span class="operation-actions">
-            <button type="button" class="btn btn-sm btn-outline-light" data-canes-box-review="approve" data-week-start-date="${sanitize(result?.weekStartDate || '')}" data-metro-name="${sanitize(row.metroName || '')}">Approve</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-canes-box-review="approve" data-week-start-date="${sanitize(result?.weekStartDate || '')}" data-metro-name="${sanitize(row.metroName || '')}">Approve</button>
             <button type="button" class="btn btn-sm btn-outline-danger" data-canes-box-review="reject" data-week-start-date="${sanitize(result?.weekStartDate || '')}" data-metro-name="${sanitize(row.metroName || '')}">Reject</button>
           </span>
         </div>

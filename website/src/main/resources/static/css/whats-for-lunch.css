@@ -1,16 +1,14 @@
 .lunch-void-page {
-    --lunch-void-bg: #070b10;
-    --lunch-void-panel: #0c131a;
-    --lunch-void-panel-raised: #111b24;
-    --lunch-void-line: rgba(117, 202, 187, 0.24);
-    --lunch-void-line-strong: rgba(117, 202, 187, 0.58);
-    --lunch-void-teal: #75cabb;
-    --lunch-void-gold: #deb15f;
-    --lunch-void-text: #e6edf2;
-    --lunch-void-muted: #9baab5;
-    background:
-        radial-gradient(circle at 16% 0%, rgba(117, 202, 187, 0.11), transparent 34rem),
-        var(--lunch-void-bg);
+    --lunch-void-bg: #fafafa;
+    --lunch-void-panel: #ffffff;
+    --lunch-void-panel-raised: #ffffff;
+    --lunch-void-line: #e5e7eb;
+    --lunch-void-line-strong: #0f766e;
+    --lunch-void-teal: #0f766e;
+    --lunch-void-gold: #92400e;
+    --lunch-void-text: #111827;
+    --lunch-void-muted: #6b7280;
+    background: var(--lunch-void-bg);
     color: var(--lunch-void-text);
 }
 
@@ -20,11 +18,11 @@
 }
 
 .lunch-void-shell {
-    padding: clamp(1.4rem, 4vw, 3.5rem) 0 4rem;
+    padding: clamp(1.4rem, 3vw, 2.5rem) 0 4rem;
 }
 
 .lunch-void-container {
-    max-width: 1240px;
+    max-width: 1120px;
 }
 
 .lunch-void-hero {
@@ -33,24 +31,25 @@
 }
 
 .lunch-void-hero h1 {
-    margin: 0.2rem 0 0.55rem;
+    margin: 0.2rem 0 0.5rem;
     color: var(--lunch-void-text);
-    font-size: clamp(2rem, 6vw, 4.4rem);
-    letter-spacing: -0.045em;
+    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
 }
 
 .lunch-void-hero > p:last-child {
     margin: 0;
     color: var(--lunch-void-muted);
-    font-size: clamp(1rem, 2vw, 1.2rem);
+    font-size: 1rem;
 }
 
 .lunch-void-console {
-    padding: clamp(0.85rem, 2.4vw, 1.35rem);
+    padding: clamp(0.9rem, 2.4vw, 1.35rem);
     border: 1px solid var(--lunch-void-line);
     border-radius: 8px;
-    background: rgba(8, 14, 20, 0.92);
-    box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.28);
+    background: var(--lunch-void-panel);
+    box-shadow: none;
 }
 
 .lunch-void-page .wfl-secondary-nav,
@@ -62,8 +61,8 @@
 .lunch-void-page .lunch-tool-tab {
     border-color: var(--lunch-void-line);
     border-radius: 4px;
-    background: #0a1118;
-    color: var(--lunch-void-muted);
+    background: #f9fafb;
+    color: #374151;
 }
 
 .lunch-void-page .wfl-secondary-nav a:hover,
@@ -73,7 +72,7 @@
 .lunch-void-page .lunch-tool-tab:focus-visible,
 .lunch-void-page .lunch-tool-tab.active {
     border-color: var(--lunch-void-line-strong);
-    background: rgba(117, 202, 187, 0.10);
+    background: #f0fdfa;
     color: var(--lunch-void-teal);
 }
 
@@ -162,8 +161,8 @@
 .lunch-void-page .lunch-filter,
 .lunch-void-page .form-control,
 .lunch-void-page .form-select {
-    border-color: var(--lunch-void-line);
-    background: #080e14;
+    border-color: #d1d5db;
+    background: #ffffff;
     color: var(--lunch-void-text);
 }
 
@@ -172,13 +171,13 @@
 }
 
 .lunch-void-page .form-control::placeholder {
-    color: #778792;
+    color: #9ca3af;
 }
 
 .lunch-void-page .form-control:focus,
 .lunch-void-page .form-select:focus {
     border-color: var(--lunch-void-teal);
-    box-shadow: 0 0 0 0.2rem rgba(117, 202, 187, 0.16);
+    box-shadow: 0 0 0 0.2rem rgba(15, 118, 110, 0.14);
 }
 
 .lunch-void-page .lunch-session-status,
@@ -198,18 +197,14 @@
     padding: 1rem;
     border-color: var(--lunch-void-line);
     border-radius: 6px;
-    background:
-        linear-gradient(180deg, rgba(117, 202, 187, 0.045), transparent 42%),
-        var(--lunch-void-panel-raised);
+    background: var(--lunch-void-panel-raised);
     color: var(--lunch-void-text);
 }
 
 .lunch-void-page .lunch-pick:hover,
 .lunch-void-page .lunch-pick:focus-within {
     border-color: var(--lunch-void-line-strong);
-    box-shadow:
-        0 0 0 1px rgba(117, 202, 187, 0.08),
-        0 1rem 2rem rgba(0, 0, 0, 0.24);
+    box-shadow: none;
 }
 
 .lunch-void-page .lunch-pick-body {
@@ -221,6 +216,10 @@
 .lunch-void-page .lunch-pick-body h2 {
     color: var(--lunch-void-text);
     font-size: 1.15rem;
+}
+
+.lunch-void-page .lunch-pick-body h2 a {
+    color: var(--lunch-void-text);
 }
 
 .lunch-void-page .lunch-pick-body h2 a:hover,
@@ -251,8 +250,8 @@
 .lunch-void-page .lunch-vote-button {
     min-width: 3rem;
     min-height: 2.75rem;
-    border: 1px solid var(--lunch-void-line);
-    background: transparent;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
     color: var(--lunch-void-text);
     border-radius: .35rem;
 }
@@ -265,36 +264,50 @@
 
 .lunch-void-page .lunch-vote-button[aria-pressed="true"] {
     border-color: var(--lunch-void-teal);
-    background: rgba(117, 202, 187, 0.18);
+    background: #f0fdfa;
     color: var(--lunch-void-teal);
-    font-weight: 800;
+    font-weight: 700;
 }
 
 .lunch-void-page .btn-primary,
 .lunch-void-page .btn-success {
-    font-weight: 800;
+    font-weight: 600;
+}
+
+.lunch-void-page .btn-primary {
+    border-color: var(--lunch-void-teal);
+    background: var(--lunch-void-teal);
+    color: #ffffff;
 }
 
 .lunch-void-page .btn-outline-primary,
 .lunch-void-page .btn-outline-secondary,
 .lunch-void-page .btn-outline-success {
-    border-color: var(--lunch-void-line-strong);
+    border-color: #d1d5db;
+    color: #111827;
+}
+
+.lunch-void-page .btn-outline-primary:hover,
+.lunch-void-page .btn-outline-secondary:hover,
+.lunch-void-page .btn-outline-success:hover {
+    border-color: var(--lunch-void-teal);
+    background: #f0fdfa;
     color: var(--lunch-void-teal);
 }
 
 .lunch-void-page .btn-success {
     border-color: var(--lunch-void-teal);
-    background: rgba(117, 202, 187, 0.18);
+    background: #f0fdfa;
     color: var(--lunch-void-teal);
 }
 
 .lunch-void-page .btn-outline-danger {
-    border-color: rgba(236, 126, 126, 0.52);
-    color: #ef9a9a;
+    border-color: #fca5a5;
+    color: #b91c1c;
 }
 
 .lunch-void-page .btn:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(0.96);
 }
 
 .lunch-void-page button:disabled,
@@ -308,12 +321,12 @@
 .lunch-void-page input:focus-visible,
 .lunch-void-page select:focus-visible,
 .lunch-void-page summary:focus-visible {
-    outline: 3px solid var(--lunch-void-gold);
-    outline-offset: 3px;
+    outline: 2px solid var(--lunch-void-teal);
+    outline-offset: 2px;
 }
 
 .lunch-void-page .lunch-loading-wheel {
-    border-color: rgba(117, 202, 187, 0.18);
+    border-color: #e5e7eb;
     border-top-color: var(--lunch-void-teal);
 }
 
@@ -328,7 +341,7 @@
 
 .lunch-void-page .restaurant-profile-hero {
     max-width: 62rem;
-    margin-block: clamp(1.6rem, 4vw, 3rem) clamp(1rem, 3vw, 1.75rem);
+    margin-block: clamp(1.5rem, 3vw, 2.25rem) clamp(1rem, 2.5vw, 1.5rem);
 }
 
 .lunch-void-page .restaurant-profile-void {
@@ -348,15 +361,13 @@
     padding: clamp(1rem, 2.5vw, 1.5rem);
     border: 1px solid var(--lunch-void-line);
     border-radius: 6px;
-    background:
-        linear-gradient(180deg, rgba(117, 202, 187, 0.045), transparent 52%),
-        var(--lunch-void-panel);
-    box-shadow: 0 1.25rem 3rem rgba(0, 0, 0, 0.18);
+    background: var(--lunch-void-panel);
+    box-shadow: none;
 }
 
 .lunch-void-page .restaurant-vote-signal {
     grid-area: votes;
-    border-top-color: var(--lunch-void-teal);
+    border-top: 2px solid var(--lunch-void-teal);
 }
 
 .lunch-void-page .restaurant-profile-details {
@@ -366,21 +377,21 @@
 
 .lunch-void-page .restaurant-member-panel {
     grid-area: member;
-    border-top-color: var(--lunch-void-gold);
+    border-top: 2px solid var(--lunch-void-line);
 }
 
 .lunch-void-page .restaurant-profile-void h2 {
     margin: 0 0 0.9rem;
     color: var(--lunch-void-text);
-    font-size: clamp(1.15rem, 2vw, 1.45rem);
+    font-size: clamp(1.1rem, 2vw, 1.35rem);
 }
 
 .lunch-void-page .restaurant-profile-label {
     margin: 0 0 0.35rem;
-    color: var(--lunch-void-gold);
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
+    color: var(--lunch-void-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
@@ -388,8 +399,8 @@
     margin: 0 0 0.35rem;
     color: var(--lunch-void-teal);
     font-size: clamp(1.65rem, 4vw, 1.95rem);
-    font-weight: 800;
-    letter-spacing: -0.035em;
+    font-weight: 700;
+    letter-spacing: -0.03em;
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -412,15 +423,15 @@
     padding: 0.8rem;
     border: 1px solid var(--lunch-void-line);
     border-radius: 4px;
-    background: rgba(7, 11, 16, 0.62);
+    background: #f9fafb;
 }
 
 .lunch-void-page .restaurant-detail-list dt {
     margin-bottom: 0.25rem;
     color: var(--lunch-void-muted);
     font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.11em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 

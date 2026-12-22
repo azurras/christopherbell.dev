@@ -233,7 +233,7 @@ function renderToolbar(path, canWrite = false) {
   if (canWrite) {
     const upload = document.createElement('button');
     upload.type = 'button';
-    upload.className = 'btn btn-sm btn-warning';
+    upload.className = 'btn btn-sm btn-primary';
     upload.textContent = 'Upload';
     upload.dataset.sharedUploadToggle = '';
     upload.setAttribute('aria-controls', 'shared-upload-panel');
@@ -253,7 +253,7 @@ function renderToolbar(path, canWrite = false) {
 
     const create = document.createElement('button');
     create.type = 'button';
-    create.className = 'btn btn-sm btn-outline-light';
+    create.className = 'btn btn-sm btn-outline-secondary';
     create.textContent = 'New folder';
     create.addEventListener('click', () => {
       const name = window.prompt('New folder name');
@@ -268,7 +268,7 @@ function renderToolbar(path, canWrite = false) {
   }
   const copy = document.createElement('button');
   copy.type = 'button';
-  copy.className = 'btn btn-sm btn-outline-light';
+  copy.className = 'btn btn-sm btn-outline-secondary';
   copy.textContent = 'Copy link';
   bindSharedFolderToolbarCopyControl({
     button: copy,
