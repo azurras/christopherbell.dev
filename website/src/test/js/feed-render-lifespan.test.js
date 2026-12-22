@@ -20,19 +20,40 @@ import {
   youtubeEmbedUrlsForPost
 } from '../../main/resources/static/js/lib/feed-render.js';
 
-test('keep-alive presentation explains the lifespan effect in both states', () => {
-  assert.deepEqual(keepAlivePresentation(false, 3), {
-    ariaLabel: 'Keep alive and add 24 hours',
-    count: 3,
-    label: 'Keep alive · +24h',
+test('keep-alive presentation shows permanent Like copy by default and 24h copy when enabled', () => {
+  assert.deepEqual(keepAlivePresentation(false, 1), {
+    ariaLabel: 'Like post',
+    count: 1,
+    countAriaLabel: '1 like',
+    label: 'Like',
     selected: false
   });
   assert.deepEqual(keepAlivePresentation(true, 4), {
+    ariaLabel: 'Remove like',
+    count: 4,
+    countAriaLabel: '4 likes',
+    label: 'Liked',
+    selected: true
+  });
+  assert.deepEqual(keepAlivePresentation(false, 3, { expirationEnabled: true }), {
+    ariaLabel: 'Keep alive and add 24 hours',
+    count: 3,
+    countAriaLabel: '3 keep-alives',
+    label: 'Keep alive · +24h',
+    selected: false
+  });
+  assert.deepEqual(keepAlivePresentation(true, 4, { expirationEnabled: true }), {
     ariaLabel: 'Remove keep alive and 24 hours',
     count: 4,
+    countAriaLabel: '4 keep-alives',
     label: 'Kept alive',
     selected: true
   });
+});
+
+test('status chips omit Kept alive on permanent posts and include it when expiration is active', () => {
+  assert.doesNotMatch(postStatusChips({}, true), />Kept alive</);
+  assert.match(postStatusChips({ expiresOn: '2026-07-29T12:00:00Z' }, true), />Kept alive</);
 });
 
 test('sharePost uses native sharing with the canonical post URL', async () => {

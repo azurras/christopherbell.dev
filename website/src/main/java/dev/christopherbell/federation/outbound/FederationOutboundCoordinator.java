@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,7 @@ final class FederationOutboundCoordinator {
   private final FederationActivityDeliveryGateway gateway;
   private final Clock clock;
   private final String owner;
+  private final boolean expirationEnabled;
 
   @Autowired
   FederationOutboundCoordinator(
@@ -39,9 +41,31 @@ final class FederationOutboundCoordinator {
       PostRepository posts,
       AccountRepository accounts,
       FederationActivityDeliveryGateway gateway,
-      Clock clock
+      Clock clock,
+      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled
   ) {
-    this(properties, store, posts, accounts, gateway, clock, UUID.randomUUID().toString());
+    this(
+        properties,
+        store,
+        posts,
+        accounts,
+        gateway,
+        clock,
+        UUID.randomUUID().toString(),
+        expirationEnabled);
+  }
+
+  /** Test compatibility constructor that keeps expiration checks enabled. */
+  FederationOutboundCoordinator(
+      FederationProperties properties,
+      FederationDeliveryStore store,
+      PostRepository posts,
+      AccountRepository accounts,
+      FederationActivityDeliveryGateway gateway,
+      Clock clock,
+      String owner
+  ) {
+    this(properties, store, posts, accounts, gateway, clock, owner, true);
   }
 
   FederationOutboundCoordinator(
@@ -51,7 +75,8 @@ final class FederationOutboundCoordinator {
       AccountRepository accounts,
       FederationActivityDeliveryGateway gateway,
       Clock clock,
-      String owner
+      String owner,
+      boolean expirationEnabled
   ) {
     this.properties = Objects.requireNonNull(properties, "properties");
     this.store = Objects.requireNonNull(store, "store");
@@ -63,6 +88,7 @@ final class FederationOutboundCoordinator {
       throw new IllegalArgumentException("Federation worker owner must not be blank");
     }
     this.owner = owner;
+    this.expirationEnabled = expirationEnabled;
   }
 
   @Scheduled(fixedDelayString = "${app.federation.outbound.scan-delay:2s}")
@@ -182,7 +208,13 @@ final class FederationOutboundCoordinator {
       if (root.isEmpty()) {
         return false;
       }
+      if (!expirationEnabled) {
+        return true;
+      }
       post.setExpiresOn(root.orElseThrow().getExpiresOn());
+    }
+    if (!expirationEnabled) {
+      return true;
     }
     return post.getExpiresOn() == null || post.getExpiresOn().isAfter(now);
   }

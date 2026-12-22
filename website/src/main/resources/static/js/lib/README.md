@@ -99,9 +99,11 @@ Owns reusable browser-side modules that are not tied to one page.
   make HTTP/HTTPS URLs clickable external links.
 - Composer previews are browser-only renderings of the current draft. They do
   not create stored preview metadata; submit still sends only the trimmed text.
-- Shared lifespan timers use server-returned `expiresOn`. Like handlers must
-  retarget countdowns from the updated feed item instead of applying browser-side
-  extension math.
+- Shared lifespan timers run only when server-returned `expiresOn` is present.
+  Permanent posts (`expiresOn` absent) omit timers, expiry animations, `+24h`
+  feedback, and `Kept alive` chips, and render `Like` / `Liked` labels. When
+  expiration is active, like handlers retarget countdowns from the updated feed
+  item instead of applying browser-side extension math.
 - Shared feed chips only label posts as `Expires soon` during their final
   12 hours.
 - Shared feed rendering detects allowlisted rich URLs in post text and stored

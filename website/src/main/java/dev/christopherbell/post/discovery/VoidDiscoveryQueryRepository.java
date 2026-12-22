@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.bson.Document;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
@@ -31,11 +33,22 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
 
   private final KindScopedMongoOperations<Post> posts;
   private final StableCursorCodec cursors;
+  private final boolean expirationEnabled;
 
+  @Autowired
   public VoidDiscoveryQueryRepository(
-      DomainMongoOperationsFactory factory, StableCursorCodec cursors) {
+      DomainMongoOperationsFactory factory,
+      StableCursorCodec cursors,
+      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
     this.posts = factory.forType(Post.class);
     this.cursors = cursors;
+    this.expirationEnabled = expirationEnabled;
+  }
+
+  /** Test compatibility constructor that keeps expiration filtering enabled. */
+  public VoidDiscoveryQueryRepository(
+      DomainMongoOperationsFactory factory, StableCursorCodec cursors) {
+    this(factory, cursors, true);
   }
 
   @Override
@@ -47,6 +60,9 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   @Override
   public VoidDiscoveryPage<Post> fadingSoon(
       Optional<StableCursor> cursor, int requestedSize, Instant now) {
+    if (!expirationEnabled) {
+      return new VoidDiscoveryPage<>(List.of(), null);
+    }
     return rootPage("expiresOn", Sort.Direction.ASC, cursor, requestedSize, now, false);
   }
 
@@ -104,8 +120,11 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
             unwrapEnvelope()))
         .append("as", "root")));
     operations.add(raw("$unwind", "$root"));
-    operations.add(raw("$match", new Document("root.parentId", null)
-        .append("root.expiresOn", new Document("$gt", Date.from(now)))));
+    var activeRootMatch = new Document("root.parentId", null);
+    if (expirationEnabled) {
+      activeRootMatch.append("root.expiresOn", new Document("$gt", Date.from(now)));
+    }
+    operations.add(raw("$match", activeRootMatch));
     operations.add(raw("$project", new Document("canonical", "$topics.canonical")
         .append("display", "$topics.display")
         .append("activityOn", new Document("$ifNull", List.of("$lastExtendedOn", "$createdOn")))));
@@ -170,10 +189,12 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
     return new VoidDiscoveryPage<>(items, nextCursor);
   }
 
-  private static Criteria rootCriteria(Instant now, boolean requireRevival) {
+  private Criteria rootCriteria(Instant now, boolean requireRevival) {
     var criteria = new ArrayList<Criteria>();
     criteria.add(Criteria.where("parentId").is(null));
-    criteria.add(Criteria.where("expiresOn").gt(now));
+    if (expirationEnabled) {
+      criteria.add(Criteria.where("expiresOn").gt(now));
+    }
     if (requireRevival) {
       criteria.add(Criteria.where("lastExtendedOn").ne(null));
     }
@@ -195,7 +216,7 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
             idBoundary));
   }
 
-  private static Document rootMatchWithCursor(
+  private Document rootMatchWithCursor(
       String timestampField,
       Sort.Direction direction,
       Optional<StableCursor> cursor,
@@ -203,7 +224,9 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   ) {
     var clauses = new ArrayList<Document>();
     clauses.add(new Document("parentId", null));
-    clauses.add(new Document("expiresOn", new Document("$gt", Date.from(now))));
+    if (expirationEnabled) {
+      clauses.add(new Document("expiresOn", new Document("$gt", Date.from(now))));
+    }
     cursor.ifPresent(boundary -> clauses.add(rawBoundary(timestampField, direction, boundary)));
     return new Document("$and", clauses);
   }
