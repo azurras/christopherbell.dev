@@ -67,10 +67,10 @@ export function toolsMenuItems({
     ].sort((left, right) => left.label.localeCompare(right.label, 'en'));
 }
 
-/** Primary nav destinations shown directly in the console rail. */
+/** Primary nav destinations shown directly in the top bar. */
 export function topLevelNavItems(isAuthenticated) {
     return [
-        { href: '/void', label: 'Feed' },
+        { href: '/void', label: 'Void' },
         { href: '/void/explore', label: 'Explore' },
         { href: messagesNavHref(isAuthenticated), label: 'Messages' },
     ];
@@ -341,34 +341,27 @@ class AppNav extends HTMLElement {
         });
         const toolsActive = toolsItems.some(item => isActiveNavHref(item.href, currentPath));
         this.innerHTML = `
-<nav class="navbar navbar-expand-lg navbar-dark void-console-nav">
-    <div class="void-nav-status-row">
-        <span class="void-signal-online"><span class="void-signal-dot" aria-hidden="true"></span>Signal Online</span>
-        <span class="void-channel-label">Void channel / public</span>
-    </div>
+<nav class="navbar navbar-expand-lg navbar-light void-console-nav">
     <div class="container-fluid void-nav-row">
-        <a href="/" class="navbar-brand void-nav-brand" aria-label="Void home">
-            <span class="void-brand-mark" aria-hidden="true">V</span>
-            <span>Void</span>
-        </a>
+        <a href="/" class="navbar-brand void-nav-brand" aria-label="christopherbell.dev home">christopherbell.dev</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="navbar-collapse collapse" id="navbarSupportedContent">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                ${topLevelNavItems(isAuthenticated).map(item => `<li class="nav-item"><a href="${item.href}" class="nav-link${activeClass(item.href, currentPath)}"${ariaCurrent(item.href, currentPath)}>${item.label}</a></li>`).join('')}
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle${toolsActive ? ' active' : ''}" href="#" id="toolsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false"${toolsActive ? ' aria-current="page"' : ''}>Tools</a>
                     <ul class="dropdown-menu tools-menu" aria-labelledby="toolsDropdown">
                         ${toolsItems.map(item => `<li><a class="dropdown-item${activeClass(item.href, currentPath)}" href="${item.href}"${ariaCurrent(item.href, currentPath)}>${item.label}</a></li>`).join('')}
                     </ul>
                 </li>
+                ${topLevelNavItems(isAuthenticated).map(item => `<li class="nav-item"><a href="${item.href}" class="nav-link${activeClass(item.href, currentPath)}"${ariaCurrent(item.href, currentPath)}>${item.label}</a></li>`).join('')}
             </ul>
             <div class="d-flex align-items-center gap-2 ms-auto">
                 ${!isAuthenticated ? `
                 <div class="d-lg-flex void-auth-actions">
-                    <a href="${loginHref}" class="btn btn-outline-light me-2 void-login-action">Login</a>
-                    <a href="/signup" class="btn btn-warning void-signup-action">Sign-up</a>
+                    <a href="${loginHref}" class="btn btn-sm me-2 void-login-action">Sign in</a>
+                    <a href="/signup" class="btn btn-sm void-signup-action">Sign up</a>
                 </div>` : `
                 <div class="nav-notifications">
                     <button type="button" class="notification-btn" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">

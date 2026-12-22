@@ -365,7 +365,7 @@ function canesBoxOfficialCurlMarkup(row) {
           <p class="profile-label">Official API</p>
           <h3>Verify with official API</h3>
         </div>
-        <button type="button" class="btn btn-outline-light btn-sm canes-box-copy-curl">Copy curl</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm canes-box-copy-curl">Copy curl</button>
       </div>
       <p>Fetch the official menu for the selected tracked store and check the Box Combo cost.</p>
       <pre><code>${sanitize(curl)}</code></pre>
