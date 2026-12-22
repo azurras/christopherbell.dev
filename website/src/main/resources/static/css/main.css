@@ -3318,11 +3318,17 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 
 .feed-empty-state,
 .feed-skeleton {
+    position: relative;
+    z-index: 1;
     border: 1px dashed #cbd5e1;
     border-radius: 0.5rem;
     background: var(--cb-surface);
-    box-shadow: 0 14px 34px rgba(23, 32, 42, 0.08);
+    box-shadow: none;
     padding: 1.4rem;
+}
+
+.feed-list:has(.feed-empty-state)::before {
+    display: none;
 }
 
 .feed-empty-state h2 {
