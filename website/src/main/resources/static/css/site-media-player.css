@@ -15,7 +15,7 @@ body.site-player-shell-active {
   position: fixed;
   z-index: 1900;
   inset: 0 0 var(--site-media-player-height);
-  background: #fafafa;
+  background: #0f1115;
 }
 
 .site-player-content-frame {
@@ -23,7 +23,7 @@ body.site-player-shell-active {
   width: 100%;
   height: 100%;
   border: 0;
-  background: #fafafa;
+  background: #0f1115;
 }
 
 .site-media-player-host {
@@ -32,10 +32,10 @@ body.site-player-shell-active {
   right: 0;
   bottom: 0;
   left: 0;
-  color: #111827;
-  background: #ffffff;
-  border-top: 1px solid #e5e7eb;
-  box-shadow: 0 -4px 16px rgba(17, 24, 39, 0.06);
+  color: #f3f4f6;
+  background: #161a20;
+  border-top: 1px solid #262c36;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 
 .site-media-player-host[hidden] {
@@ -83,10 +83,10 @@ body.site-player-shell-active {
   display: grid;
   width: 64px;
   height: 64px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  color: #0f766e;
-  background: #f0fdfa;
+  color: #4fd1c5;
+  background: rgba(79, 209, 197, 0.12);
   place-items: center;
   font-size: 1.4rem;
 }
@@ -100,9 +100,9 @@ img.site-media-player-artwork {
   display: block;
   width: 168px;
   height: 92px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  background: #111827;
+  background: #0f1115;
   object-fit: contain;
 }
 
@@ -115,7 +115,7 @@ img.site-media-player-artwork {
 }
 
 .site-media-player-eyebrow {
-  color: #0f766e;
+  color: #4fd1c5;
   font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -126,7 +126,7 @@ img.site-media-player-artwork {
   max-width: 100%;
   overflow: hidden;
   margin-top: 0.12rem;
-  color: #111827;
+  color: #f3f4f6;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -135,14 +135,14 @@ img.site-media-player-artwork {
 .site-media-player-track-metadata {
   max-width: 100%;
   overflow: hidden;
-  color: #4b5563;
+  color: #a1a8b3;
   font-size: 0.76rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .site-media-player-status {
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.73rem;
 }
 
@@ -167,9 +167,9 @@ img.site-media-player-artwork {
 .site-media-player-close,
 .site-media-player-more summary,
 .site-media-player-retry {
-  border: 1px solid #d1d5db;
-  color: #111827;
-  background: #ffffff;
+  border: 1px solid #374151;
+  color: #f3f4f6;
+  background: #1e232b;
 }
 
 .site-media-player-control,
@@ -189,7 +189,7 @@ img.site-media-player-artwork {
   height: 48px;
   border-color: #0f766e;
   border-radius: 50%;
-  color: #ffffff;
+  color: #f9fafb;
   background: #0f766e;
   font-size: 1rem;
 }
@@ -201,14 +201,14 @@ img.site-media-player-artwork {
   gap: 0.55rem;
   align-items: center;
   min-width: 0;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
 }
 
 .site-media-player-timeline input,
 .site-media-player-volume {
-  accent-color: #0f766e;
+  accent-color: #4fd1c5;
   cursor: pointer;
 }
 
@@ -254,10 +254,10 @@ img.site-media-player-artwork {
   min-width: 170px;
   gap: 0.35rem;
   padding: 0.5rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  background: #161a20;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 .site-media-player-more-menu .site-media-player-control {
@@ -277,8 +277,8 @@ img.site-media-player-artwork {
 .site-media-player-close:hover,
 .site-media-player-more summary:hover,
 .site-media-player-retry:hover {
-  border-color: #0f766e;
-  color: #0f766e;
+  border-color: #4fd1c5;
+  color: #4fd1c5;
 }
 
 .site-media-player-control:disabled,
@@ -288,7 +288,7 @@ img.site-media-player-artwork {
 }
 
 .site-media-player-play:hover {
-  color: #ffffff;
+  color: #f9fafb;
   background: #115e59;
   border-color: #115e59;
 }
@@ -299,17 +299,17 @@ img.site-media-player-artwork {
 .site-media-player-retry:focus-visible,
 .site-media-player-timeline input:focus-visible,
 .site-media-player-volume:focus-visible {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #4fd1c5;
   outline-offset: 2px;
 }
 
 .shared-folder-player-message {
   margin: 1rem 0 0;
   padding: 0.85rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  color: #374151;
-  background: #f9fafb;
+  color: #d1d5db;
+  background: #1e232b;
 }
 
 @media (max-width: 767px) {

@@ -14,31 +14,31 @@
 
 .shared-folder-heading h1 {
   margin-bottom: 0.25rem;
-  color: #111827;
+  color: #f3f4f6;
 }
 
 .shared-folder-heading > p:last-child {
   max-width: 52rem;
   margin: 0;
-  color: #4b5563;
+  color: #a1a8b3;
 }
 
 #shared-folder-status {
   flex: 0 0 auto;
   margin: 0;
   padding: 0.4rem 0.75rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 999px;
-  color: #374151;
-  background: #f3f4f6;
+  color: #d1d5db;
+  background: #1e232b;
   font-size: 0.82rem;
 }
 
 .shared-folder-browser-shell {
   overflow: visible;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.5rem;
-  background: #ffffff;
+  background: #161a20;
   box-shadow: none;
 }
 
@@ -49,8 +49,8 @@
   gap: 1rem;
   min-height: 60px;
   padding: 0.7rem 0.9rem;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-bottom: 1px solid #262c36;
+  background: #1e232b;
 }
 
 .shared-folder-breadcrumbs,
@@ -76,13 +76,13 @@
 
 .shared-folder-search .form-control {
   min-width: 0;
-  color: #111827;
-  border-color: #d1d5db;
-  background: #ffffff;
+  color: #f3f4f6;
+  border-color: #374151;
+  background-color: #161a20;
 }
 
 .shared-folder-search .form-control::placeholder {
-  color: #9ca3af;
+  color: #7e8694;
 }
 
 .shared-folder-search .btn:disabled {
@@ -91,25 +91,25 @@
 
 .shared-folder-breadcrumbs .btn-link {
   padding: 0.28rem 0.45rem;
-  color: #111827;
+  color: #f3f4f6;
   font-weight: 600;
   text-decoration: none;
 }
 
 .shared-folder-breadcrumbs .btn-link:hover {
-  color: #0f766e;
-  background: #f0fdfa;
+  color: #4fd1c5;
+  background: rgba(79, 209, 197, 0.12);
 }
 
 .shared-folder-upload {
   padding: 1rem;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
+  border-bottom: 1px solid #262c36;
+  background: #1e232b;
 }
 
 .shared-folder-upload.is-dragging {
-  background: #f0fdfa;
-  box-shadow: inset 0 0 0 2px #0f766e;
+  background: rgba(79, 209, 197, 0.12);
+  box-shadow: inset 0 0 0 2px #4fd1c5;
 }
 
 .shared-folder-upload-heading {
@@ -126,7 +126,7 @@
 }
 
 .shared-folder-upload-heading > p {
-  color: #6b7280;
+  color: #a1a8b3;
   font-size: 0.86rem;
 }
 
@@ -148,13 +148,13 @@
   width: 100%;
   height: 0.45rem;
   margin-top: 0.75rem;
-  accent-color: #0f766e;
+  accent-color: #4fd1c5;
 }
 
 .shared-folder-upload-detail,
 #shared-upload-detail {
   margin: 0.4rem 0 0;
-  color: #6b7280;
+  color: #a1a8b3;
   font-size: 0.82rem;
 }
 
@@ -171,7 +171,7 @@
 }
 
 .shared-folder-file-panel {
-  border-right: 1px solid #e5e7eb;
+  border-right: 1px solid #262c36;
 }
 
 .shared-folder-list-header,
@@ -185,8 +185,8 @@
 .shared-folder-list-header {
   min-height: 38px;
   padding: 0 0.85rem;
-  border-bottom: 1px solid #e5e7eb;
-  color: #6b7280;
+  border-bottom: 1px solid #262c36;
+  color: #9ca3af;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -196,7 +196,7 @@
 .shared-folder-list-empty {
   margin: 0;
   padding: 3rem 1rem;
-  color: #6b7280;
+  color: #9ca3af;
   text-align: center;
 }
 
@@ -204,18 +204,18 @@
   position: relative;
   min-height: 66px;
   padding: 0.45rem 0.85rem;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid #262c36;
   color: inherit;
   transition: background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .shared-folder-entry:hover {
-  background: #f9fafb;
+  background: #1e232b;
 }
 
 .shared-folder-entry.is-selected {
-  background: #f0fdfa;
-  box-shadow: inset 3px 0 #0f766e;
+  background: rgba(79, 209, 197, 0.12);
+  box-shadow: inset 3px 0 #4fd1c5;
 }
 
 .shared-folder-entry-name {
@@ -236,25 +236,25 @@
   width: 38px;
   height: 38px;
   place-items: center;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #374151;
   border-radius: 0.45rem;
-  color: #4b5563;
-  background: #f3f4f6;
+  color: #a1a8b3;
+  background: #1e232b;
   font-size: 0.76rem;
   font-weight: 700;
 }
 
 .shared-folder-entry-icon[data-kind="folder"] {
-  color: #0f766e;
-  border-color: #99f6e4;
-  background: #f0fdfa;
+  color: #4fd1c5;
+  border-color: rgba(79, 209, 197, 0.35);
+  background: rgba(79, 209, 197, 0.12);
 }
 
-.shared-folder-entry-icon[data-kind="audio"] { color: #6d28d9; }
-.shared-folder-entry-icon[data-kind="video"] { color: #1d4ed8; }
-.shared-folder-entry-icon[data-kind="image"] { color: #047857; }
-.shared-folder-entry-icon[data-kind="pdf"] { color: #be123c; font-size: 0.62rem; }
-.shared-folder-entry-icon[data-kind="text"] { color: #92400e; font-size: 0.62rem; }
+.shared-folder-entry-icon[data-kind="audio"] { color: #c084fc; }
+.shared-folder-entry-icon[data-kind="video"] { color: #60a5fa; }
+.shared-folder-entry-icon[data-kind="image"] { color: #34d399; }
+.shared-folder-entry-icon[data-kind="pdf"] { color: #fb7185; font-size: 0.62rem; }
+.shared-folder-entry-icon[data-kind="text"] { color: #fbbf24; font-size: 0.62rem; }
 
 .shared-folder-entry-identity {
   display: block;
@@ -268,7 +268,7 @@
 
 .shared-folder-entry-label {
   overflow: hidden;
-  color: #111827;
+  color: #f3f4f6;
   font-size: 0.9rem;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -277,7 +277,7 @@
 
 .shared-folder-entry-type {
   margin-top: 0.18rem;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -287,7 +287,7 @@
   display: block;
   margin-top: 0.18rem;
   overflow: hidden;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.72rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -296,7 +296,7 @@
 .shared-folder-entry-size,
 .shared-folder-entry-modified {
   overflow: hidden;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.79rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -313,10 +313,10 @@
 .shared-folder-entry-download,
 .shared-folder-entry-menu summary {
   min-height: 34px;
-  border: 1px solid #d1d5db;
+  border: 1px solid #374151;
   border-radius: 0.375rem;
-  color: #111827;
-  background: #ffffff;
+  color: #f3f4f6;
+  background: #1e232b;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -327,8 +327,8 @@
 
 .shared-folder-entry-download:hover,
 .shared-folder-entry-menu summary:hover {
-  border-color: #0f766e;
-  color: #0f766e;
+  border-color: #4fd1c5;
+  color: #4fd1c5;
 }
 
 .shared-folder-entry-menu {
@@ -356,42 +356,42 @@
   display: grid;
   min-width: 150px;
   padding: 0.35rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  background: #161a20;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 .shared-folder-entry-menu-items button {
   padding: 0.5rem 0.65rem;
   border: 0;
   border-radius: 0.35rem;
-  color: #111827;
+  color: #f3f4f6;
   background: transparent;
   font-size: 0.8rem;
   text-align: left;
 }
 
 .shared-folder-entry-menu-items button:hover {
-  background: #f3f4f6;
+  background: #1e232b;
 }
 
 .shared-folder-entry-menu-items button.is-danger {
-  color: #b91c1c;
+  color: #f87171;
 }
 
 .shared-folder-preview {
   align-self: start;
   min-height: 520px;
   padding: 1.15rem;
-  background: #fafafa;
+  background: #13171d;
 }
 
 .shared-folder-preview-empty {
   display: grid;
   min-height: 440px;
   place-content: center;
-  color: #6b7280;
+  color: #9ca3af;
   text-align: center;
 }
 
@@ -401,19 +401,19 @@
 
 .shared-folder-preview-empty h2 {
   margin: 0.65rem 0 0.2rem;
-  color: #111827;
+  color: #f3f4f6;
   font-size: 1rem;
 }
 
 .shared-folder-preview-empty p,
 .shared-folder-preview-metadata {
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 0.78rem;
 }
 
 .shared-folder-preview-title {
   overflow-wrap: anywhere;
-  color: #111827;
+  color: #f3f4f6;
   font-size: 1.15rem;
 }
 
@@ -421,10 +421,10 @@
   max-height: 60vh;
   overflow: auto;
   padding: 0.9rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
-  background: #f3f4f6;
-  color: #111827;
+  background: #0f1115;
+  color: #f3f4f6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -434,10 +434,10 @@
 .shared-folder-preview iframe {
   width: 100%;
   max-height: 68vh;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #262c36;
   border-radius: 0.45rem;
   object-fit: contain;
-  background: #f3f4f6;
+  background: #0f1115;
 }
 
 .shared-folder-preview audio {
@@ -451,13 +451,13 @@
 .shared-folder-entry-menu-items button:focus-visible,
 .shared-folder-breadcrumbs button:focus-visible,
 .shared-folder-toolbar button:focus-visible {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #4fd1c5;
   outline-offset: 2px;
 }
 
 .shared-folder-search .form-control:focus-visible,
 .shared-folder-search .btn:focus-visible {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #4fd1c5;
   outline-offset: 2px;
 }
 
@@ -514,7 +514,7 @@
 
   .shared-folder-file-panel {
     border-right: 0;
-    border-bottom: 1px solid #e5e7eb;
+    border-bottom: 1px solid #262c36;
   }
 
   .shared-folder-list-header {

@@ -7,18 +7,18 @@ Owns site styling for server-rendered pages and frontend components.
 - `survive.css` owns the desktop play view, responsive shared-world adventure, double-beveled translucent sapphire-indigo FFXI windows, animated menu cursors, floating text-shadowed nameplates, indigo Target Window, HP/TP gauge bars, color-coded chat log lines, sound toggle, survivor stats, camp, and Items list.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
-- `main.css` is the primary shared stylesheet for the light minimalist site shell, Void feed,
+- `main.css` is the primary shared stylesheet for the dark minimalist site shell, Void feed,
   tools, auth, profile, messages, post cards, and responsive layout.
-- `void-discovery.css` owns the public Void Explore and topic discovery surfaces on light panels.
-- `whats-for-lunch.css` owns the `/wfl` light decision console, accessible binary
+- `void-discovery.css` owns the public Void Explore and topic discovery surfaces on dark panels.
+- `whats-for-lunch.css` owns the `/wfl` dark decision console, accessible binary
   vote controls, and public restaurant-profile presentation; shared Favorites
   and Top Liked list primitives remain in `main.css`.
 - `command-center.css` owns the Command Center controls within Back Office.
-  `main.css` supplies the shared light page shell.
+  `main.css` supplies the shared dark page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer.
-- `site-media-player.css` owns the persistent light site media player and navigation
+- `site-media-player.css` owns the persistent dark site media player and navigation
   frame; its loader adds the stylesheet only when the player runtime is needed.
-- `music.css` owns the three-pane desktop and stacked mobile light Music hub, including its track,
+- `music.css` owns the three-pane desktop and stacked mobile dark Music hub, including its track,
   playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
 - `blog.css` contains older blog-specific styling.
 - `simple.css` contains legacy/simple page styling.
@@ -30,9 +30,9 @@ Owns site styling for server-rendered pages and frontend components.
   stylesheet when their class family is not shared site-wide.
 - `main.css` imports the pinned, application-served Bootstrap 5.3.8 WebJar once; current templates must not add a second Bootstrap stylesheet or a Bootstrap CDN URL.
 - Shared components and page modules rely on stable class names in `main.css`.
-- The shared nav uses `.void-console-nav` classes for one flat light top bar
+- The shared nav uses `.void-console-nav` classes for one flat dark `navbar-dark` bar
   branded `christopherbell.dev`, plain nav links (`Tools`, `Void`, `Explore`,
-  `Messages`), clean auth actions, light dropdowns, and notification/profile menu
+  `Messages`), clean auth actions, dark dropdowns, and notification/profile menu
   styling. The `Signal Online` status strip, blinking dot, and boxed brand mark
   were removed.
 - The homepage uses `.home-tools` and `.home-tool-*` classes for its quiet
@@ -73,13 +73,14 @@ Owns site styling for server-rendered pages and frontend components.
   and visually separate danger zone. Its responsive rules preserve readable log
   controls and action targets on narrow screens.
 - Void-related templates opt into `void-shell-page`; `main.css` defines shared
-  `--cb-*` light minimalist tokens (`#fafafa` canvas, `#ffffff` surfaces,
-  `#111827` ink, `#e5e7eb` borders, `#0f766e` accent) and owns the flat
+  `--cb-*` dark minimalist tokens (`#0f1115` canvas, `#161a20` surfaces,
+  `#1e232b` subtle surfaces, `#f3f4f6` ink, `#262c36` borders, `#4fd1c5` accent,
+  `#0f766e` solid button fill) and owns the flat
   nav/footer treatment, shared lifespan countdown styling, rich post link preview
   cards, allowlisted media embeds, grouped post image/GIF grids, GIF badges, the
   shared image lightbox/fallback states, and expiry motion for those pages.
 - Bare-body templates (`error/404.html`, `photo/usage.html`, `void/login.html`,
-  `void/sign_up.html`) inherit the light minimalist `body` canvas and ink from
+  `void/sign_up.html`) inherit the dark minimalist `body` canvas and ink from
   `main.css`.
 - Shared Void controls have explicit `:focus-visible` outlines so feed actions,
   menus, rich image triggers, thread controls, notification buttons, and avatar
