@@ -38,7 +38,9 @@
     --bs-tertiary-bg: var(--cb-surface-subtle);
     --bs-border-color: var(--cb-border);
     --bs-link-color: var(--cb-accent);
+    --bs-link-color-rgb: 79, 209, 197;
     --bs-link-hover-color: var(--cb-accent-hover);
+    --bs-link-hover-color-rgb: 129, 230, 217;
     --bs-card-bg: var(--cb-surface);
     --bs-card-color: var(--cb-ink);
     --bs-card-border-color: var(--cb-border);
@@ -704,7 +706,7 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 .vin-decoder-input,
 .vin-result {
     background: var(--cb-surface);
-    border: 1px solid #dee2e6;
+    border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     padding: clamp(1rem, 3vw, 2rem);
 }
@@ -3458,7 +3460,7 @@ body:not(.survive-page) .text-warning {
 .post-keep-alive-btn.is-kept-alive {
     color: var(--cb-danger);
     background: var(--cb-danger-soft);
-    border-color: #fecdd3;
+    border-color: var(--cb-danger-border);
 }
 
 .keep-alive-count {
@@ -3605,8 +3607,8 @@ body:not(.survive-page) .text-warning {
 }
 
 .void-shell-page .feed-filter.active {
-    background: var(--cb-accent);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
 }
 
 .void-shell-page .feed-sort-label {
@@ -3643,7 +3645,8 @@ body:not(.survive-page) .text-warning {
 }
 
 .void-shell-page .post-avatar {
-    background: var(--cb-accent);
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     box-shadow: 0 0 0 4px var(--cb-surface);
 }
 
@@ -4852,8 +4855,8 @@ body:not(.survive-page) .btn-primary:focus-visible {
 }
 
 .void-messages-page .message-suggestion-avatar {
-    background: var(--cb-accent);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
 }
 
 .void-messages-page .message-suggestion-empty {
@@ -4893,14 +4896,14 @@ body:not(.survive-page) .btn-primary:focus-visible {
 
 .void-messages-page .conversation-avatar {
     border-radius: 999px;
-    background: var(--cb-accent);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     box-shadow: none;
 }
 
 .void-messages-page .conversation-unread {
-    background: var(--cb-accent);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
 }
 
 .void-messages-page .message-list {
@@ -5386,7 +5389,8 @@ body:not(.survive-page) .btn-primary:focus-visible {
 }
 
 .void-thread-page .post-avatar {
-    background: var(--cb-accent);
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     box-shadow: 0 0 0 4px var(--cb-surface);
 }
 
@@ -5453,8 +5457,8 @@ body:not(.survive-page) .btn-primary:focus-visible {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 999px;
-    background: var(--cb-accent);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     font-weight: 700;
 }
 
