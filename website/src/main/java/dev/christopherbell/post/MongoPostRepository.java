@@ -9,6 +9,7 @@ import dev.christopherbell.post.model.Post;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.bson.Document;
@@ -59,6 +60,14 @@ class MongoPostRepository extends KindScopedRepositorySupport<Post>
   @Override
   public Optional<Post> findById(String id) {
     return findValueById(id);
+  }
+
+  @Override
+  public List<Post> findAllById(Collection<String> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return List.of();
+    }
+    return find(Query.query(Criteria.where("id").in(ids)));
   }
   @Override
   public void delete(Post post) {

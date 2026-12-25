@@ -364,6 +364,16 @@ class SecurityConfigTest {
         matcher -> matcher.matches(request("POST", "/ap/inbox"))));
   }
 
+  @Test
+  void publicMatchers_whenVoidBookmarksRequested_requiresAuthentication() throws Exception {
+    assertFalse(publicMatchers().stream().anyMatch(
+        matcher -> matcher.matches(request("GET", "/api/posts/2026-07-29/bookmarks"))));
+    assertFalse(publicMatchers().stream().anyMatch(
+        matcher -> matcher.matches(request("PUT", "/api/posts/2026-07-29/p1/bookmark"))));
+    assertFalse(publicMatchers().stream().anyMatch(
+        matcher -> matcher.matches(request("DELETE", "/api/posts/2026-07-29/p1/bookmark"))));
+  }
+
   private MockHttpServletRequest request(String method, String path) {
     var request = new MockHttpServletRequest(method, path);
     request.setServletPath(path);

@@ -1,3 +1,4 @@
+import { attachComposerAutocomplete } from './composer-autocomplete.js';
 import { composerPreviewMarkup, composerPreviewModel } from './composer-preview.js';
 import { sanitize } from './util.js';
 
@@ -98,9 +99,11 @@ export function initComposer({ selectors, maxLength = 280, isLoggedIn, onSubmit 
   textarea?.addEventListener('input', updateCounter);
   textarea?.addEventListener('keydown', handleKeydown);
   button?.addEventListener('click', handleSubmit);
+  const autocomplete = attachComposerAutocomplete(textarea);
 
   return {
     destroy() {
+      autocomplete.destroy();
       textarea?.removeEventListener('input', updateCounter);
       textarea?.removeEventListener('keydown', handleKeydown);
       button?.removeEventListener('click', handleSubmit);
