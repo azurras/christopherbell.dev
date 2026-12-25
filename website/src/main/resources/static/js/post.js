@@ -207,7 +207,7 @@ function showReplyComposer(viewer) {
     } else {
       meta.textContent = currentPost?.expiresOn
         ? 'Replies add 24 hours to the entire thread.'
-        : 'Share a reply in this thread.';
+        : '';
     }
   }
 

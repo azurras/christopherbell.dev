@@ -223,10 +223,6 @@
     padding: 0.85rem;
 }
 
-.composer-preview-empty {
-    color: var(--cb-ink-muted);
-}
-
 .composer-preview-label {
     color: var(--cb-accent);
     font-size: 0.74rem;

@@ -562,6 +562,8 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString("https://www.christopherbell.dev/p/post-123")))
         .andExpect(content().string(containsString("@alice in the Void")))
         .andExpect(content().string(containsString("Hello &amp; goodbye &lt;script&gt;")))
+        .andExpect(content().string(containsString("class=\"thread-status-pill is-live d-none\" id=\"threadStatus\"")))
+        .andExpect(content().string(containsString("id=\"replyComposerMeta\"")))
         .andExpect(content().string(not(containsString("Share a reply in this thread."))))
         .andExpect(content().string(not(containsString("Replies add 24 hours"))))
         .andExpect(content().string(not(containsString("<script>alert('no')</script>"))));
