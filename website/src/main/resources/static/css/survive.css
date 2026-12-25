@@ -403,11 +403,71 @@ body.survive-page {
 .survive-world[data-active] .survive-game-log { position: absolute; z-index: 4; bottom: .6rem; left: .6rem; width: min(28rem, 57%); }
 .survive-world[data-active] .survive-game-log[data-expanded="true"] { z-index: 7; width: min(38rem, calc(100% - 1.2rem)); }
 .survive-world[data-active] .survive-game-vitals { position: absolute; z-index: 4; bottom: .6rem; right: .6rem; max-width: 37%; }
-.survive-world:not([data-active]) :is(.survive-command-window, .survive-game-vitals) { display: none; }
+.survive-world:not([data-active]) :is(.survive-command-window, .survive-game-vitals, .survive-minimap) { display: none; }
 .survive-world:not([data-active]) :is(.survive-main-menu, .survive-game-log) { margin: .6rem; }
-.survive-world-combat { position: absolute; top: .65rem; left: .65rem; width: min(300px, calc(100% - 8rem)); display: grid; gap: .2rem; padding: .42rem .65rem; color: #f4f6ff; background: var(--window-fill); border: 2px ridge var(--window-edge); border-radius: .28rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .20), 0 4px 14px rgba(0, 0, 0, .62); backdrop-filter: blur(4px); z-index: 3; pointer-events: none; font-size: .8rem; text-shadow: 0 1px 2px #000c; }
+.survive-minimap {
+  position: absolute;
+  top: .6rem;
+  left: .6rem;
+  z-index: 5;
+  display: grid;
+  gap: .3rem;
+  padding: .38rem .48rem;
+  color: #f4f6ff;
+  background: var(--window-fill);
+  border: 2px ridge var(--window-edge);
+  border-radius: .35rem;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 4px 14px rgba(0, 0, 0, .58);
+  font-variant-numeric: tabular-nums;
+}
+.survive-minimap-header { display: flex; align-items: center; gap: .38rem; font-size: .74rem; }
+.survive-minimap-grid { color: #ffe39e; letter-spacing: .04em; min-width: 2.1rem; }
+.survive-minimap-heading { color: #9ed7ff; font-weight: 700; min-width: 1.4rem; }
+.survive-world .survive-minimap-toggle {
+  min-height: 1.45rem;
+  padding: .08rem .4rem;
+  border: 1px solid #8a9bc2;
+  border-radius: .2rem;
+  background: #273960;
+  color: #f2f4ff;
+  font-size: .68rem;
+}
+.survive-minimap-body { width: 6.4rem; height: 6.4rem; }
+.survive-minimap-radar { display: block; width: 100%; height: 100%; }
+.survive-minimap-ring { fill: rgba(9, 18, 42, .86); stroke: #8aa4d4; stroke-width: 1.8; }
+.survive-minimap-inner-ring { fill: none; stroke: rgba(138, 164, 212, .32); stroke-width: .9; stroke-dasharray: 2 3; }
+.survive-minimap-axis { stroke: rgba(138, 164, 212, .25); stroke-width: .8; }
+.survive-minimap-cardinal { fill: #dbe6ff; font-size: 9px; font-weight: 700; }
+.survive-minimap-player-arrow { fill: #65e1ff; stroke: #0a1428; stroke-width: 1; }
+.survive-minimap-blip.is-camp { fill: #f5d27a; stroke: #2b220e; stroke-width: .8; }
+.survive-minimap-blip.is-landmark { fill: #9fb8d8; opacity: .78; }
+.survive-minimap-blip.is-passive { fill: #8ae89c; }
+.survive-minimap-blip.is-hostile { fill: #ff9c5a; stroke: #261005; stroke-width: .7; }
+.survive-minimap-blip.is-player { fill: #dbe8ff; stroke: #102040; stroke-width: .7; }
+.survive-minimap-blip.is-party { fill: #4ce8ff; stroke: #092430; stroke-width: .9; }
+.survive-minimap-blip.is-enemy { fill: #ff5b57; stroke: #fff0b8; stroke-width: 1; }
+.survive-world-combat { position: absolute; top: 3.75rem; left: 50%; transform: translateX(-50%); width: min(300px, calc(100% - 16rem)); display: grid; gap: .2rem; padding: .42rem .65rem; color: #f4f6ff; background: var(--window-fill); border: 2px ridge var(--window-edge); border-radius: .28rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .20), 0 4px 14px rgba(0, 0, 0, .62); backdrop-filter: blur(4px); z-index: 3; pointer-events: none; font-size: .8rem; text-shadow: 0 1px 2px #000c; }
 .survive-world-combat strong { color: #ffe39e; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
 .survive-world-combat meter { width: 100%; height: .62rem; accent-color: #e65d4f; }
+.survive-world-damage-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.survive-damage-popup {
+  position: absolute;
+  transform: translate(-50%, -210%);
+  color: #ffe899;
+  font-size: 1.05rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 3px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000;
+  animation: survive-damage-float 1.1s ease-out forwards;
+}
+@keyframes survive-damage-float {
+  0% { opacity: 0; transform: translate(-50%, -180%) scale(.92); }
+  14% { opacity: 1; transform: translate(-50%, -235%) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -330%) scale(.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .survive-damage-popup { animation: none; opacity: 1; transform: translate(-50%, -250%); }
+}
 .survive-world-enemy-marker { position: absolute; transform: translate(-50%, -100%); padding: .18rem .4rem; color: #ffaaa0; background: transparent; border: 0; font-size: .84rem; font-weight: 800; white-space: nowrap; z-index: 2; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 5px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000; }
 .survive-world button.survive-world-enemy-marker { background: transparent; border: 0; color: #ffaaa0; pointer-events: auto; min-height: 1.6rem; }
 .survive-world-enemy-marker[aria-pressed="true"] { color: #fff4b8; outline: 0; filter: drop-shadow(0 0 6px #ff7b6acc); }
@@ -421,6 +481,8 @@ body.survive-page {
 @media (max-width: 600px) {
   .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; }
   .survive-clock .survive-badge { display: none; }
+  .survive-minimap-body { width: 4.8rem; height: 4.8rem; }
+  .survive-world-combat { top: 8.9rem; left: 50%; transform: translateX(-50%); width: min(300px, calc(100% - 1.2rem)); }
   .survive-world[data-active] .survive-game-log { width: calc(100% - 1.2rem); bottom: .6rem; }
   .survive-world[data-active] .survive-game-vitals { bottom: 7.8rem; max-width: calc(100% - 1.2rem); min-width: 10.5rem; }
   .survive-world[data-active] .survive-command-window { bottom: 7.8rem; }

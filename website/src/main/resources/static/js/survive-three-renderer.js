@@ -63,6 +63,41 @@ export const PHASE_LIGHTING = Object.freeze({
   }),
 });
 
+const RGB_FIELDS = ['skyTop', 'skyHorizon', 'cloudColor', 'sunColor', 'hemiSky', 'hemiGround', 'fogColor'];
+const SCALAR_FIELDS = ['sunIntensity', 'hemiIntensity', 'fogDensity', 'exposure', 'fireIntensity', 'brazierIntensity', 'lanternIntensity', 'stars'];
+const LIGHTING_TRANSITION_SECONDS = 1.8;
+
+function blendHexColor(from, to, alpha) {
+  const fr = (from >> 16) & 0xff;
+  const fg = (from >> 8) & 0xff;
+  const fb = from & 0xff;
+  const tr = (to >> 16) & 0xff;
+  const tg = (to >> 8) & 0xff;
+  const tb = to & 0xff;
+  const r = Math.round(fr + (tr - fr) * alpha);
+  const g = Math.round(fg + (tg - fg) * alpha);
+  const b = Math.round(fb + (tb - fb) * alpha);
+  return ((r << 16) | (g << 8) | b) >>> 0;
+}
+
+/** Blend two phase lighting presets, returning integer 0xRRGGBB colors, scalars, and sunDir. */
+export function blendPhaseLighting(from, to, t, out = {}) {
+  const alpha = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 1));
+  const target = out;
+  for (const field of RGB_FIELDS) {
+    target[field] = alpha <= 0 ? from[field] : alpha >= 1 ? to[field] : blendHexColor(from[field], to[field], alpha);
+  }
+  for (const field of SCALAR_FIELDS) {
+    target[field] = alpha <= 0 ? from[field] : alpha >= 1 ? to[field] : from[field] + (to[field] - from[field]) * alpha;
+  }
+  const sunDir = Array.isArray(target.sunDir) && target.sunDir.length === 3 ? target.sunDir : [0, 0, 0];
+  sunDir[0] = alpha <= 0 ? from.sunDir[0] : alpha >= 1 ? to.sunDir[0] : from.sunDir[0] + (to.sunDir[0] - from.sunDir[0]) * alpha;
+  sunDir[1] = alpha <= 0 ? from.sunDir[1] : alpha >= 1 ? to.sunDir[1] : from.sunDir[1] + (to.sunDir[1] - from.sunDir[1]) * alpha;
+  sunDir[2] = alpha <= 0 ? from.sunDir[2] : alpha >= 1 ? to.sunDir[2] : from.sunDir[2] + (to.sunDir[2] - from.sunDir[2]) * alpha;
+  target.sunDir = sunDir;
+  return target;
+}
+
 /** Detect safe WebGL2 HalfFloat render target support without triggering framebuffer warnings. */
 export function supportsHalfFloatBloom(renderer) {
   return Boolean(
@@ -266,6 +301,11 @@ export function createThreeWorldRenderer(canvas) {
   let lastWidth = 0;
   let lastHeight = 0;
   let disposed = false;
+  let activePhase = null;
+  let transitionStartedAt = null;
+  const transitionFrom = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
+  let transitionTo = PHASE_LIGHTING.DAY;
+  const blendedPreset = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
 
   function ensureSize() {
     const pixelBudgetRatio = Math.sqrt(1800000 / Math.max(1, canvas.clientWidth * canvas.clientHeight));
@@ -334,8 +374,36 @@ export function createThreeWorldRenderer(canvas) {
       camera.lookAt(position.x, elevation + (wideView ? 1.65 : 1.38), position.z);
 
       const matrix = cameraMatrix(position, yaw, aspectRatio, elevation, cameraZoom, groundHeight);
-      const preset = PHASE_LIGHTING[state?.phase] ?? PHASE_LIGHTING.DAY;
+      const phaseName = PHASE_LIGHTING[state?.phase] ? state.phase : 'DAY';
+      const targetPreset = PHASE_LIGHTING[phaseName];
       const animate = Boolean(position.animate);
+
+      if (phaseName !== activePhase) {
+        if (activePhase === null || !animate) {
+          blendPhaseLighting(targetPreset, targetPreset, 1, blendedPreset);
+          blendPhaseLighting(targetPreset, targetPreset, 1, transitionFrom);
+          transitionTo = targetPreset;
+          transitionStartedAt = null;
+        } else {
+          blendPhaseLighting(blendedPreset, blendedPreset, 1, transitionFrom);
+          transitionTo = targetPreset;
+          transitionStartedAt = animationSeconds;
+        }
+        activePhase = phaseName;
+      }
+
+      if (transitionStartedAt !== null) {
+        if (!animate) {
+          blendPhaseLighting(transitionTo, transitionTo, 1, blendedPreset);
+          transitionStartedAt = null;
+        } else {
+          const linear = Math.min(1, Math.max(0, (animationSeconds - transitionStartedAt) / LIGHTING_TRANSITION_SECONDS));
+          const eased = linear * linear * (3 - 2 * linear);
+          blendPhaseLighting(transitionFrom, transitionTo, eased, blendedPreset);
+          if (linear >= 1) transitionStartedAt = null;
+        }
+      }
+      const preset = blendedPreset;
 
       fog.color.setHex(preset.fogColor);
       fog.density = preset.fogDensity;

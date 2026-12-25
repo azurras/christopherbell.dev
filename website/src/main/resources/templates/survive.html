@@ -44,6 +44,26 @@
               <time id="surviveCalendar"></time>
               <span id="surviveStatus" class="survive-badge"></span>
             </div>
+            <section id="surviveMinimap" class="survive-minimap" aria-label="Area radar" data-collapsed="false">
+              <div class="survive-minimap-header">
+                <strong id="surviveMinimapGrid" class="survive-minimap-grid">E-5</strong>
+                <span id="surviveMinimapHeading" class="survive-minimap-heading">N</span>
+                <button type="button" id="surviveMinimapToggle" class="survive-minimap-toggle" aria-expanded="true" aria-controls="surviveMinimapBody" aria-keyshortcuts="M" title="Toggle radar (M)">Radar</button>
+              </div>
+              <div id="surviveMinimapBody" class="survive-minimap-body">
+                <svg class="survive-minimap-radar" viewBox="-52 -52 104 104" role="img" aria-label="Nearby landmarks, players, and creatures">
+                  <circle cx="0" cy="0" r="49" class="survive-minimap-ring" />
+                  <circle cx="0" cy="0" r="24" class="survive-minimap-inner-ring" />
+                  <line x1="0" y1="-49" x2="0" y2="49" class="survive-minimap-axis" />
+                  <line x1="-49" y1="0" x2="49" y2="0" class="survive-minimap-axis" />
+                  <text x="0" y="-39" text-anchor="middle" class="survive-minimap-cardinal">N</text>
+                  <g id="surviveMinimapBlips"></g>
+                  <g id="surviveMinimapPlayer" transform="rotate(0)">
+                    <path d="M0 -5.5 L3.8 4 L0 2 L-3.8 4 Z" class="survive-minimap-player-arrow" />
+                  </g>
+                </svg>
+              </div>
+            </section>
             <div id="surviveWorldLabels" class="survive-world-labels" aria-hidden="true"></div>
             <div id="surviveWorldCombat" class="survive-world-combat" role="status" hidden>
               <strong id="surviveWorldCombatTitle">Animal nearby</strong>
@@ -51,6 +71,7 @@
               <meter id="surviveWorldEnemyMeter" min="0" max="5" value="5" aria-label="Enemy health"></meter>
             </div>
             <button type="button" id="surviveWorldEnemyMarker" class="survive-world-enemy-marker" aria-pressed="false" hidden></button>
+            <div id="surviveWorldDamageLayer" class="survive-world-damage-layer" aria-hidden="true"></div>
             <span id="surviveFishingCue" class="survive-world-label is-passive" role="status" hidden></span>
             <div class="survive-command-window">
               <button type="button" id="surviveCommandButton" aria-controls="surviveWorldActions" aria-expanded="false" aria-keyshortcuts="Enter" hidden>Commands</button>

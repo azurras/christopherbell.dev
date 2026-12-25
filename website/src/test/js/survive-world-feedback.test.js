@@ -39,3 +39,58 @@ test('the combat HUD shows current target state and clears when the encounter en
   assert.equal(combat.hidden, true);
   assert.equal(marker.hidden, true);
 });
+
+test('floating damage popups spawn once per enemyHealth drop and clear on combat end or dispose', context => {
+  let now = 5000;
+  context.mock.method(Date, 'now', () => now);
+  const nodes = new Map();
+  function createNode() {
+    const node = {
+      hidden: false,
+      style: {},
+      textContent: '',
+      className: '',
+      children: [],
+      appendChild(child) { this.children.push(child); },
+      replaceChildren(...items) { this.children = items; },
+      remove() {
+        const layer = nodes.get('surviveWorldDamageLayer');
+        if (layer) layer.children = layer.children.filter(item => item !== node);
+      },
+    };
+    return node;
+  }
+  const documentRoot = {
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, createNode());
+      return nodes.get(id);
+    },
+    createElement: createNode,
+  };
+  const feedback = createWorldFeedback(documentRoot);
+  const layer = documentRoot.getElementById('surviveWorldDamageLayer');
+
+  feedback.acceptState({ status: 'COMBAT', survivorId: 's1', enemy: 'WOLF', enemyHealth: 8, nextStrikeAt: 'scheduled' });
+  assert.equal(layer.children.length, 0);
+
+  const hitState = { status: 'COMBAT', survivorId: 's1', enemy: 'WOLF', enemyHealth: 5, nextStrikeAt: 'scheduled' };
+  feedback.acceptState(hitState);
+  assert.equal(layer.children.length, 1);
+  assert.equal(layer.children[0].textContent, '-3');
+
+  feedback.acceptState(hitState);
+  feedback.acceptState({ ...hitState });
+  assert.equal(layer.children.length, 1, 'repeated identical health updates must not duplicate popups');
+
+  feedback.draw(() => ({ x: 0.2, y: 0.1, visible: true }), { x: 0, z: -3 });
+  assert.equal(layer.children[0].style.left, '60%');
+
+  now += 1200;
+  feedback.draw(() => ({ x: 0.2, y: 0.1, visible: true }), { x: 0, z: -3 });
+  assert.equal(layer.children.length, 0);
+
+  feedback.acceptState({ status: 'COMBAT', survivorId: 's1', enemy: 'WOLF', enemyHealth: 2, nextStrikeAt: 'scheduled' });
+  assert.equal(layer.children.length, 1);
+  feedback.dispose();
+  assert.equal(layer.children.length, 0);
+});
