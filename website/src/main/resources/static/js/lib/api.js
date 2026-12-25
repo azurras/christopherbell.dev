@@ -167,6 +167,7 @@ export const API = {
     unreadCount: '/api/notifications/2025-09-14/unread-count',
     preferences: '/api/notifications/2025-09-14/preferences',
     markRead: (id) => `/api/notifications/2025-09-14/${encodeURIComponent(id)}/read`,
+    stream: '/api/notifications/2026-07-29/stream',
   },
   sharedFolder: {
     folders: '/api/shared-folder/2026-07-17/folders',
@@ -292,6 +293,8 @@ export const API = {
     archiveConversation: (username) =>
       `/api/messages/2026-07-26/conversation/${encodeURIComponent(username)}/archive`,
     stream: '/api/messages/2026-07-29/stream',
+    typing: (username) =>
+      `/api/messages/2026-07-29/conversation/${encodeURIComponent(username)}/typing`,
   },
   whatsForLunch: {
     restaurants: '/api/whatsforlunch/restaurant/2025-09-12',

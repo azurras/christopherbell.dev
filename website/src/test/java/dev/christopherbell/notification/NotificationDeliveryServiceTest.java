@@ -191,7 +191,37 @@ class NotificationDeliveryServiceTest {
         accountRepository,
         notificationPreferenceService,
         fanoutGuard,
+        org.mockito.Mockito.mock(dev.christopherbell.notification.stream.NotificationStreamService.class),
         Clock.fixed(Instant.parse("2026-07-26T12:00:00Z"), ZoneOffset.UTC));
+  }
+
+  @Test
+  @DisplayName("Stream publish failure does not fail notification delivery or release permit")
+  void delivery_whenStreamFails_doesNotReleasePermit() {
+    var failingStream = org.mockito.Mockito.mock(
+        dev.christopherbell.notification.stream.NotificationStreamService.class);
+    org.mockito.Mockito.doThrow(new IllegalStateException("stream broken"))
+        .when(failingStream).publishCreated(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    var permit = new NotificationDeliveryPermit("claim", "rate");
+    when(notificationPreferenceService.shouldDeliver("recipient", NotificationType.LIKE))
+        .thenReturn(true);
+    when(fanoutGuard.tryAcquire(any(NotificationEventIdentity.class), any(Instant.class)))
+        .thenReturn(Optional.of(permit));
+    var service = new NotificationDeliveryService(
+        notificationRepository,
+        accountRepository,
+        notificationPreferenceService,
+        fanoutGuard,
+        failingStream,
+        Clock.fixed(Instant.parse("2026-07-26T12:00:00Z"), ZoneOffset.UTC));
+    var actor = Account.builder().id("actor").username("liker").build();
+    var recipient = Account.builder().id("recipient").username("writer").build();
+    var post = Post.builder().id("post-1").accountId("recipient").text("hello").build();
+
+    service.createPostLikeNotification(post, actor, recipient);
+
+    verify(notificationRepository).save(any(Notification.class));
+    verify(fanoutGuard, never()).release(permit);
   }
 
   @Test

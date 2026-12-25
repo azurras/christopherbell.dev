@@ -261,6 +261,20 @@ public class MessageServiceTest {
         "self", "other:self", Set.of("self", "other"));
   }
 
+  @Test
+  void notifyTyping_rejectsSuspendedRecipientAndSelfWithoutWriting() throws Exception {
+    var self = Account.builder().id("self").username("chris").status(AccountStatus.ACTIVE).build();
+    var suspended = Account.builder().id("sus").username("bad").status(AccountStatus.SUSPENDED).build();
+    when(permissionService.getSelfId()).thenReturn("self");
+    when(accountRepository.findById("self")).thenReturn(Optional.of(self));
+    when(accountRepository.findByUsername("bad")).thenReturn(Optional.of(suspended));
+    when(accountRepository.findByUsername("chris")).thenReturn(Optional.of(self));
+
+    assertThrows(InvalidRequestException.class, () -> service().notifyTyping("bad"));
+    assertThrows(InvalidRequestException.class, () -> service().notifyTyping("chris"));
+    verify(messageRepository, never()).save(any());
+  }
+
   private MessageService service() {
     return new MessageService(
         new MessageDeliveryService(

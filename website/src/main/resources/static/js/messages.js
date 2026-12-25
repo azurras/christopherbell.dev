@@ -11,8 +11,82 @@ let conversationSelectionGeneration = 0;
 let messageDraftGeneration = 0;
 let suggestionTimer = null;
 let suggestionRequest = null;
+let typingIndicatorTimer = null;
+let lastTypingPingMs = 0;
 const MESSAGE_SUGGESTION_LIMIT = 8;
 const MESSAGE_SUGGESTION_DEBOUNCE_MS = 200;
+const TYPING_PING_INTERVAL_MS = 2500;
+const TYPING_INDICATOR_TTL_MS = 3500;
+
+export function shouldSendTypingPing(lastSentMs, nowMs, intervalMs = TYPING_PING_INTERVAL_MS) {
+  if (!Number.isFinite(nowMs)) {
+    return false;
+  }
+  return !Number.isFinite(lastSentMs) || lastSentMs <= 0 || (nowMs - lastSentMs) >= intervalMs;
+}
+
+export function applyConversationReadEvent(threadItems, event) {
+  const current = Array.isArray(threadItems) ? [...threadItems] : [];
+  const readIds = new Set(Array.isArray(event?.messageIds) ? event.messageIds : []);
+  if (!readIds.size) {
+    return { items: current, changed: false };
+  }
+  let changed = false;
+  const updated = current.map(item => {
+    if (!item?.id || !readIds.has(item.id) || item.read) {
+      return item;
+    }
+    changed = true;
+    return { ...item, read: true };
+  });
+  return { items: updated, changed };
+}
+
+function clearTypingIndicator() {
+  if (typingIndicatorTimer !== null && typeof window?.clearTimeout === 'function') {
+    window.clearTimeout(typingIndicatorTimer);
+  }
+  typingIndicatorTimer = null;
+  const indicator = document.getElementById('typingIndicator');
+  if (indicator) {
+    indicator.textContent = '';
+    indicator.classList.add('d-none');
+  }
+}
+
+function showTypingIndicator(username) {
+  const indicator = document.getElementById('typingIndicator');
+  if (!indicator || !username) {
+    return;
+  }
+  indicator.textContent = `@${username} is typing...`;
+  indicator.classList.remove('d-none');
+  if (typingIndicatorTimer !== null && typeof window?.clearTimeout === 'function') {
+    window.clearTimeout(typingIndicatorTimer);
+  }
+  if (typeof window?.setTimeout === 'function') {
+    typingIndicatorTimer = window.setTimeout(() => clearTypingIndicator(), TYPING_INDICATOR_TTL_MS);
+  }
+}
+
+function maybeSendTypingPing() {
+  if (!ACTIVE_USERNAME) {
+    return;
+  }
+  const now = Date.now();
+  if (!shouldSendTypingPing(lastTypingPingMs, now, TYPING_PING_INTERVAL_MS)) {
+    return;
+  }
+  lastTypingPingMs = now;
+  const target = ACTIVE_USERNAME;
+  void fetchJson(API.messages.typing(target), {
+    method: 'POST',
+    headers: authHeaders(),
+    body: '{}',
+  }).catch(() => {
+    // Typing indicator is ephemeral and best-effort.
+  });
+}
 
 function sameHandle(first, second) {
   if (!first || !second) {
@@ -289,6 +363,7 @@ function renderMessages(messages, scrollToEnd = true) {
         <div class="message-bubble-meta">
           <span>${message.mine ? 'You' : `@${sanitize(message.senderUsername || ACTIVE_USERNAME || 'user')}`}</span>
           <time>${formatWhen(message.createdOn)}</time>
+          ${message.mine && message.read ? '<span class="message-seen-label">Seen</span>' : ''}
         </div>
         <p></p>
       </div>`;
@@ -329,6 +404,8 @@ async function openConversation(username) {
   }
   clearAlert();
   clearRecipientSuggestions();
+  clearTypingIndicator();
+  lastTypingPingMs = 0;
   const selectedUsername = username.trim().replace(/^@/, '');
   const selectionGeneration = ++conversationSelectionGeneration;
   ACTIVE_USERNAME = selectedUsername;
@@ -438,6 +515,8 @@ async function archiveActiveConversation() {
     clearedGeneration = ++conversationSelectionGeneration;
     ACTIVE_USERNAME = null;
     THREAD_STATE = { items: [], nextCursor: null };
+    clearTypingIndicator();
+    lastTypingPingMs = 0;
     document.getElementById('messageForm')?.classList.add('d-none');
     document.getElementById('conversationProfileLink')?.classList.add('d-none');
     const title = document.getElementById('conversationTitle');
@@ -515,6 +594,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('messageText')?.addEventListener('input', () => {
     messageDraftGeneration += 1;
     updateCounter();
+    maybeSendTypingPing();
   });
   document.getElementById('recipientHandle')?.addEventListener('input', (event) => {
     scheduleRecipientSuggestionLoad(event.target.value);
@@ -559,6 +639,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           CONVERSATIONS = result.conversations;
           renderConversations();
           if (result.activeMatch && !result.duplicate) {
+            if (!event?.message?.mine) {
+              clearTypingIndicator();
+            }
             THREAD_STATE = { ...THREAD_STATE, items: result.threadItems };
             const shouldScroll = Boolean(event?.message?.mine) || isNearBottom;
             renderMessages(THREAD_STATE.items, shouldScroll);
@@ -578,6 +661,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             dispatchNotificationsChanged();
           }
         },
+        'conversation-read': (event) => {
+          if (!sameHandle(event?.conversationWith, ACTIVE_USERNAME)) {
+            return;
+          }
+          const updated = applyConversationReadEvent(THREAD_STATE.items, event);
+          if (updated.changed) {
+            THREAD_STATE = { ...THREAD_STATE, items: updated.items };
+            renderMessages(THREAD_STATE.items, false);
+          }
+        },
+        'typing': (event) => {
+          if (sameHandle(event?.conversationWith, ACTIVE_USERNAME)) {
+            showTypingIndicator(event.conversationWith);
+          }
+        },
         'conversation-archived': (event) => {
           const result = applyConversationArchivedEvent({
             conversations: CONVERSATIONS,
@@ -590,6 +688,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             conversationSelectionGeneration += 1;
             ACTIVE_USERNAME = null;
             THREAD_STATE = { items: [], nextCursor: null };
+            clearTypingIndicator();
             document.getElementById('messageForm')?.classList.add('d-none');
             document.getElementById('conversationProfileLink')?.classList.add('d-none');
             const title = document.getElementById('conversationTitle');

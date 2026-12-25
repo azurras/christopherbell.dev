@@ -83,6 +83,17 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchers_keepNotificationStreamAndTypingPrivate() throws Exception {
+    var matchers = publicMatchers();
+    var notificationStream = "/api/notifications/2026-07-29/stream";
+    var typing = "/api/messages/2026-07-29/conversation/bob/typing";
+
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", notificationStream))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", typing))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", typing))));
+  }
+
+  @Test
   @DisplayName("WFL ZIP nearby endpoint is public")
   void publicMatchers_whenWflZipNearbyRequested_matchesWithoutAuthentication() throws Exception {
     var path = "/api/whatsforlunch/restaurant/2026-05-17/nearby/zip/78701";

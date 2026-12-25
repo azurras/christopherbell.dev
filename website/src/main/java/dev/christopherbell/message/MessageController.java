@@ -2,6 +2,7 @@ package dev.christopherbell.message;
 
 import static dev.christopherbell.libs.api.APIVersion.V20250914;
 import static dev.christopherbell.libs.api.APIVersion.V20260726;
+import static dev.christopherbell.libs.api.APIVersion.V20260729;
 
 import dev.christopherbell.libs.api.model.Response;
 import dev.christopherbell.message.model.ConversationSummary;
@@ -99,5 +100,13 @@ public class MessageController {
         .payload(archiveResult)
         .success(true)
         .build());
+  }
+
+  @PostMapping(value = V20260729 + "/conversation/{username}/typing")
+  @PreAuthorize("@permissionService.hasAuthority('USER')")
+  public ResponseEntity<Void> notifyTyping(@PathVariable("username") String otherUsername)
+      throws Exception {
+    messageService.notifyTyping(otherUsername);
+    return ResponseEntity.noContent().build();
   }
 }

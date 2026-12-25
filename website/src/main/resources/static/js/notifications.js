@@ -5,6 +5,7 @@
  * three most recent items in its dropdown.
  */
 import { API } from './lib/api.js';
+import { connectEventStream } from './lib/sse.js';
 import { authHeaders, fetchJson, formatWhen, getAuthToken, loginRedirectUrl, sanitize } from './lib/util.js';
 import {
   notificationPreferencePayload,
@@ -24,6 +25,35 @@ const settingsStatus = document.getElementById('notificationSettingsStatus');
 const loadMoreButton = document.getElementById('loadMoreNotifications');
 const markAllReadButton = document.getElementById('markAllNotificationsRead');
 const notificationState = { items: [], nextCursor: null, loading: false };
+
+export function applyNotificationStreamEvent(items, event) {
+  const current = Array.isArray(items) ? [...items] : [];
+  if (!event?.type) {
+    return { items: current, changed: false };
+  }
+  if (event.type === 'notification-created' && event.notification?.id) {
+    if (current.some(item => item.id === event.notification.id)) {
+      return { items: current, changed: false };
+    }
+    return { items: [event.notification, ...current], changed: true };
+  }
+  if (event.type === 'notification-read' && event.notificationId) {
+    let changed = false;
+    const updated = current.map(item => {
+      if (item.id !== event.notificationId || item.read) {
+        return item;
+      }
+      changed = true;
+      return { ...item, read: true };
+    });
+    return { items: updated, changed };
+  }
+  if (event.type === 'notifications-read-all') {
+    const updated = current.map(item => ({ ...item, read: true }));
+    return { items: updated, changed: current.some(item => !item.read) };
+  }
+  return { items: current, changed: false };
+}
 
 function showError(message) {
   if (!alertBox) {
@@ -220,4 +250,22 @@ async function markAllRead() {
 loadMoreButton?.addEventListener('click', () => loadNotifications(notificationState.nextCursor));
 markAllReadButton?.addEventListener('click', markAllRead);
 
-document.addEventListener('DOMContentLoaded', () => loadNotifications());
+document.addEventListener('DOMContentLoaded', () => {
+  void loadNotifications();
+  if (page && getAuthToken()) {
+    const handleStreamEvent = (event) => {
+      const outcome = applyNotificationStreamEvent(notificationState.items, event);
+      if (outcome.changed) {
+        notificationState.items = outcome.items;
+        renderNotifications(notificationState.items);
+      }
+    };
+    connectEventStream(API.notifications.stream, {
+      events: {
+        'notification-created': handleStreamEvent,
+        'notification-read': handleStreamEvent,
+        'notifications-read-all': handleStreamEvent,
+      },
+    });
+  }
+});

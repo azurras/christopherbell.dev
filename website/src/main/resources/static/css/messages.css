@@ -694,3 +694,18 @@
         width: min(90%, 620px);
     }
 }
+
+.message-typing-indicator {
+    min-height: 1.3rem;
+    padding: 0.25rem 0.65rem 0;
+    color: var(--cb-ink-muted);
+    font-size: 0.8rem;
+    font-style: italic;
+}
+
+.message-seen-label {
+    margin-left: 0.5rem;
+    color: var(--cb-accent);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
