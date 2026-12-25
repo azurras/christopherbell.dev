@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="Christopher Bell" />
     <meta name="keywords" content="cbell,void" />
-    <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Void', ${postExpirationEnabled ? 'Nothing lasts unless people care. Every post begins with 24 hours. Keep it alive or let it disappear.' : 'Drop a thought into the Void. Post, reply, and follow conversations on christopherbell.dev.'}, 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
+    <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Void', ${postExpirationEnabled ? 'Nothing lasts unless people care. Every post begins with 24 hours. Keep it alive or let it disappear.' : 'Posts, replies, and conversations in the Void on christopherbell.dev.'}, 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
     <title>CB | Void</title>
 
     <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
@@ -18,9 +18,9 @@
     <main class="site-main" role="main">
         <section class="site-hero site-hero-void" aria-labelledby="voidTitle">
             <div class="container">
-                <p class="home-kicker" th:text="${postExpirationEnabled ? 'The temporary social feed' : 'The Void'}">The Void</p>
-                <h1 id="voidTitle" th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'Send a signal into the Void.'}">Send a signal into the Void.</h1>
-                <p th:text="${postExpirationEnabled ? 'Every post begins with 24 hours. Keep it alive or let it disappear.' : 'Post thoughts, reply to threads, and like what resonates. Everything you share stays here.'}">Post thoughts, reply to threads, and like what resonates. Everything you share stays here.</p>
+                <p class="home-kicker" th:if="${postExpirationEnabled}">The temporary social feed</p>
+                <h1 id="voidTitle" th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'Void'}">Void</h1>
+                <p th:if="${postExpirationEnabled}">Every post begins with 24 hours. Keep it alive or let it disappear.</p>
                 <ol class="void-rules" aria-label="How Void works" th:if="${postExpirationEnabled}">
                     <li>Every thread starts with 24 hours.</li>
                     <li>Each keep-alive adds 24 hours.</li>
@@ -34,18 +34,14 @@
                 <div id="composer" class="feed-shell">
                     <div class="card feed-composer-card">
                         <div class="card-body">
-                            <div class="feed-composer-heading">
-                                <div>
-                                    <p class="home-kicker mb-1">Broadcast</p>
-                                    <h2>Share something</h2>
-                                </div>
-                                <small id="charCount" class="composer-count">0 / 280</small>
-                            </div>
-                            <textarea id="postText" class="form-control feed-composer-input" rows="4" placeholder="Drop a thought into the Void. Mention people with @username."></textarea>
+                            <textarea id="postText" class="form-control feed-composer-input" rows="4" placeholder="What's on your mind?"></textarea>
                             <div id="composerPreview" class="composer-preview-shell" aria-live="polite"></div>
                             <div class="feed-composer-actions">
-                                <span class="composer-hint">Cmd/Ctrl + Enter posts</span>
-                                <button id="postBtn" class="btn btn-dark" type="button">Post</button>
+                                <span class="composer-hint">Cmd/Ctrl + Enter</span>
+                                <div class="d-flex align-items-center gap-3">
+                                    <small id="charCount" class="composer-count">0 / 280</small>
+                                    <button id="postBtn" class="btn btn-dark" type="button">Post</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -54,8 +50,8 @@
                     <div class="card">
                         <div class="card-body d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
                             <div>
-                                <h2 class="h5 mb-1">Join the conversation</h2>
-                                <p class="mb-0 text-muted" th:text="${postExpirationEnabled ? 'Sign in or create an account to post, reply, and keep threads alive.' : 'Sign in or create an account to post, reply, and like threads.'}">Sign in or create an account to post, reply, and like threads.</p>
+                                <h2 class="h5 mb-1">Sign in to post</h2>
+                                <p class="mb-0 text-muted" th:text="${postExpirationEnabled ? 'Sign in or create an account to post, reply, and keep threads alive.' : 'Sign in or create an account to post, reply, and like.'}">Sign in or create an account to post, reply, and like.</p>
                             </div>
                             <div class="d-flex gap-2 flex-shrink-0">
                                 <a href="/login?redirect=/void" class="btn btn-primary text-nowrap">Sign in</a>

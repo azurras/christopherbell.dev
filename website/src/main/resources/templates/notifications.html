@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Notifications', 'Your latest Void signals on christopherbell.dev.', 'https://www.christopherbell.dev/notifications', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
+  <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Notifications', 'Your notifications on christopherbell.dev.', 'https://www.christopherbell.dev/notifications', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
   <title>Notifications</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/messages.css" th:href="@{/css/messages.css}"/>
@@ -15,11 +15,8 @@
       <div class="void-messages-container">
         <header class="void-messages-header">
           <div>
-            <p class="thread-label">Signal log</p>
             <h1 id="notificationsTitle">Notifications</h1>
-            <p>Mentions, likes, comments, messages, and lunch invites from the Void.</p>
           </div>
-          <span class="thread-status-pill is-live">Live while open</span>
         </header>
 
         <div id="notificationsAlert" class="alert alert-danger d-none" role="alert"></div>
@@ -27,8 +24,7 @@
         <section class="notification-settings" aria-labelledby="notificationSettingsTitle">
           <div class="messages-panel-header">
             <div>
-              <p class="profile-label">Signal controls</p>
-              <h2 id="notificationSettingsTitle">Notification settings</h2>
+              <h2 id="notificationSettingsTitle">Settings</h2>
             </div>
             <button id="markAllNotificationsRead" type="button" class="btn btn-outline-secondary btn-sm">Mark all read</button>
           </div>
@@ -39,14 +35,12 @@
         <section id="notificationsPage" class="notifications-center-panel" aria-label="Notifications">
           <div class="messages-panel-header">
             <div>
-              <p class="profile-label">Recent signals</p>
-              <h2>All notifications</h2>
+              <h2>Recent</h2>
             </div>
           </div>
           <div id="notificationsList" class="notifications-center-list">
             <div class="feed-empty-state notifications-empty-state">
-              <h2>Loading signals</h2>
-              <p>Checking the latest activity for your account.</p>
+              <p>Loading…</p>
             </div>
           </div>
           <button id="loadMoreNotifications" type="button" class="btn btn-outline-secondary d-none">Load more</button>

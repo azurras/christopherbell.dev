@@ -71,7 +71,7 @@ function renderTopics(container, items) {
 function personDetail(person) {
   const shared = Array.isArray(person.sharedTopics) ? person.sharedTopics.slice(0, MAX_SHARED_TOPICS) : [];
   if (!shared.length) {
-    return 'Recently active in the Void';
+    return 'Active recently';
   }
   return `Shared: ${shared.map(topic => `#${topic}`).join(' · ')}`;
 }
@@ -108,9 +108,9 @@ function emptyCopy(kind) {
     return 'No topics yet.';
   }
   if (kind === 'people') {
-    return 'No recent people to suggest right now.';
+    return 'No people to show yet.';
   }
-  return 'No conversations in this section yet.';
+  return 'No posts yet.';
 }
 
 function renderSection(definition, state, rendererContext) {

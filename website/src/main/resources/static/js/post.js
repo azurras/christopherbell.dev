@@ -36,13 +36,13 @@ function setText(id, value) {
   }
 }
 
-function setStatusPill(label, tone) {
+function setStatusPill(label, tone, visible = true) {
   const statusPill = document.getElementById('threadStatus');
   if (!statusPill) {
     return;
   }
   statusPill.textContent = label;
-  statusPill.className = `thread-status-pill is-${tone}`;
+  statusPill.className = `thread-status-pill is-${tone}${visible ? '' : ' d-none'}`;
 }
 
 function statusFor(post) {
@@ -68,7 +68,7 @@ function renderThreadSummary(post, directReplies) {
   setText('threadReplyPill', replyCountLabel(directReplies.length));
 
   const status = statusFor(post);
-  setStatusPill(status.label, status.tone);
+  setStatusPill(status.label, status.tone, Boolean(post.expiresOn));
 
   const heroTitle = document.getElementById('postHeroTitle');
   if (heroTitle) {
@@ -84,18 +84,17 @@ function renderThreadSummary(post, directReplies) {
 function renderExpiredRootState(root) {
   root.innerHTML = `
     <div class="thread-expired-state" role="status">
-      <p class="thread-label">Signal lost</p>
-      <h2>This thread vanished into the Void.</h2>
-      <p>The root and its replies share one lifespan.</p>
-      <a class="btn btn-outline-secondary btn-sm" href="/void">Back to feed</a>
+      <h2>This post has expired.</h2>
+      <p>This thread is no longer available.</p>
+      <a class="btn btn-outline-secondary btn-sm" href="/void">Back to Void</a>
     </div>`;
 
   const heroMeta = document.getElementById('postHeroMeta');
   if (heroMeta) {
-    heroMeta.textContent = 'The selected post reached the end of its lifespan.';
+    heroMeta.textContent = 'Expired';
   }
 
-  setStatusPill('Expired', 'expired');
+  setStatusPill('Expired', 'expired', true);
 }
 
 function contextCard(kind, postId) {
@@ -208,7 +207,7 @@ function showReplyComposer(viewer) {
     } else {
       meta.textContent = currentPost?.expiresOn
         ? 'Replies add 24 hours to the entire thread.'
-        : 'Share a reply in this thread.';
+        : '';
     }
   }
 
@@ -388,8 +387,7 @@ function renderThread(items, viewer, currentId) {
   if (visibleReplies.length === 0) {
     list.innerHTML = `
       <div class="feed-empty-state thread-empty-state">
-        <h2>No replies yet</h2>
-        <p>This thread is quiet for now. Use the reply action on the post to add context.</p>
+        <h2>No replies yet.</h2>
       </div>`;
     return directReplies;
   }

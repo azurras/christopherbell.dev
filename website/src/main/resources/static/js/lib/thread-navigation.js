@@ -148,7 +148,7 @@ function mapItem(node) {
   </a>`;
 }
 
-/** Render the nested Signal Rail for a post detail page. */
+/** Render the nested thread map for a post detail page. */
 export function renderThreadNavigation(items, currentId) {
   const model = threadNavigationModel(items, currentId);
   if (model.nodes.length === 0) {
@@ -162,9 +162,9 @@ export function renderThreadNavigation(items, currentId) {
 
   return `
     ${jumps ? `<div class="void-thread-jump-links">${jumps}</div>` : ''}
-    <div class="void-thread-map" aria-label="Signal Rail">
+    <div class="void-thread-map" aria-label="Thread">
       <div class="void-thread-map-heading">
-        <span>Signal Rail</span>
+        <span>Thread</span>
         <strong>${model.nodes.length}</strong>
       </div>
       <div class="void-thread-map-list">

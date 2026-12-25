@@ -14,9 +14,8 @@
   <main class="site-main" role="main">
     <section class="site-hero site-hero-profile" aria-labelledby="profileTitle">
       <div class="container">
-        <p class="home-kicker">Account</p>
         <h1 id="profileTitle">Profile</h1>
-        <p id="profileHeroMeta">Your details and the posts you have put into the feed.</p>
+        <p id="profileHeroMeta"></p>
       </div>
     </section>
     <section class="site-content">
@@ -27,7 +26,6 @@
             <div class="profile-card">
               <div class="profile-avatar-lg" id="profileAvatar" aria-hidden="true">?</div>
               <div class="profile-identity">
-                <p class="profile-label">Signed in as</p>
                 <h2 id="profileHandle">@user</h2>
                 <p id="profileName">Name unavailable</p>
               </div>
@@ -59,7 +57,6 @@
               </dl>
             </div>
             <section class="profile-card profile-federation-card" aria-labelledby="profileFederationTitle">
-              <p class="profile-label">Social web</p>
               <h2 id="profileFederationTitle">Federation</h2>
               <div class="form-check form-switch">
                 <input class="form-check-input" id="profileFederationEnabled" type="checkbox" disabled />
@@ -96,7 +93,6 @@
           <div class="profile-posts-panel">
             <div class="profile-posts-header">
               <div>
-                <p class="profile-label">Personal feed</p>
                 <h2>My Posts</h2>
               </div>
               <a class="btn btn-dark btn-sm" href="/void">New post</a>

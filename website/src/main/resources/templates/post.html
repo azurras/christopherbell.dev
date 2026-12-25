@@ -17,9 +17,9 @@
           <a class="void-thread-back" href="/void" aria-label="Back to the Void feed">←</a>
           <div class="void-thread-heading">
             <h1 id="postHeroTitle">Post</h1>
-            <p id="postHeroMeta">Loading thread signal...</p>
+            <p id="postHeroMeta">Loading…</p>
           </div>
-          <span class="thread-status-pill is-live" id="threadStatus">Live</span>
+          <span class="thread-status-pill is-live d-none" id="threadStatus">Live</span>
         </header>
 
         <div id="postAlert" class="alert alert-danger d-none" role="alert"></div>
@@ -41,7 +41,7 @@
             <label class="visually-hidden" for="replyText">Write a reply</label>
             <textarea id="replyText" class="form-control" rows="2" maxlength="280" placeholder="Post your reply"></textarea>
             <div class="void-thread-composer-actions">
-              <span id="replyComposerMeta" th:text="${postExpirationEnabled ? 'Replies add 24 hours to the entire thread.' : 'Share a reply in this thread.'}">Share a reply in this thread.</span>
+              <span id="replyComposerMeta" th:text="${postExpirationEnabled ? 'Replies add 24 hours to the entire thread.' : ''}"></span>
               <button id="replyBtn" class="btn btn-dark" type="button">Reply</button>
             </div>
           </div>
@@ -50,7 +50,6 @@
         <section class="void-thread-replies" aria-labelledby="threadRepliesTitle">
           <div class="void-thread-section-header">
             <div>
-              <p class="thread-label">Conversation</p>
               <h2 id="threadRepliesTitle">Replies</h2>
             </div>
             <span class="thread-count-pill" id="threadReplyPill">0 replies</span>

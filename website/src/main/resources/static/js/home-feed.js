@@ -206,16 +206,14 @@ export function clearFeedLoadError() {
   return clearAlertIfMessage(document.getElementById('homeAlert'), message);
 }
 
-function renderEmpty(message = 'Nothing in the Void yet.') {
+function renderEmpty(message = 'No posts yet.') {
   const list = feedList();
   if (!list) {
     return;
   }
   list.innerHTML = `
     <div class="feed-empty-state">
-      <p class="home-kicker mb-2">Quiet</p>
       <h2>${sanitize(message)}</h2>
-      <p>Start the thread, check back later, or switch filters.</p>
     </div>
   `;
 }

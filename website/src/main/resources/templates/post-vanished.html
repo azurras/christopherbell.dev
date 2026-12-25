@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex,nofollow" />
-  <th:block th:replace="~{fragments/social-preview :: socialPreview('This post vanished into the Void', ${postExpirationEnabled ? 'Nothing lasts unless people care. Find the conversations that are still alive.' : 'This post is no longer available in the Void.'}, 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Void on christopherbell.dev')}"></th:block>
-  <title>This post vanished into the Void</title>
+  <th:block th:replace="~{fragments/social-preview :: socialPreview('Post not found', ${postExpirationEnabled ? 'Nothing lasts unless people care. Find the conversations that are still alive.' : 'This post is no longer available.'}, 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Void on christopherbell.dev')}"></th:block>
+  <title>Post not found</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/void.css" th:href="@{/css/void.css}"/>
 </head>
@@ -15,10 +15,9 @@
     <section class="void-thread-shell" aria-labelledby="vanishedPostTitle">
       <div class="void-thread-container">
         <div class="feed-empty-state">
-          <p class="home-kicker">Signal lost</p>
-          <h1 id="vanishedPostTitle">This post vanished into the Void.</h1>
-          <p th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'This post is no longer available. It may have been deleted or the link may be incorrect.'}">This post is no longer available. It may have been deleted or the link may be incorrect.</p>
-          <a class="btn btn-primary" href="/void">Return to the Void</a>
+          <h1 id="vanishedPostTitle">Post not found.</h1>
+          <p th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'This post is no longer available.'}">This post is no longer available.</p>
+          <a class="btn btn-primary" href="/void">Back to Void</a>
         </div>
       </div>
     </section>

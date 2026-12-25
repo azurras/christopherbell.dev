@@ -19,13 +19,11 @@
     <main class="site-main" aria-labelledby="voidExploreTitle">
         <section class="void-discovery-hero">
             <div class="container">
-                <p class="home-kicker">Public signal map</p>
-                <h1 id="voidExploreTitle">Explore the signal</h1>
+                <h1 id="voidExploreTitle">Explore</h1>
                 <p th:if="${postExpirationEnabled}">Find conversations arriving now, running out of time, or pulled back from the edge.</p>
-                <p th:unless="${postExpirationEnabled}">Find new conversations, shared topics, and people across the Void.</p>
                 <form id="voidExploreSearchForm" class="void-explore-search" role="search" autocomplete="off">
                     <label class="visually-hidden" for="voidExploreSearchInput">Search Void posts, topics, and people</label>
-                    <input id="voidExploreSearchInput" type="search" class="form-control void-explore-search-input" maxlength="80" placeholder="Search posts, #topics, or @people..." />
+                    <input id="voidExploreSearchInput" type="search" class="form-control void-explore-search-input" maxlength="80" placeholder="Search posts, #topics, or @people" />
                     <button type="submit" class="btn btn-primary void-explore-search-submit">Search</button>
                     <button id="voidExploreSearchClear" type="button" class="btn btn-outline-secondary d-none">Clear</button>
                 </form>
@@ -34,7 +32,7 @@
         <section class="site-content">
             <div class="container void-discovery-grid">
                 <article id="voidExploreSearchResults" class="void-discovery-panel void-discovery-panel-posts d-none" aria-label="Search results">
-                    <header><p class="home-kicker">Search</p><h2 id="voidExploreSearchHeading">Results</h2></header>
+                    <header><h2 id="voidExploreSearchHeading">Results</h2></header>
                     <div id="voidExploreSearchStatus" class="void-discovery-status" aria-live="polite"></div>
                     <div id="voidExploreSearchPeople" class="void-people-list"></div>
                     <div id="voidExploreSearchTopics" class="void-topic-cloud"></div>
@@ -44,7 +42,7 @@
                     </div>
                 </article>
                 <article class="void-discovery-panel void-discovery-panel-posts" data-discovery-section="new">
-                    <header><p class="home-kicker">Just transmitted</p><h2>New arrivals</h2><p th:text="${postExpirationEnabled ? 'The latest active threads.' : 'The latest threads.'}">The latest threads.</p></header>
+                    <header><h2>Recent</h2></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>
                     <div class="void-discovery-items feed-list" data-discovery-items></div>
                     <div class="void-discovery-actions">
@@ -53,7 +51,7 @@
                     </div>
                 </article>
                 <article class="void-discovery-panel void-discovery-panel-posts" data-discovery-section="fading" th:if="${postExpirationEnabled}">
-                    <header><p class="home-kicker">Time is thin</p><h2>Fading soon</h2><p>Active threads nearest to disappearing.</p></header>
+                    <header><h2>Fading soon</h2></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>
                     <div class="void-discovery-items feed-list" data-discovery-items></div>
                     <div class="void-discovery-actions">
@@ -62,7 +60,7 @@
                     </div>
                 </article>
                 <article class="void-discovery-panel void-discovery-panel-posts" data-discovery-section="revived" th:if="${postExpirationEnabled}">
-                    <header><p class="home-kicker">Still resonating</p><h2>Recently revived</h2><p>Threads someone chose to keep alive.</p></header>
+                    <header><h2>Recently revived</h2></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>
                     <div class="void-discovery-items feed-list" data-discovery-items></div>
                     <div class="void-discovery-actions">
@@ -71,7 +69,7 @@
                     </div>
                 </article>
                 <article class="void-discovery-panel" data-discovery-section="topics">
-                    <header><p class="home-kicker">Shared frequencies</p><h2>Topics</h2><p th:text="${postExpirationEnabled ? 'What active conversations are about.' : 'What conversations are about.'}">What conversations are about.</p></header>
+                    <header><h2>Topics</h2></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>
                     <div class="void-discovery-items void-topic-cloud" data-discovery-items></div>
                     <div class="void-discovery-actions">
@@ -80,7 +78,7 @@
                     </div>
                 </article>
                 <article class="void-discovery-panel" data-discovery-section="people">
-                    <header><p class="home-kicker">Other transmitters</p><h2>People</h2><p>Shared interests when signed in; a rotating recent mix otherwise.</p></header>
+                    <header><h2>People</h2></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>
                     <div class="void-discovery-items void-people-list" data-discovery-items></div>
                     <div class="void-discovery-actions">

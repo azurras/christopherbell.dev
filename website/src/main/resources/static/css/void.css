@@ -50,6 +50,11 @@
     line-height: 1.35;
 }
 
+.site-hero-void:not(:has(.void-rules)) {
+    padding-top: 1.5rem;
+    padding-bottom: 1rem;
+}
+
 .void-rules {
     display: grid;
     gap: 0.25rem;
@@ -206,16 +211,16 @@
     margin-top: 0.75rem;
 }
 
+.composer-preview-shell:empty {
+    display: none;
+}
+
 .composer-preview {
     background: var(--cb-surface-subtle);
     border: 1px solid var(--cb-border);
     border-radius: var(--cb-radius-sm);
     color: var(--cb-ink);
     padding: 0.85rem;
-}
-
-.composer-preview-empty {
-    color: var(--cb-ink-muted);
 }
 
 .composer-preview-label {
