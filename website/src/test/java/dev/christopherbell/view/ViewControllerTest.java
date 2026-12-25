@@ -410,6 +410,9 @@ public class ViewControllerTest {
         .perform(get("/canes-box-tracker"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("CB | Raising Canes Box Index")))
+        .andExpect(content().string(containsString("Metro Trend")))
+        .andExpect(content().string(not(containsString("Chicken signal"))))
+        .andExpect(content().string(not(containsString("One Metro Signal"))))
         .andExpect(content().string(containsString("id=\"canesBoxChart\"")));
   }
 

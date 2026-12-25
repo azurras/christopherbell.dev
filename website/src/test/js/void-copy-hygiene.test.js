@@ -16,6 +16,7 @@ const SCOPED_FILES = [
   'website/src/main/resources/templates/whatsforlunch.html',
   'website/src/main/resources/templates/restaurant.html',
   'website/src/main/resources/templates/zip-coordinates.html',
+  'website/src/main/resources/templates/canes-box-tracker.html',
   'website/src/main/resources/static/js/home-feed.js',
   'website/src/main/resources/static/js/void-discovery.js',
   'website/src/main/resources/static/js/post.js',
@@ -56,6 +57,9 @@ const BANNED_PHRASES = [
   'This thread is quiet for now',
   'vanished into the Void',
   'corner of the Void',
+  'Chicken signal',
+  'One Metro Signal',
+  'Untitled signal',
 ];
 
 test('scoped templates and Void scripts contain no banned slop phrases', () => {
