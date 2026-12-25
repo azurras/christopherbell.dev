@@ -71,6 +71,18 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchers_exposeOnlyVoidFeedStreamAndKeepMessageStreamPrivate() throws Exception {
+    var matchers = publicMatchers();
+    var postStream = "/api/posts/2026-07-29/stream";
+    var messageStream = "/api/messages/2026-07-29/stream";
+
+    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", postStream))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", postStream))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", messageStream))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", messageStream))));
+  }
+
+  @Test
   @DisplayName("WFL ZIP nearby endpoint is public")
   void publicMatchers_whenWflZipNearbyRequested_matchesWithoutAuthentication() throws Exception {
     var path = "/api/whatsforlunch/restaurant/2026-05-17/nearby/zip/78701";

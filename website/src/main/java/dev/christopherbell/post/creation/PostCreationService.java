@@ -16,6 +16,7 @@ import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostCreateRequest;
 import dev.christopherbell.post.model.PostDetail;
 import dev.christopherbell.post.preview.PostLinkPreviewService;
+import dev.christopherbell.post.stream.PostStreamService;
 import dev.christopherbell.post.topic.PostTopicExtractor;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,6 +41,7 @@ public class PostCreationService {
   private final NewAccountVoidMutationLimiter mutationLimiter;
   private final PostTopicExtractor postTopicExtractor;
   private final FederationPublicationPolicy federationPublicationPolicy;
+  private final PostStreamService postStreamService;
   private final Clock clock;
 
   /** Creates a post or reply for the resolved current account id. */
@@ -124,6 +126,7 @@ public class PostCreationService {
     notificationDeliveryService.createMentionNotifications(saved, account);
     parentAuthor.ifPresent(author ->
         notificationDeliveryService.createPostCommentNotification(saved, account, author));
+    postStreamService.publishCreated(saved, account.getUsername());
     return postMapper.toDetail(saved);
   }
 

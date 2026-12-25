@@ -4102,3 +4102,30 @@ body:not(.survive-page) .btn-primary:focus-visible {
         padding: 0.6rem;
     }
 }
+
+.stream-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--cb-border);
+    background: var(--cb-surface-subtle);
+    color: var(--cb-ink-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.stream-status-pill.is-live {
+    border-color: var(--cb-accent-border);
+    background: var(--cb-accent-soft);
+    color: var(--cb-accent);
+}
+
+.stream-status-pill.is-reconnecting {
+    border-color: var(--cb-warning-border, var(--cb-border-strong));
+    background: var(--cb-warning-soft, var(--cb-surface-subtle));
+    color: var(--cb-warning, var(--cb-ink-secondary));
+}

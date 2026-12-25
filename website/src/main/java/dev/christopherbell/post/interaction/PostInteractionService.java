@@ -14,6 +14,7 @@ import dev.christopherbell.post.feed.PostFeedItemAssembler;
 import dev.christopherbell.post.like.PostLikeStore;
 import dev.christopherbell.post.model.PostDetail;
 import dev.christopherbell.post.model.PostFeedItem;
+import dev.christopherbell.post.stream.PostStreamService;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class PostInteractionService {
   private final PostLikeStore postLikes;
   private final PostFeedItemAssembler feedItems;
   private final NewAccountVoidMutationLimiter mutationLimiter;
+  private final PostStreamService postStreamService;
   private final Clock clock;
 
   public PostFeedItem toggleLike(String postId, String selfId)
@@ -81,7 +83,11 @@ public class PostInteractionService {
     if (transition.created() && !selfId.equals(author.getId())) {
       notificationDeliveryService.createPostLikeNotification(updated, actor, author);
     }
-    return feedItems.single(updated, author.getUsername(), selfId);
+    var result = feedItems.single(updated, author.getUsername(), selfId);
+    if (transition.delta() != 0) {
+      postStreamService.publishLiked(result);
+    }
+    return result;
   }
 
   public PostDetail deletePost(String postId, String selfId, boolean isAdmin)
@@ -97,6 +103,7 @@ public class PostInteractionService {
     }
 
     postExpirationService.deletePostTree(post);
+    postStreamService.publishDeleted(post);
     return postMapper.toDetail(post);
   }
 

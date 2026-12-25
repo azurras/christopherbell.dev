@@ -69,6 +69,7 @@
                             <button class="feed-filter active" type="button" data-filter="all">All</button>
                             <button class="feed-filter" type="button" data-filter="following">Following</button>
                         </div>
+                        <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
                         <label class="feed-sort-label" th:if="${postExpirationEnabled}">
                             <span>Sort</span>
                             <select id="feedSort" class="form-select form-select-sm">

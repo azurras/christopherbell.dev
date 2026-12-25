@@ -269,6 +269,7 @@ public class MessageServiceTest {
             notificationDeliveryService,
             permissionService,
             accountTrustService,
+            new dev.christopherbell.message.stream.MessageStreamService(),
             Clock.systemUTC()),
         new ConversationService(
             messageRepository,
@@ -276,7 +277,8 @@ public class MessageServiceTest {
             permissionService,
             conversationQueries,
             conversationArchives,
-            new StableCursorCodec()));
+            new StableCursorCodec(),
+            new dev.christopherbell.message.stream.MessageStreamService()));
   }
 
   private Message conversationSummaryMessage(int index) {

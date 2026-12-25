@@ -8,9 +8,10 @@ import { initComposer } from './lib/composer.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
 import { clearAlertIfMessage, renderAlert } from './lib/status-message.js';
+import { connectEventStream } from './lib/sse.js';
 /**
  * Home feed page script.
- * - Renders global feed with infinite scroll and 15s polling
+ * - Renders global feed with infinite scroll, SSE live updates, and 15s polling fallback
  * - Provides a top composer for authenticated users
  * - Wires item actions (reply/like/delete) via feed-render + feed-context
  */
@@ -23,6 +24,121 @@ let FEED_ITEMS = [];
 let ACTIVE_FILTER = 'all';
 let ACTIVE_SORT = 'newest';
 let feedLoadErrorMessage = null;
+let streamConnected = false;
+
+export function applyPostStreamEvent(items, event, {
+  filter = 'all',
+  sort = 'newest',
+  isNearTop = true,
+  currentUserId = null,
+} = {}) {
+  const current = Array.isArray(items) ? [...items] : [];
+  if (!event || !event.type) {
+    return { items: current, showBanner: false, changed: false, latestTs: null };
+  }
+
+  if (event.type === 'post-created') {
+    const incoming = event.post;
+    if (!incoming?.id) {
+      return { items: current, showBanner: false, changed: false, latestTs: null };
+    }
+    if (current.some(item => item.id === incoming.id)) {
+      return { items: current, showBanner: false, changed: false, latestTs: null };
+    }
+    const withoutOptimistic = current.filter(item => !(
+      item.optimistic
+      && item.accountId === incoming.accountId
+      && item.text === incoming.text
+    ));
+    const replacedOptimistic = withoutOptimistic.length !== current.length;
+    const isOwnPost = currentUserId !== null && incoming.accountId === currentUserId;
+    if ((filter === 'all' && sort === 'newest' && isNearTop) || replacedOptimistic || isOwnPost) {
+      return {
+        items: [incoming, ...withoutOptimistic],
+        showBanner: false,
+        changed: true,
+        latestTs: incoming.createdOn || incoming.lastUpdatedOn || null,
+      };
+    }
+    return {
+      items: withoutOptimistic,
+      showBanner: true,
+      changed: replacedOptimistic,
+      latestTs: null,
+    };
+  }
+
+  if (event.type === 'post-updated' && event.postId) {
+    let changed = false;
+    const updated = current.map(item => {
+      if (item.id !== event.postId) {
+        return item;
+      }
+      changed = true;
+      return {
+        ...item,
+        text: event.text ?? item.text,
+        editedOn: event.editedOn ?? item.editedOn,
+        linkPreviews: event.linkPreviews ?? item.linkPreviews,
+        topics: event.topics ?? item.topics,
+      };
+    });
+    return { items: updated, showBanner: false, changed, latestTs: null };
+  }
+
+  if (event.type === 'post-liked' && event.postId) {
+    let changed = false;
+    const updated = current.map(item => {
+      if (item.id !== event.postId) {
+        return item;
+      }
+      changed = true;
+      return {
+        ...item,
+        likesCount: event.likesCount ?? item.likesCount,
+        expiresOn: event.expiresOn !== undefined ? event.expiresOn : item.expiresOn,
+        lastExtendedOn: event.lastExtendedOn ?? item.lastExtendedOn,
+      };
+    });
+    return { items: updated, showBanner: false, changed, latestTs: null };
+  }
+
+  if (event.type === 'post-deleted' && event.postId) {
+    const deletedRoot = Boolean(event.rootId && event.postId === event.rootId);
+    const filtered = current.filter(item => {
+      if (item.id === event.postId || item.parentId === event.postId) {
+        return false;
+      }
+      if (deletedRoot && item.rootId === event.rootId) {
+        return false;
+      }
+      return true;
+    });
+    return {
+      items: filtered,
+      showBanner: false,
+      changed: filtered.length !== current.length,
+      latestTs: null,
+    };
+  }
+
+  return { items: current, showBanner: false, changed: false, latestTs: null };
+}
+
+function updateStreamStatus(pill, state) {
+  if (!pill) {
+    return;
+  }
+  if (state === 'connected') {
+    pill.textContent = 'Live';
+    pill.className = 'stream-status-pill is-live';
+  } else if (state === 'reconnecting') {
+    pill.textContent = 'Reconnecting';
+    pill.className = 'stream-status-pill is-reconnecting';
+  } else {
+    pill.className = 'stream-status-pill d-none';
+  }
+}
 
 function feedList() {
   return document.getElementById('feedList');
@@ -250,8 +366,42 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   SCROLLER.attach();
   SCROLLER.loadInitial();
-  // Poll for new posts every 15 seconds
+  const statusPill = document.getElementById('feedStreamStatus');
+  const handleStreamEvent = (event) => {
+    const outcome = applyPostStreamEvent(FEED_ITEMS, event, {
+      filter: ACTIVE_FILTER,
+      sort: ACTIVE_SORT,
+      isNearTop: (window.scrollY || 0) < 160,
+      currentUserId: USER_STATE.id,
+    });
+    if (outcome.changed) {
+      FEED_ITEMS = outcome.items;
+      renderFeed();
+    }
+    if (outcome.latestTs && (!LATEST_TS || new Date(outcome.latestTs) > new Date(LATEST_TS))) {
+      LATEST_TS = outcome.latestTs;
+    }
+    if (outcome.showBanner && banner) {
+      banner.classList.remove('d-none');
+    }
+  };
+  connectEventStream(API.posts.stream, {
+    events: {
+      'post-created': handleStreamEvent,
+      'post-updated': handleStreamEvent,
+      'post-liked': handleStreamEvent,
+      'post-deleted': handleStreamEvent,
+    },
+    onStateChange: (state) => {
+      streamConnected = state === 'connected';
+      updateStreamStatus(statusPill, state);
+    },
+  });
+  // Poll for new posts every 15 seconds only while SSE is disconnected
   setInterval(async () => {
+    if (streamConnected) {
+      return;
+    }
     try {
       const latest = await fetchJson('/api/posts/2025-09-14/feed?limit=1', { headers: authHeaders() });
       const top = latest && latest[0];
@@ -259,7 +409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
  * Global home feed behavior.
  *
  * Responsibilities:
- * - Load newest posts with infinite scroll and 15s polling
+ * - Load newest posts with infinite scroll, SSE updates, and 15s polling fallback
  * - Render each item with user handle, content, parent-context (when reply)
  * - Allow posting (when authenticated), liking, and deleting (owner/admin)
  */

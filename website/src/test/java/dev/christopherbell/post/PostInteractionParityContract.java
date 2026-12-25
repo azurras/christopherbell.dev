@@ -200,7 +200,8 @@ interface PostInteractionParityContract {
         org.mockito.Mockito.mock(dev.christopherbell.notification.delivery.NotificationDeliveryService.class),
         new dev.christopherbell.post.expiration.PostExpirationService(repository, expiration(), clock, true),
         likes(), org.mockito.Mockito.mock(dev.christopherbell.post.feed.PostFeedItemAssembler.class),
-        org.mockito.Mockito.mock(dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter.class), clock);
+        org.mockito.Mockito.mock(dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter.class),
+        org.mockito.Mockito.mock(dev.christopherbell.post.stream.PostStreamService.class), clock);
 
     org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
         () -> service.setLiked(ROOT, ACCOUNT, true));
@@ -227,7 +228,8 @@ interface PostInteractionParityContract {
     return new dev.christopherbell.post.editing.PostEditingService(posts(),
         org.mockito.Mockito.mock(PostMapper.class), previews,
         new dev.christopherbell.post.expiration.PostExpirationService(posts(), expiration(), clock, true),
-        new dev.christopherbell.post.editing.PostEditingProperties(Duration.ofMinutes(15), 10), clock);
+        new dev.christopherbell.post.editing.PostEditingProperties(Duration.ofMinutes(15), 10),
+        org.mockito.Mockito.mock(dev.christopherbell.post.stream.PostStreamService.class), clock);
   }
 
   private static Account account(String id) {
