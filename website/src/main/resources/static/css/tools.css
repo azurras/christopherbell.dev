@@ -67,8 +67,9 @@
 }
 
 .vin-code-output {
-    background: #0f1115;
+    background: var(--cb-surface-subtle);
     color: var(--cb-ink);
+    border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     padding: 1rem;
     max-height: 460px;
@@ -159,7 +160,7 @@
 }
 
 .zip-coordinate-form .form-control::placeholder {
-    color: #9ca3af;
+    color: var(--cb-ink-muted);
 }
 
 .zip-coordinate-form .form-control:focus {
@@ -441,7 +442,7 @@
 }
 
 .canes-box-chart-axis {
-    stroke: #4b5563;
+    stroke: var(--cb-border-strong);
     stroke-width: 1.5;
 }
 

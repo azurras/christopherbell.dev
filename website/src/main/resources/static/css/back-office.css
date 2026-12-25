@@ -361,7 +361,7 @@
 .status-open,
 .status-pending {
     background: var(--cb-warning-soft);
-    color: #7c4a03;
+    color: var(--cb-warning);
 }
 
 .status-resolved {

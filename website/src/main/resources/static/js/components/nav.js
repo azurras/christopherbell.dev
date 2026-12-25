@@ -8,6 +8,14 @@
 import pubsub from './pubsub.js';
 import { API } from '../lib/api.js';
 import { loadDiskFeatures } from '../lib/disk-features.js';
+import {
+    applyTheme,
+    isSystemLight,
+    nextThemeMode,
+    readStoredThemeMode,
+    resolveTheme,
+    subscribeSystemThemeChanges,
+} from '../lib/theme.js';
 import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, sanitize } from '../lib/util.js';
 import {
     accountHasMusicRead,
@@ -121,6 +129,19 @@ export function hideNavPanel(panel, trigger, openClass = 'show', hiddenClass = '
 class AppNav extends HTMLElement {
     /** Lifecycle hook: mount component and subscribe to auth changes. */
     connectedCallback() {
+        const isSurvivePage = Boolean(globalThis.document?.body?.classList?.contains?.('survive-page'));
+        if (!isSurvivePage) {
+            this.themeState = applyTheme(readStoredThemeMode(), { persist: false });
+            if (!this.unsubscribeSystemTheme) {
+                this.unsubscribeSystemTheme = subscribeSystemThemeChanges(() => {
+                    if (readStoredThemeMode() === 'system') {
+                        this.themeState = applyTheme('system', { persist: false });
+                        this.syncNavThemeClass();
+                        this.updateThemeToggleButton();
+                    }
+                });
+            }
+        }
         void loadDiskFeatures().then(features => {
             this.diskFeatures = features;
             if (this.isConnected) {
@@ -158,6 +179,10 @@ class AppNav extends HTMLElement {
     }
 
     disconnectedCallback() {
+        if (this.unsubscribeSystemTheme) {
+            this.unsubscribeSystemTheme();
+            this.unsubscribeSystemTheme = null;
+        }
         if (this.notificationPoll) {
             window.clearInterval(this.notificationPoll);
             this.notificationPoll = null;
@@ -322,9 +347,51 @@ class AppNav extends HTMLElement {
         }).join('');
     }
 
+    syncNavThemeClass() {
+        const nav = this.querySelector('nav');
+        if (!nav) {
+            return;
+        }
+        const isSurvivePage = Boolean(globalThis.document?.body?.classList?.contains?.('survive-page'));
+        const resolved = isSurvivePage
+            ? 'dark'
+            : resolveTheme(readStoredThemeMode(), isSystemLight());
+        nav.classList.toggle('navbar-dark', resolved !== 'light');
+        nav.classList.toggle('navbar-light', resolved === 'light');
+    }
+
+    themeToggleLabel(mode) {
+        if (mode === 'light') {
+            return 'Light';
+        }
+        if (mode === 'system') {
+            return 'System';
+        }
+        return 'Dark';
+    }
+
+    updateThemeToggleButton() {
+        const button = this.querySelector('.theme-toggle-btn');
+        if (!button) {
+            return;
+        }
+        const mode = readStoredThemeMode();
+        const nextMode = nextThemeMode(mode);
+        const label = this.themeToggleLabel(mode);
+        button.textContent = label;
+        button.setAttribute('aria-label', `Theme: ${label}. Switch to ${this.themeToggleLabel(nextMode)}.`);
+        button.setAttribute('title', `Theme: ${label} (click for ${this.themeToggleLabel(nextMode)})`);
+    }
+
     /** Render the navbar markup based on authentication state. */
     render() {
         const isAuthenticated = isLoggedIn();
+        const isSurvivePage = Boolean(globalThis.document?.body?.classList?.contains?.('survive-page'));
+        const themeMode = isSurvivePage ? 'dark' : readStoredThemeMode();
+        const resolvedTheme = isSurvivePage ? 'dark' : resolveTheme(themeMode, isSystemLight());
+        const navToneClass = resolvedTheme === 'light' ? 'navbar-light' : 'navbar-dark';
+        const themeLabel = this.themeToggleLabel(themeMode);
+        const nextLabel = this.themeToggleLabel(nextThemeMode(themeMode));
         const storedName = (localStorage.getItem('cbellUsername') || '').trim();
         const initials = storedName ? storedName[0].toUpperCase() : 'C';
         const loginHref = loginRedirectUrl();
@@ -341,7 +408,7 @@ class AppNav extends HTMLElement {
         });
         const toolsActive = toolsItems.some(item => isActiveNavHref(item.href, currentPath));
         this.innerHTML = `
-<nav class="navbar navbar-expand-lg navbar-dark void-console-nav">
+<nav class="navbar navbar-expand-lg ${navToneClass} void-console-nav">
     <div class="container-fluid void-nav-row">
         <a href="/" class="navbar-brand void-nav-brand" aria-label="christopherbell.dev home">christopherbell.dev</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
@@ -358,6 +425,8 @@ class AppNav extends HTMLElement {
                 ${topLevelNavItems(isAuthenticated).map(item => `<li class="nav-item"><a href="${item.href}" class="nav-link${activeClass(item.href, currentPath)}"${ariaCurrent(item.href, currentPath)}>${item.label}</a></li>`).join('')}
             </ul>
             <div class="d-flex align-items-center gap-2 ms-auto">
+                ${!isSurvivePage ? `
+                <button type="button" class="theme-toggle-btn" aria-label="Theme: ${themeLabel}. Switch to ${nextLabel}." title="Theme: ${themeLabel} (click for ${nextLabel})">${themeLabel}</button>` : ''}
                 ${!isAuthenticated ? `
                 <div class="d-lg-flex void-auth-actions">
                     <a href="${loginHref}" class="btn btn-sm me-2 void-login-action">Sign in</a>
@@ -392,6 +461,15 @@ class AppNav extends HTMLElement {
         </div>
     </div>
 </nav>`;
+        const themeToggleBtn = this.querySelector('.theme-toggle-btn');
+        if (themeToggleBtn) {
+            themeToggleBtn.addEventListener('click', () => {
+                const nextMode = nextThemeMode(readStoredThemeMode());
+                this.themeState = applyTheme(nextMode);
+                this.syncNavThemeClass();
+                this.updateThemeToggleButton();
+            });
+        }
         const logoutBtn = this.querySelector('#logout');
         if (logoutBtn) {
             logoutBtn.addEventListener('click', () => {

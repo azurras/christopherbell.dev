@@ -142,7 +142,7 @@ img.site-media-player-artwork {
 }
 
 .site-media-player-status {
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.73rem;
 }
 
@@ -201,7 +201,7 @@ img.site-media-player-artwork {
   gap: 0.55rem;
   align-items: center;
   min-width: 0;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
 }

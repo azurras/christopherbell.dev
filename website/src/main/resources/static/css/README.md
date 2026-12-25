@@ -77,12 +77,12 @@ Owns site styling for server-rendered pages and frontend components.
   and visually separate danger zone. Its responsive rules preserve readable log
   controls and action targets on narrow screens.
 - Void-related templates opt into `void-shell-page`; `main.css` defines shared
-  `--cb-*` dark minimalist tokens (`#0f1115` canvas, `#161a20` surfaces,
+  `--cb-*` dark minimalist default tokens (`#0f1115` canvas, `#161a20` surfaces,
   `#1e232b` subtle surfaces, `#f3f4f6` ink, `#262c36` borders, `#4fd1c5` accent,
-  `#0f766e` solid button fill) and owns the flat
-  nav/footer treatment, shared lifespan countdown styling, rich post link preview
-  cards, allowlisted media embeds, grouped post image/GIF grids, GIF badges, the
-  shared image lightbox/fallback states, and expiry motion for those pages.
+  `#0f766e` solid button fill) plus `:root[data-theme="light"]:not(:has(body.survive-page))`
+  light minimalist overrides (`#fafafa`, `#ffffff`, `#111827`, `#0f766e`).
+  Every split feature stylesheet consumes these `--cb-*` tokens so the theme toggle
+  updates the entire site cleanly while `/survive` stays dark.
 - Bare-body templates (`error/404.html`, `photo/usage.html`, `void/login.html`,
   `void/sign_up.html`) inherit the dark minimalist `body` canvas and ink from
   `main.css`.

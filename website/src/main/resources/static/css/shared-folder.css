@@ -186,7 +186,7 @@
   min-height: 38px;
   padding: 0 0.85rem;
   border-bottom: 1px solid var(--cb-border, #262c36);
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -196,7 +196,7 @@
 .shared-folder-list-empty {
   margin: 0;
   padding: 3rem 1rem;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   text-align: center;
 }
 
@@ -277,7 +277,7 @@
 
 .shared-folder-entry-type {
   margin-top: 0.18rem;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -287,7 +287,7 @@
   display: block;
   margin-top: 0.18rem;
   overflow: hidden;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.72rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -296,7 +296,7 @@
 .shared-folder-entry-size,
 .shared-folder-entry-modified {
   overflow: hidden;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.79rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -391,7 +391,7 @@
   display: grid;
   min-height: 440px;
   place-content: center;
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   text-align: center;
 }
 
@@ -407,7 +407,7 @@
 
 .shared-folder-preview-empty p,
 .shared-folder-preview-metadata {
-  color: var(--cb-ink-muted, #9ca3af);
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.78rem;
 }
 
