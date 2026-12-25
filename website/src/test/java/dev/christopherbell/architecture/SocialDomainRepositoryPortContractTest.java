@@ -73,6 +73,7 @@ class SocialDomainRepositoryPortContractTest {
         "count()",
         "delete(Post)", "deleteAll(Iterable)", "deleteById(String)",
         "findAll(Pageable)",
+        "findAllById(Collection)",
         "findByAccountIdOrderByCreatedOnDesc(String)",
         "findByAccountIdOrderByCreatedOnDesc(String,Pageable)",
         "findByExpiresOnAfter(Instant,Pageable)",
