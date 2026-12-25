@@ -6,6 +6,7 @@ import static dev.christopherbell.libs.api.APIVersion.V20250914;
 import static dev.christopherbell.libs.api.APIVersion.V20260717;
 import static dev.christopherbell.libs.api.APIVersion.V20260726;
 import static dev.christopherbell.libs.api.APIVersion.V20260728;
+import static dev.christopherbell.libs.api.APIVersion.V20260729;
 
 import dev.christopherbell.account.deletion.AccountDeletionResult;
 import dev.christopherbell.account.model.AccountLoginRequest;
@@ -14,6 +15,7 @@ import dev.christopherbell.account.model.AccountPasswordResetRequest;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
 import dev.christopherbell.account.model.dto.AccountDetail;
 import dev.christopherbell.account.model.dto.AccountProfile;
+import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
 import dev.christopherbell.account.model.dto.FederationConsentStatus;
@@ -284,6 +286,23 @@ public class AccountController {
             .payload(accountService.getSelfAccount())
             .success(true)
             .build(), HttpStatus.OK);
+  }
+
+  /** Replaces the authenticated account's public bio, location, and website metadata. */
+  @PatchMapping(
+      value = V20260729 + "/self/profile",
+      consumes = MediaType.APPLICATION_JSON_VALUE,
+      produces = MediaType.APPLICATION_JSON_VALUE)
+  @PreAuthorize("@permissionService.hasAuthority('USER')")
+  public ResponseEntity<Response<AccountDetail>> updateSelfProfile(
+      @RequestBody AccountProfileUpdateRequest request)
+      throws InvalidRequestException, ResourceNotFoundException {
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CACHE_CONTROL, "no-store")
+        .body(Response.<AccountDetail>builder()
+            .payload(accountService.updateSelfProfile(request))
+            .success(true)
+            .build());
   }
 
   /** Replaces the authenticated account's explicit ActivityPub federation consent. */

@@ -21,7 +21,11 @@ def status(page, path, expected, **parameters):
 
 def tools(session, page):
     visit(page, "/")
-    page.locator('.home-tool-card[href="/zip-coordinates"]').click()
+    expect(page.locator('.home-tool-card[href="/void"]')).to_be_visible()
+    expect(page.locator('.home-tool-card[href="/zip-coordinates"]')).to_have_count(0)
+    expect(page.locator('.home-tool-card[href="/vin-decoder"]')).to_have_count(0)
+    expect(page.locator('.home-tool-card[href="/site-monitor"]')).to_have_count(0)
+    visit(page, "/zip-coordinates")
     expect(page).to_have_url(session.origin + "/zip-coordinates")
     page.fill("#zipCoordinateInput", "abc")
     page.click("#zipCoordinateButton")

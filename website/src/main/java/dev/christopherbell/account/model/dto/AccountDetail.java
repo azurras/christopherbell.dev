@@ -26,6 +26,7 @@ public class AccountDetail {
   @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
   private Instant createdOn;
 
+  private String bio;
   private String email;
   private Boolean federationEnabled;
   private String firstName;
@@ -39,10 +40,12 @@ public class AccountDetail {
   @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
   private Instant lastUpdatedOn;
 
+  private String location;
   private Role role;
   @Builder.Default
   private Set<AccountPermission> permissions = new HashSet<>();
   private AccountStatus status;
   private String type;
   private String username;
+  private String website;
 }

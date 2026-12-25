@@ -54,6 +54,7 @@ public class Account {
   @CreatedDate
   private Instant createdOn;
 
+  private String bio;
   @Indexed(unique = true)
   private String email;
   private Boolean federationEnabled;
@@ -74,6 +75,7 @@ public class Account {
   @LastModifiedDate
   private Instant lastUpdatedOn;
 
+  private String location;
   private String loginToken;
   private String passwordSalt;
   private String passwordHash;
@@ -88,6 +90,7 @@ public class Account {
   @JsonIgnore private ModerationAuditCommand pendingModerationAudit;
   @Indexed(unique = true)
   private String username;
+  private String website;
 
   /** Treats historical null values as explicitly disabled. */
   public boolean isFederationEnabled() {

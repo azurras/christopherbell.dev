@@ -4,34 +4,29 @@ import { createFeedItem } from './lib/feed-render.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
 import { profileActivityStats } from './lib/profile-stats.js';
+import {
+  filterProfilePosts,
+  formatJoinedDate,
+  formatWebsiteLabel,
+  normalizeSafeWebsiteUrl,
+  profileInitials,
+} from './lib/profile-view.js';
 import { clearAlertIfMessage, renderAlert } from './lib/status-message.js';
-/**
- * User feed page script.
- * - Resolves username from URL and loads their posts
- * - Renders items with actions and context
- * - Uses shared renderer context to reduce duplication
- */
 import { canDeleteFor, canEditFor, makeRendererContext } from './lib/feed-context.js';
 import { createInfiniteScroller } from './lib/infinite.js';
-
-/** Extract the username from the /u/{username} path. */
-function getUsernameFromPath() {
-  const usernamePathMatch = window.location.pathname.match(/\/u\/(.+)$/);
-  return usernamePathMatch ? decodeURIComponent(usernamePathMatch[1]) : null;
-}
-
-function initialsFromUsername(username) {
-  if (!username) {
-    return '';
-  }
-  return username[0].toUpperCase();
-}
 
 let ME = { id: null, role: null, username: null };
 let SCROLLER = null;
 let RENDER_CTX = null;
 let PROFILE = null;
+let loadedPosts = [];
+let activeTab = 'posts';
 let feedLoadErrorMessage = null;
+
+function getUsernameFromPath() {
+  const match = window.location.pathname.match(/\/u\/(.+)$/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
 function setText(id, value) {
   const el = document.getElementById(id);
@@ -40,16 +35,50 @@ function setText(id, value) {
   }
 }
 
+function renderMetadata(profile) {
+  const bioEl = document.getElementById('userBio');
+  if (bioEl) {
+    const bio = String(profile?.bio ?? '').trim();
+    bioEl.textContent = bio;
+    bioEl.classList.toggle('d-none', !bio);
+  }
+  const locationEl = document.getElementById('userLocation');
+  if (locationEl) {
+    const location = String(profile?.location ?? '').trim();
+    locationEl.textContent = location;
+    locationEl.classList.toggle('d-none', !location);
+  }
+  const websiteEl = document.getElementById('userWebsite');
+  if (websiteEl) {
+    const safeUrl = normalizeSafeWebsiteUrl(profile?.website);
+    if (safeUrl) {
+      websiteEl.href = safeUrl;
+      websiteEl.textContent = formatWebsiteLabel(safeUrl);
+      websiteEl.classList.remove('d-none');
+    } else {
+      websiteEl.removeAttribute('href');
+      websiteEl.textContent = '';
+      websiteEl.classList.add('d-none');
+    }
+  }
+  const joinedEl = document.getElementById('userJoined');
+  if (joinedEl) {
+    const label = formatJoinedDate(profile?.joinedOn);
+    joinedEl.textContent = label ? `Joined ${label}` : '';
+    joinedEl.classList.toggle('d-none', !label);
+  }
+}
+
 function renderProfile(profile) {
   PROFILE = profile;
   const username = profile?.username || getUsernameFromPath();
   const handle = username ? `@${username}` : '@user';
   setText('userHeroTitle', handle);
-  setText('userHeroMeta', `${handle}'s posts and profile activity.`);
   setText('userHandle', handle);
-  setText('userMeta', handle);
-  setText('userInitials', initialsFromUsername(username));
+  setText('userInitials', profileInitials({ username }));
+  renderMetadata(profile);
   renderActivityStats(profile);
+  renderOwnProfileLink(profile);
   renderFollowButton(profile);
   renderMessageLink(profile);
   renderTrustButtons(profile);
@@ -63,6 +92,14 @@ function renderActivityStats(profile) {
   setText('userFollowingCount', String(stats.followingCount));
 }
 
+function renderOwnProfileLink(profile) {
+  const link = document.getElementById('editOwnProfileLink');
+  if (!link) {
+    return;
+  }
+  link.classList.toggle('d-none', !profile?.self);
+}
+
 function renderFollowButton(profile) {
   const button = document.getElementById('followBtn');
   if (!button) {
@@ -74,7 +111,7 @@ function renderFollowButton(profile) {
   }
   button.classList.remove('d-none');
   button.classList.toggle('btn-dark', !profile.followedByMe);
-  button.classList.toggle('btn-outline-dark', !!profile.followedByMe);
+  button.classList.toggle('btn-outline-secondary', Boolean(profile.followedByMe));
   button.textContent = profile.followedByMe ? 'Following' : 'Follow';
 }
 
@@ -97,11 +134,7 @@ function renderTrustButtons(profile) {
     if (!button) {
       continue;
     }
-    if (!profile || profile.self) {
-      button.classList.add('d-none');
-    } else {
-      button.classList.remove('d-none');
-    }
+    button.classList.toggle('d-none', !profile || Boolean(profile.self));
   }
 }
 
@@ -114,16 +147,39 @@ function showTrustStatus(message) {
   status.classList.remove('d-none');
 }
 
-function renderEmptyFeed() {
+function renderEmptyFeed(heading = activeTab === 'replies' ? 'No replies yet.' : 'No posts yet.') {
   const list = document.getElementById('userFeed');
   if (!list) {
     return;
   }
-  list.innerHTML = `
-    <div class="feed-empty-state user-empty-state">
-      <h2>No posts yet</h2>
-      <p>This profile has not posted anything into the Void yet.</p>
-    </div>`;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'feed-empty-state user-empty-state';
+  const title = document.createElement('h2');
+  title.textContent = heading;
+  wrapper.appendChild(title);
+  list.replaceChildren(wrapper);
+}
+
+function renderFeedTab() {
+  const list = document.getElementById('userFeed');
+  if (!list || !RENDER_CTX) {
+    return;
+  }
+  document.querySelectorAll('[data-user-tab]').forEach(tab => {
+    const selected = tab.dataset.userTab === activeTab;
+    tab.classList.toggle('is-active', selected);
+    tab.setAttribute('aria-selected', String(selected));
+  });
+  const filtered = filterProfilePosts(loadedPosts, activeTab);
+  list.replaceChildren();
+  if (filtered.length === 0) {
+    renderEmptyFeed();
+    return;
+  }
+  for (const feedPost of filtered) {
+    list.appendChild(createFeedItem(feedPost, RENDER_CTX));
+  }
+  initLazyMedia(list);
 }
 
 function showAlert(message) {
@@ -158,7 +214,7 @@ async function toggleFollow() {
     const method = PROFILE.followedByMe ? 'DELETE' : 'POST';
     const updated = await fetchJson(API.accounts.follow(PROFILE.username), {
       method,
-      headers: authHeaders()
+      headers: authHeaders(),
     });
     renderProfile(updated);
   } catch (err) {
@@ -188,7 +244,7 @@ async function setTrust(type) {
     await fetchJson(API.accounts.setTrust(PROFILE.username), {
       method: 'PUT',
       headers: authHeaders(),
-      body: JSON.stringify({ type })
+      body: JSON.stringify({ type }),
     });
     showTrustStatus(type === 'BLOCK'
       ? `@${PROFILE.username} is blocked. They cannot message you.`
@@ -202,17 +258,23 @@ async function setTrust(type) {
   }
 }
 
-/** Wire page once DOM is ready. */
 document.addEventListener('DOMContentLoaded', async () => {
   initPostImageLightbox();
 
-  // Try to resolve current user to determine delete permissions
   if (isLoggedIn()) {
     try {
-      const me = await fetchJson('/api/accounts/2025-09-03/me', { headers: authHeaders() });
+      const me = await fetchJson(API.accounts.me, { headers: authHeaders() });
       ME = { id: me.id, role: me.role, username: me.username };
     } catch (_) {}
   }
+
+  document.querySelectorAll('[data-user-tab]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      activeTab = tab.dataset.userTab || 'posts';
+      renderFeedTab();
+    });
+  });
+
   const list = document.getElementById('userFeed');
   const username = getUsernameFromPath();
   if (list && username) {
@@ -226,8 +288,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('followBtn')?.addEventListener('click', toggleFollow);
     document.getElementById('muteUserBtn')?.addEventListener('click', () => setTrust('MUTE'));
     document.getElementById('blockUserBtn')?.addEventListener('click', () => setTrust('BLOCK'));
-    list.innerHTML = '';
-    RENDER_CTX = makeRendererContext({ fetchJson, authHeaders, sanitize, formatWhen, isLoggedIn, canDelete: canDeleteFor(ME), canEdit: canEditFor(ME), currentUserName: ME?.username || null });
+    list.replaceChildren();
+    RENDER_CTX = makeRendererContext({
+      fetchJson,
+      authHeaders,
+      sanitize,
+      formatWhen,
+      isLoggedIn,
+      canDelete: canDeleteFor(ME),
+      canEdit: canEditFor(ME),
+      currentUserName: ME?.username || null,
+    });
     SCROLLER = createInfiniteScroller({
       thresholdPx: 200,
       limit: 20,
@@ -245,13 +316,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!items || items.length === 0) {
           return;
         }
-        for (const feedPost of items) {
-          list.appendChild(createFeedItem(feedPost, RENDER_CTX));
-        }
-        initLazyMedia(list);
+        loadedPosts.push(...items);
+        renderFeedTab();
       },
       getCursor: (feedPost) => feedPost.createdOn || feedPost.lastUpdatedOn,
-      onEmpty: renderEmptyFeed
+      onEmpty: () => renderEmptyFeed(),
     });
     SCROLLER.attach();
     SCROLLER.loadInitial();

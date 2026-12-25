@@ -12,64 +12,59 @@
 <body class="site-page void-shell-page user-page">
   <div id="nav"></div>
   <main class="site-main" role="main">
-    <section class="site-hero site-hero-user" aria-label="User profile">
-      <div class="container">
-        <h1 id="userHeroTitle" th:text="'@' + ${profileUsername}">User Feed</h1>
-        <p id="userHeroMeta" th:text="${profileHeroMetadata}">Public posts.</p>
-      </div>
-    </section>
-    <section class="site-content">
-      <div class="container">
-        <div id="userAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
-        <div class="user-profile-shell">
-          <aside class="profile-overview" aria-label="User summary">
-            <div class="profile-card user-profile-card">
+    <div class="container">
+      <div id="userAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
+      <div class="user-profile-shell">
+        <section class="profile-header-card" aria-labelledby="userHeroTitle">
+          <div class="profile-banner" aria-hidden="true"></div>
+          <div class="profile-header-body">
+            <div class="profile-top-row">
               <div id="userAvatar" class="profile-avatar-lg" aria-hidden="true">
                 <span id="userInitials">?</span>
               </div>
-              <div class="profile-identity">
-                <h2 id="userHandle">@user</h2>
-                <p id="userMeta">Loading…</p>
-              </div>
               <div class="user-profile-actions">
-                <button id="followBtn" class="btn btn-dark d-none" type="button">Follow</button>
-                <a id="messageUserLink" class="btn btn-outline-dark d-none" href="/messages">Message</a>
-                <button id="muteUserBtn" class="btn btn-outline-dark d-none" type="button">Mute</button>
-                <button id="blockUserBtn" class="btn btn-outline-danger d-none" type="button">Block</button>
-              </div>
-              <p id="userTrustStatus" class="profile-trust-status d-none" aria-live="polite"></p>
-            </div>
-            <div class="profile-stat-grid" aria-label="User network">
-              <div class="profile-stat">
-                <span id="userPostCount">0</span>
-                <small>Posts</small>
-              </div>
-              <div class="profile-stat">
-                <span id="userReplyCount">0</span>
-                <small>Replies</small>
-              </div>
-              <div class="profile-stat">
-                <span id="userFollowerCount">0</span>
-                <small>Followers</small>
-              </div>
-              <div class="profile-stat">
-                <span id="userFollowingCount">0</span>
-                <small>Following</small>
+                <a id="editOwnProfileLink" class="btn btn-outline-secondary btn-sm d-none" href="/profile">Edit profile</a>
+                <button id="followBtn" class="btn btn-dark btn-sm d-none" type="button">Follow</button>
+                <a id="messageUserLink" class="btn btn-outline-secondary btn-sm d-none" href="/messages">Message</a>
+                <button id="muteUserBtn" class="btn btn-outline-secondary btn-sm d-none" type="button">Mute</button>
+                <button id="blockUserBtn" class="btn btn-outline-danger btn-sm d-none" type="button">Block</button>
               </div>
             </div>
-          </aside>
-          <div class="profile-posts-panel">
-            <div class="profile-posts-header">
-              <div>
-                <h2>Posts</h2>
-              </div>
-              <a class="btn btn-outline-dark btn-sm" href="/void">Back to feed</a>
+
+            <div class="profile-identity">
+              <h1 id="userHeroTitle" th:text="'@' + ${profileUsername}">@user</h1>
+              <p id="userHandle" class="profile-handle d-none">@user</p>
             </div>
-            <div id="userFeed" class="feed-list user-feed-list"></div>
+
+            <p id="userBio" class="profile-bio d-none"></p>
+
+            <div id="userMetaRow" class="profile-meta-row">
+              <span id="userLocation" class="profile-meta-item d-none"></span>
+              <a id="userWebsite" class="profile-meta-item profile-meta-link d-none" rel="noopener noreferrer nofollow" target="_blank"></a>
+              <span id="userJoined" class="profile-meta-item d-none"></span>
+            </div>
+
+            <div class="profile-stat-bar" aria-label="User activity">
+              <span class="profile-stat-item"><strong id="userPostCount">0</strong> Posts</span>
+              <span class="profile-stat-item"><strong id="userReplyCount">0</strong> Replies</span>
+              <span class="profile-stat-item"><strong id="userFollowerCount">0</strong> Followers</span>
+              <span class="profile-stat-item"><strong id="userFollowingCount">0</strong> Following</span>
+            </div>
+
+            <p id="userTrustStatus" class="profile-trust-status d-none" aria-live="polite"></p>
           </div>
+        </section>
+
+        <div class="profile-tabs" role="tablist" aria-label="User feed sections">
+          <button type="button" class="profile-tab is-active" role="tab" aria-selected="true" data-user-tab="posts">Posts</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-user-tab="replies">Replies</button>
         </div>
+
+        <section class="profile-posts-panel" aria-label="User posts">
+          <div id="userFeed" class="feed-list user-feed-list profile-feed-list"></div>
+        </section>
       </div>
-    </section>
+    </div>
   </main>
   <footer id="footer"></footer>
   <script type="module" src="/js/app.js" th:src="@{/js/app.js}"></script>
