@@ -14,10 +14,12 @@ Owns reusable browser-side components shared across pages.
   that dropdown only after the current-account response proves effective read access.
 - The notification bell and profile menu are mutually exclusive; opening one
   closes the other so the nav never stacks those popups.
-- The shared nav uses one flat dark `navbar-dark` bar branded
+- The shared nav uses one flat `void-console-nav` bar branded
   `christopherbell.dev` with plain `Tools`, `Void`, `Explore`, and `Messages`
-  links plus dark dropdown, notification, and profile menus. The `survive.css`
-  stylesheet keeps its own dark slate bar on `/survive`.
+  links plus a `Dark` / `Light` / `System` theme toggle (`.theme-toggle-btn`,
+  backed by `lib/theme.js` and `theme-init.js`). The nav switches between
+  `navbar-dark` and `navbar-light` to match the resolved theme. On `/survive`,
+  the toggle is omitted and `survive.css` keeps its dark slate bar.
 - Dropdowns use Bootstrap when present and include vanilla fallbacks for pages that do not load Bootstrap JavaScript.
 - Profile, user profile, and messages pages rely on defensive wrapping/stacking rules in `main.css` so long usernames, timestamps, buttons, and message text do not overlap.
 - `pubsub.js` provides lightweight cross-component events, especially auth login/logout updates.

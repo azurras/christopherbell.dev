@@ -316,7 +316,7 @@
 
 .lunch-void-page .btn-outline-danger:hover {
     background: var(--cb-danger-soft, rgba(248, 113, 113, 0.12));
-    color: #fca5a5;
+    color: var(--cb-danger, #f87171);
 }
 
 .lunch-void-page button:disabled,

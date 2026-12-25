@@ -520,7 +520,7 @@
 
 .void-messages-page .message-new-form .form-control::placeholder,
 .void-messages-page .message-form .form-control::placeholder {
-    color: #9ca3af;
+    color: var(--cb-ink-muted);
 }
 
 .void-messages-page .message-new-form .form-control:focus,
@@ -597,7 +597,7 @@
 }
 
 .void-messages-page .message-list {
-    scrollbar-color: #374151 #0f1115;
+    scrollbar-color: var(--cb-border-strong) var(--cb-bg);
 }
 
 .void-messages-page .message-bubble {
