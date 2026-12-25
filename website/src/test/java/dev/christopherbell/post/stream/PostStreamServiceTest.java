@@ -12,8 +12,11 @@ import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostFeedItem;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class PostStreamServiceTest {
   @Test
@@ -39,7 +42,12 @@ class PostStreamServiceTest {
         .build();
     when(assembler.single(post, "alice", null)).thenReturn(publicItem);
 
-    var service = new PostStreamService(assembler, 2, 60_000L);
+    var service = new PostStreamService(assembler, 2, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        return new RecordingEmitter(timeoutMs);
+      }
+    };
     var first = service.subscribe();
     var second = service.subscribe();
     var third = service.subscribe();
@@ -50,11 +58,8 @@ class PostStreamServiceTest {
     assertThat(service.activeEmitterCount()).isEqualTo(2);
 
     service.publishCreated(post, "alice");
-    var updatedEvent = PostStreamEvent.postUpdated(post);
-    assertThat(updatedEvent.type()).isEqualTo(PostStreamEvent.TYPE_UPDATED);
-    assertThat(updatedEvent.postId()).isEqualTo("p1");
-
-    var likedEvent = PostStreamEvent.postLiked(PostFeedItem.builder()
+    service.publishUpdated(post);
+    service.publishLiked(PostFeedItem.builder()
         .id("p1")
         .accountId("a1")
         .username("alice")
@@ -64,14 +69,16 @@ class PostStreamServiceTest {
         .liked(true)
         .createdOn(post.getCreatedOn())
         .build());
-    assertThat(likedEvent.type()).isEqualTo(PostStreamEvent.TYPE_LIKED);
-    assertThat(likedEvent.likesCount()).isEqualTo(4);
-    assertThat(likedEvent.post()).isNull();
+    service.publishDeleted(post);
 
-    var deletedEvent = PostStreamEvent.postDeleted(post);
-    assertThat(deletedEvent.type()).isEqualTo(PostStreamEvent.TYPE_DELETED);
-    assertThat(deletedEvent.postId()).isEqualTo("p1");
-    assertThat(deletedEvent.rootId()).isEqualTo("p1");
+    for (var emitter : List.of(
+        (RecordingEmitter) first.orElseThrow(),
+        (RecordingEmitter) second.orElseThrow())) {
+      assertThat(emitter.serialized()).anyMatch(chunk -> chunk.contains("type=post-created") && chunk.contains("liked=false"));
+      assertThat(emitter.serialized()).anyMatch(chunk -> chunk.contains("type=post-updated"));
+      assertThat(emitter.serialized()).anyMatch(chunk -> chunk.contains("type=post-liked") && chunk.contains("likesCount=4") && !chunk.contains("liked="));
+      assertThat(emitter.serialized()).anyMatch(chunk -> chunk.contains("type=post-deleted"));
+    }
 
     service.shutdown();
     assertThat(service.activeEmitterCount()).isZero();
@@ -92,14 +99,22 @@ class PostStreamServiceTest {
   }
 
   @Test
-  void deadEmitterOnInitialSendIsNotRetained() throws Exception {
+  void initialSendFailureRemovesEmitterImmediately() {
     var assembler = mock(PostFeedItemAssembler.class);
-    var service = new PostStreamService(assembler, 5, 60_000L);
-    var subscribed = service.subscribe().orElseThrow();
-    subscribed.completeWithError(new IOException("client disconnected"));
-    service.sendHeartbeats();
+    var counter = new AtomicInteger();
+    var service = new PostStreamService(assembler, 5, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        return counter.getAndIncrement() == 0
+            ? new FailingInitEmitter(timeoutMs)
+            : new RecordingEmitter(timeoutMs);
+      }
+    };
 
+    assertThat(service.subscribe()).isEmpty();
     assertThat(service.activeEmitterCount()).isZero();
+    assertThat(service.subscribe()).isPresent();
+    assertThat(service.activeEmitterCount()).isEqualTo(1);
     service.shutdown();
   }
 
@@ -116,5 +131,35 @@ class PostStreamServiceTest {
     var event = PostStreamEvent.postCreated(item);
     assertThat(event.type()).isEqualTo(PostStreamEvent.TYPE_CREATED);
     assertThat(event.post().liked()).isFalse();
+  }
+
+  private static final class RecordingEmitter extends SseEmitter {
+    private final List<String> chunks = new ArrayList<>();
+
+    RecordingEmitter(long timeoutMs) {
+      super(timeoutMs);
+    }
+
+    @Override
+    public synchronized void send(SseEventBuilder builder) {
+      for (DataWithMediaType part : builder.build()) {
+        chunks.add(String.valueOf(part.getData()));
+      }
+    }
+
+    List<String> serialized() {
+      return chunks;
+    }
+  }
+
+  private static final class FailingInitEmitter extends SseEmitter {
+    FailingInitEmitter(long timeoutMs) {
+      super(timeoutMs);
+    }
+
+    @Override
+    public synchronized void send(SseEventBuilder builder) throws IOException {
+      throw new IOException("initial write failed");
+    }
   }
 }

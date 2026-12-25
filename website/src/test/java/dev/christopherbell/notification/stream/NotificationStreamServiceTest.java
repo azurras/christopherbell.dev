@@ -1,0 +1,112 @@
+package dev.christopherbell.notification.stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.christopherbell.notification.model.NotificationDetail;
+import dev.christopherbell.notification.model.NotificationType;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+class NotificationStreamServiceTest {
+  @Test
+  void deliversCreatedReadAndReadAllOnlyToTargetAccount() {
+    var created = new ArrayList<RecordingEmitter>();
+    var service = new NotificationStreamService(5, 20, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new RecordingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
+      }
+    };
+    service.subscribe("alice").orElseThrow();
+    service.subscribe("bob").orElseThrow();
+    var aliceEmitter = created.get(0);
+    var bobEmitter = created.get(1);
+
+    var detail = NotificationDetail.builder()
+        .id("n1")
+        .accountId("alice")
+        .actorAccountId("bob")
+        .actorUsername("bob")
+        .notificationType(NotificationType.LIKE)
+        .read(false)
+        .createdOn(Instant.parse("2026-12-25T12:00:00Z"))
+        .build();
+
+    service.publishCreated("alice", detail, 3L);
+    service.publishRead("alice", "n1", 2L);
+    service.publishReadAll("alice");
+
+    assertThat(aliceEmitter.serialized()).anyMatch(chunk -> chunk.contains("type=notification-created")
+        && chunk.contains("unreadCount=3"));
+    assertThat(aliceEmitter.serialized()).anyMatch(chunk -> chunk.contains("type=notification-read")
+        && chunk.contains("unreadCount=2"));
+    assertThat(aliceEmitter.serialized()).anyMatch(chunk -> chunk.contains("type=notifications-read-all")
+        && chunk.contains("unreadCount=0"));
+    assertThat(bobEmitter.serialized()).noneMatch(chunk -> chunk.contains("type=notification"));
+
+    service.shutdown();
+    assertThat(service.activeEmitterCount()).isZero();
+  }
+
+  @Test
+  void enforcesPerAccountGlobalCapsAndInitialSendFailureCleanup() {
+    var count = new AtomicInteger();
+    var service = new NotificationStreamService(2, 3, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        return count.getAndIncrement() == 0 ? new FailingInitEmitter(timeoutMs) : new RecordingEmitter(timeoutMs);
+      }
+    };
+
+    assertThat(service.subscribe("alice")).isEmpty();
+    assertThat(service.activeEmitterCount()).isZero();
+    assertThat(service.activeEmitterCountFor("alice")).isZero();
+
+    assertThat(service.subscribe("alice")).isPresent();
+    assertThat(service.subscribe("alice")).isPresent();
+    assertThat(service.subscribe("alice")).isEmpty();
+    assertThat(service.subscribe("bob")).isPresent();
+    assertThat(service.subscribe("carol")).isEmpty();
+    assertThat(service.activeEmitterCount()).isEqualTo(3);
+
+    service.shutdown();
+    assertThat(service.activeEmitterCount()).isZero();
+  }
+
+  private static final class RecordingEmitter extends SseEmitter {
+    private final List<String> chunks = new ArrayList<>();
+
+    RecordingEmitter(long timeoutMs) {
+      super(timeoutMs);
+    }
+
+    @Override
+    public synchronized void send(SseEventBuilder builder) {
+      for (DataWithMediaType part : builder.build()) {
+        chunks.add(String.valueOf(part.getData()));
+      }
+    }
+
+    List<String> serialized() {
+      return chunks;
+    }
+  }
+
+  private static final class FailingInitEmitter extends SseEmitter {
+    FailingInitEmitter(long timeoutMs) {
+      super(timeoutMs);
+    }
+
+    @Override
+    public synchronized void send(SseEventBuilder builder) throws IOException {
+      throw new IOException("initial write failed");
+    }
+  }
+}

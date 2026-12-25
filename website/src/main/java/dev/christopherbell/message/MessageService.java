@@ -48,4 +48,10 @@ public class MessageService {
       throws ResourceNotFoundException {
     return conversationService.archiveConversationWith(otherUsername);
   }
+
+  /** Sends an ephemeral typing indicator without writing to the database. */
+  public void notifyTyping(String otherUsername)
+      throws InvalidRequestException, ResourceNotFoundException {
+    messageDeliveryService.notifyTyping(otherUsername);
+  }
 }

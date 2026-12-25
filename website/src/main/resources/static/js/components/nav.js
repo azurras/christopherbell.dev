@@ -151,23 +151,34 @@ class AppNav extends HTMLElement {
         this.notifications = this.notifications || [];
         this.notificationPreferences = this.notificationPreferences || null;
         this.unreadNotifications = this.unreadNotifications || 0;
+        this.notificationStream = null;
+        this.notificationStreamConnected = false;
+        this.notificationStreamGeneration = 0;
+        this.notificationVersion = 0;
         this.navigationAccess = accountNavigationAccess(null);
         this.render();
         this.loadUserInfo();
         this.loadNotifications();
+        this.connectNotificationStream();
         if (!this.notificationChangedHandler) {
             this.notificationChangedHandler = () => this.loadNotifications();
             document.addEventListener('notifications:changed', this.notificationChangedHandler);
         }
         if (!this.notificationPoll) {
-            this.notificationPoll = window.setInterval(() => this.loadNotifications(), 30000);
+            this.notificationPoll = window.setInterval(() => {
+                if (!this.notificationStreamConnected) {
+                    this.loadNotifications();
+                }
+            }, 30000);
         }
         pubsub.subscribe('auth:login', async () => {
             await this.loadUserInfo(true);
             await this.loadNotifications();
+            this.connectNotificationStream();
             this.render();
         });
         pubsub.subscribe('auth:logout', () => {
+            this.closeNotificationStream();
             localStorage.removeItem('cbellUsername');
             localStorage.removeItem('cbellRole');
             this.notifications = [];
@@ -179,6 +190,7 @@ class AppNav extends HTMLElement {
     }
 
     disconnectedCallback() {
+        this.closeNotificationStream();
         if (this.unsubscribeSystemTheme) {
             this.unsubscribeSystemTheme();
             this.unsubscribeSystemTheme = null;
@@ -233,18 +245,97 @@ class AppNav extends HTMLElement {
         }
     }
 
+    closeNotificationStream() {
+        this.notificationStreamGeneration = (this.notificationStreamGeneration || 0) + 1;
+        this.notificationStreamConnected = false;
+        if (this.notificationStream) {
+            const activeStream = this.notificationStream;
+            this.notificationStream = null;
+            activeStream.close();
+        }
+    }
+
+    async connectNotificationStream() {
+        this.closeNotificationStream();
+        if (!isLoggedIn()) {
+            return;
+        }
+        const generation = this.notificationStreamGeneration;
+        let connectEventStream;
+        try {
+            ({ connectEventStream } = await import('../lib/sse.js'));
+        } catch (_) {
+            return;
+        }
+        if (!this.isConnected || !isLoggedIn() || generation !== this.notificationStreamGeneration) {
+            return;
+        }
+        this.notificationStream = connectEventStream(API.notifications.stream, {
+            events: {
+                'notification-created': (event) => {
+                    this.notificationVersion = (this.notificationVersion || 0) + 1;
+                    const incoming = event?.notification;
+                    if (incoming?.id) {
+                        const existing = (this.notifications || []).filter(item => item?.id !== incoming.id);
+                        this.notifications = [incoming, ...existing].slice(0, 10);
+                    }
+                    if (Number.isFinite(Number(event?.unreadCount))) {
+                        this.unreadNotifications = Number(event.unreadCount);
+                    }
+                    this.showBrowserNotifications(this.notifications);
+                    this.render();
+                },
+                'notification-read': (event) => {
+                    this.notificationVersion = (this.notificationVersion || 0) + 1;
+                    if (event?.notificationId) {
+                        this.notifications = (this.notifications || []).map(item => (
+                            item?.id === event.notificationId ? { ...item, read: true } : item
+                        ));
+                    }
+                    if (Number.isFinite(Number(event?.unreadCount))) {
+                        this.unreadNotifications = Number(event.unreadCount);
+                    }
+                    this.render();
+                },
+                'notifications-read-all': () => {
+                    this.notificationVersion = (this.notificationVersion || 0) + 1;
+                    this.notifications = (this.notifications || []).map(item => ({ ...item, read: true }));
+                    this.unreadNotifications = 0;
+                    this.render();
+                },
+            },
+            onStateChange: (state) => {
+                if (generation !== this.notificationStreamGeneration) {
+                    return;
+                }
+                const wasConnected = this.notificationStreamConnected;
+                this.notificationStreamConnected = state === 'connected';
+                if (state === 'connected' && !wasConnected) {
+                    void this.loadNotifications();
+                }
+            },
+        });
+    }
+
     async loadNotifications() {
         if (!isLoggedIn() || this.notificationLoadInFlight) {
           return;
         }
         this.notificationLoadInFlight = true;
+        const versionAtStart = this.notificationVersion || 0;
         try {
             const [items, unread] = await Promise.all([
                 fetchJson(`${API.notifications.base}?limit=10`, { headers: authHeaders() }),
                 fetchJson(API.notifications.unreadCount, { headers: authHeaders() }),
             ]);
+            if (versionAtStart !== (this.notificationVersion || 0)) {
+                return;
+            }
             this.notifications = Array.isArray(items) ? items : [];
             this.notificationPreferences = await this.loadNotificationPreferences();
+            if (versionAtStart !== (this.notificationVersion || 0)) {
+                return;
+            }
             this.unreadNotifications = Number(unread || 0);
             this.showBrowserNotifications(this.notifications);
             this.render();

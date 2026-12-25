@@ -51,7 +51,7 @@ public class PostStreamService {
    * @return an initialized emitter, or empty when the global subscriber cap is full
    */
   public Optional<SseEmitter> subscribe() {
-    SseEmitter emitter = new SseEmitter(timeoutMs);
+    SseEmitter emitter = createEmitter(timeoutMs);
     synchronized (lock) {
       if (emitters.size() >= maxEmitters) {
         return Optional.empty();
@@ -144,6 +144,10 @@ public class PostStreamService {
     synchronized (lock) {
       return emitters.size();
     }
+  }
+
+  SseEmitter createEmitter(long emitterTimeoutMs) {
+    return new SseEmitter(emitterTimeoutMs);
   }
 
   private void broadcast(PostStreamEvent event) {

@@ -14,6 +14,7 @@ import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageDetail;
 import dev.christopherbell.message.stream.MessageStreamService;
 import dev.christopherbell.permission.PermissionService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -64,7 +65,16 @@ public class ConversationService {
     Optional<StableCursor> olderThan = cursorCodec.decode(cursor);
     ConversationMessageSlice newestFirstSlice =
         conversationQueries.page(participants.conversationKey(), olderThan, size);
-    markIncomingMessagesRead(newestFirstSlice.items(), participants.self().getId());
+    List<String> newlyReadIds =
+        markIncomingMessagesRead(newestFirstSlice.items(), participants.self().getId());
+    if (!newlyReadIds.isEmpty()) {
+      messageStreamService.publishConversationRead(
+          participants.other().getId(),
+          participants.self().getUsername(),
+          participants.self().getId(),
+          newlyReadIds,
+          Instant.now());
+    }
 
     List<MessageDetail> oldestFirstDetails = new ArrayList<>();
     for (Message message : newestFirstSlice.items()) {
@@ -116,8 +126,11 @@ public class ConversationService {
     return result;
   }
 
-  /** Sets {@code read} on the viewer's unread incoming messages and saves those that changed. */
-  private void markIncomingMessagesRead(List<Message> messages, String viewerAccountId) {
+  /**
+   * Sets {@code read} on the viewer's unread incoming messages, saves those that changed, and
+   * returns the newly read message ids.
+   */
+  private List<String> markIncomingMessagesRead(List<Message> messages, String viewerAccountId) {
     List<Message> newlyReadMessages = new ArrayList<>();
     for (Message message : messages) {
       boolean isUnreadIncoming = viewerAccountId.equals(message.getRecipientAccountId())
@@ -130,6 +143,7 @@ public class ConversationService {
     if (!newlyReadMessages.isEmpty()) {
       messageRepository.saveAll(newlyReadMessages);
     }
+    return newlyReadMessages.stream().map(Message::getId).toList();
   }
 
   private static MessageDetail detailFor(Message message, ConversationParticipants participants) {

@@ -83,6 +83,34 @@ public class MessageDeliveryService {
         storedMessage, sender.getId(), sender.getUsername(), recipient.getUsername());
   }
 
+  /**
+   * Sends an ephemeral typing indicator to the recipient with zero database writes.
+   *
+   * <p>Rejects self-typing, suspended sender or recipient accounts, and either-direction blocks.</p>
+   */
+  public void notifyTyping(String recipientUsername)
+      throws InvalidRequestException, ResourceNotFoundException {
+    if (recipientUsername == null || recipientUsername.isBlank()) {
+      throw new InvalidRequestException("Recipient username cannot be null or blank.");
+    }
+    Account sender = signedInAccount();
+    rejectSuspendedSender(sender);
+    Account recipient = accountRepository
+        .findByUsername(UsernameSanitizer.sanitize(recipientUsername))
+        .orElseThrow(() -> new ResourceNotFoundException(
+            String.format("Account with username %s not found.", recipientUsername)));
+    if (recipient.getStatus() == AccountStatus.SUSPENDED) {
+      throw new InvalidRequestException("Messages are not available for suspended accounts.");
+    }
+    if (sender.getId().equals(recipient.getId())) {
+      throw new InvalidRequestException("You cannot send typing indicators to yourself.");
+    }
+    if (accountTrustService.isBlockedEitherDirection(sender.getId(), recipient.getId())) {
+      throw new InvalidRequestException("Messages are not available between these accounts.");
+    }
+    messageStreamService.publishTyping(recipient.getId(), sender.getUsername(), sender.getId());
+  }
+
   private static void validateRequest(MessageCreateRequest createRequest)
       throws InvalidRequestException {
     if (createRequest == null || createRequest.recipientUsername() == null

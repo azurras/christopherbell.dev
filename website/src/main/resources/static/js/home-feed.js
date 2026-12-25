@@ -26,6 +26,26 @@ let ACTIVE_SORT = 'newest';
 let feedLoadErrorMessage = null;
 let streamConnected = false;
 
+export function mergeFeedPageItems(existingItems, pageItems) {
+  const existing = Array.isArray(existingItems) ? existingItems : [];
+  const incoming = Array.isArray(pageItems) ? pageItems : [];
+  if (!incoming.length) {
+    return [...existing];
+  }
+  const seen = new Set(existing.map(item => item?.id).filter(Boolean));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (item?.id && seen.has(item.id)) {
+      continue;
+    }
+    if (item?.id) {
+      seen.add(item.id);
+    }
+    merged.push(item);
+  }
+  return merged;
+}
+
 export function applyPostStreamEvent(items, event, {
   filter = 'all',
   sort = 'newest',
@@ -358,7 +378,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const first = items[0];
         LATEST_TS = first.createdOn || first.lastUpdatedOn;
       }
-      FEED_ITEMS.push(...items);
+      FEED_ITEMS = mergeFeedPageItems(FEED_ITEMS, items);
       renderFeed();
     },
     getCursor: (it) => it.createdOn || it.lastUpdatedOn,

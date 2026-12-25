@@ -4,6 +4,7 @@ import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageDetail;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,7 +57,7 @@ public class MessageStreamService {
     if (accountId == null || accountId.isBlank()) {
       return Optional.empty();
     }
-    SseEmitter emitter = new SseEmitter(timeoutMs);
+    SseEmitter emitter = createEmitter(timeoutMs);
     EmitterSlot slot = new EmitterSlot(accountId, emitter, new AtomicBoolean(false));
     synchronized (lock) {
       List<EmitterSlot> accountSlots = slotsByAccount.getOrDefault(accountId, List.of());
@@ -94,20 +95,50 @@ public class MessageStreamService {
     if (storedMessage == null) {
       return;
     }
-    MessageDetail senderView =
-        MessageDetail.from(storedMessage, senderAccountId, senderUsername, recipientUsername);
-    sendToAccount(senderAccountId, MessageStreamEvent.messageReceived(recipientUsername, senderView));
+    if (senderAccountId != null && !senderAccountId.isBlank()) {
+      MessageDetail senderView =
+          MessageDetail.from(storedMessage, senderAccountId, senderUsername, recipientUsername);
+      sendToAccount(senderAccountId, MessageStreamEvent.messageReceived(recipientUsername, senderView));
+    }
 
-    MessageDetail recipientView =
-        MessageDetail.from(storedMessage, recipientAccountId, senderUsername, recipientUsername);
-    sendToAccount(
-        recipientAccountId, MessageStreamEvent.messageReceived(senderUsername, recipientView));
+    if (recipientAccountId != null && !recipientAccountId.isBlank()) {
+      MessageDetail recipientView =
+          MessageDetail.from(storedMessage, recipientAccountId, senderUsername, recipientUsername);
+      sendToAccount(
+          recipientAccountId, MessageStreamEvent.messageReceived(senderUsername, recipientView));
+    }
   }
 
   /** Notifies only the archiving account's active tabs that a conversation was archived. */
   public void publishConversationArchived(
       String accountId, String otherUsername, String otherAccountId) {
     sendToAccount(accountId, MessageStreamEvent.conversationArchived(otherUsername, otherAccountId));
+  }
+
+  /** Notifies the sender that the recipient has read specific incoming messages. */
+  public void publishConversationRead(
+      String senderAccountId,
+      String readerUsername,
+      String readerAccountId,
+      List<String> messageIds,
+      Instant readAt) {
+    if (messageIds == null || messageIds.isEmpty()) {
+      return;
+    }
+    sendToAccount(
+        senderAccountId,
+        MessageStreamEvent.conversationRead(readerUsername, readerAccountId, List.copyOf(messageIds), readAt));
+  }
+
+  /** Sends an ephemeral typing indicator exclusively to the recipient account. */
+  public void publishTyping(
+      String recipientAccountId, String senderUsername, String senderAccountId) {
+    sendToAccount(
+        recipientAccountId, MessageStreamEvent.typing(senderUsername, senderAccountId));
+  }
+
+  SseEmitter createEmitter(long emitterTimeoutMs) {
+    return new SseEmitter(emitterTimeoutMs);
   }
 
   /** Sends periodic keepalive comments and prunes disconnected emitters. */

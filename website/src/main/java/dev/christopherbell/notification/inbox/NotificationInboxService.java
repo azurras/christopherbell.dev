@@ -6,6 +6,7 @@ import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.notification.NotificationRepository;
 import dev.christopherbell.notification.model.Notification;
 import dev.christopherbell.notification.model.NotificationDetail;
+import dev.christopherbell.notification.stream.NotificationStreamService;
 import dev.christopherbell.permission.PermissionService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class NotificationInboxService {
   private final PermissionService permissionService;
   private final NotificationQueryPort notificationQueries;
   private final StableCursorCodec cursorCodec;
+  private final NotificationStreamService notificationStreamService;
 
   /** Lists up to 50 of the signed-in account's notifications, newest first. */
   public List<NotificationDetail> listMyNotifications(int limit) {
@@ -48,7 +50,14 @@ public class NotificationInboxService {
 
   /** Atomically marks all of the signed-in account's notifications read. */
   public NotificationReadResult markAllRead() {
-    return notificationQueries.markAllRead(permissionService.getSelfId());
+    String signedInAccountId = permissionService.getSelfId();
+    NotificationReadResult result = notificationQueries.markAllRead(signedInAccountId);
+    try {
+      notificationStreamService.publishReadAll(signedInAccountId);
+    } catch (RuntimeException ignored) {
+      // Best-effort live sync.
+    }
+    return result;
   }
 
   /** Counts the signed-in account's unread notifications. */
@@ -72,7 +81,17 @@ public class NotificationInboxService {
         .filter(candidate -> signedInAccountId.equals(candidate.getAccountId()))
         .orElseThrow(() -> new ResourceNotFoundException(
             String.format("Notification with id %s not found.", notificationId)));
+    boolean wasUnread = !Boolean.TRUE.equals(notification.getRead());
     notification.setRead(true);
-    return NotificationDetail.from(notificationRepository.save(notification));
+    Notification saved = notificationRepository.save(notification);
+    if (wasUnread) {
+      try {
+        long unreadCount = notificationRepository.countByAccountIdAndReadFalse(signedInAccountId);
+        notificationStreamService.publishRead(signedInAccountId, notificationId, unreadCount);
+      } catch (RuntimeException ignored) {
+        // Best-effort live sync.
+      }
+    }
+    return NotificationDetail.from(saved != null ? saved : notification);
   }
 }

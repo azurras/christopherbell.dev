@@ -6,8 +6,10 @@ import dev.christopherbell.libs.security.UsernameSanitizer;
 import dev.christopherbell.message.model.Message;
 import dev.christopherbell.notification.NotificationRepository;
 import dev.christopherbell.notification.model.Notification;
+import dev.christopherbell.notification.model.NotificationDetail;
 import dev.christopherbell.notification.model.NotificationType;
 import dev.christopherbell.notification.preference.NotificationPreferenceService;
+import dev.christopherbell.notification.stream.NotificationStreamService;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.whatsforlunch.restaurant.model.WhatsForLunchSession;
 import java.time.Clock;
@@ -38,6 +40,7 @@ public class NotificationDeliveryService {
   private final AccountRepository accountRepository;
   private final NotificationPreferenceService notificationPreferenceService;
   private final NotificationFanoutPort fanoutGuard;
+  private final NotificationStreamService notificationStreamService;
   private final Clock clock;
 
   /** Notifies each valid, existing account mentioned in a post, except the author. */
@@ -170,8 +173,9 @@ public class NotificationDeliveryService {
     }
     notification.setId(UUID.randomUUID().toString());
     notification.setCreatedOn(now);
+    Notification saved;
     try {
-      notificationRepository.save(notification);
+      saved = notificationRepository.save(notification);
     } catch (RuntimeException saveFailure) {
       try {
         fanoutGuard.release(deliveryPermit.get());
@@ -179,6 +183,15 @@ public class NotificationDeliveryService {
         saveFailure.addSuppressed(releaseFailure);
       }
       throw saveFailure;
+    }
+    try {
+      Notification delivered = saved != null ? saved : notification;
+      long unreadCount =
+          notificationRepository.countByAccountIdAndReadFalse(delivered.getAccountId());
+      notificationStreamService.publishCreated(
+          delivered.getAccountId(), NotificationDetail.from(delivered), unreadCount);
+    } catch (RuntimeException ignored) {
+      // Live notification push is best-effort and must never fail persistence or release permits.
     }
   }
 }
