@@ -14,9 +14,8 @@
   <main class="site-main" role="main">
     <section class="site-hero site-hero-user" aria-label="User profile">
       <div class="container">
-        <p class="home-kicker">Profile</p>
         <h1 id="userHeroTitle" th:text="'@' + ${profileUsername}">User Feed</h1>
-        <p id="userHeroMeta" th:text="${profileHeroMetadata}">Posts from one corner of the Void.</p>
+        <p id="userHeroMeta" th:text="${profileHeroMetadata}">Public posts.</p>
       </div>
     </section>
     <section class="site-content">
@@ -29,9 +28,8 @@
                 <span id="userInitials">?</span>
               </div>
               <div class="profile-identity">
-                <p class="profile-label">Account</p>
                 <h2 id="userHandle">@user</h2>
-                <p id="userMeta">Loading profile...</p>
+                <p id="userMeta">Loading…</p>
               </div>
               <div class="user-profile-actions">
                 <button id="followBtn" class="btn btn-dark d-none" type="button">Follow</button>
@@ -63,7 +61,6 @@
           <div class="profile-posts-panel">
             <div class="profile-posts-header">
               <div>
-                <p class="profile-label">Public feed</p>
                 <h2>Posts</h2>
               </div>
               <a class="btn btn-outline-dark btn-sm" href="/void">Back to feed</a>

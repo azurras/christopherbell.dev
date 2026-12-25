@@ -28,7 +28,6 @@
                 </nav>
 
                 <header class="lunch-void-hero restaurant-profile-hero">
-                    <p class="home-kicker">Restaurant signal</p>
                     <h1 id="restaurantTitle" th:text="${restaurantProfile.name}">Restaurant</h1>
                     <p th:text="${restaurantProfile.heroMetadata}">Restaurant details.</p>
                 </header>
@@ -36,7 +35,6 @@
                 <article class="restaurant-profile-void" aria-label="Restaurant profile">
                     <section class="restaurant-vote-signal"
                              aria-labelledby="restaurantVoteTitle">
-                        <p class="restaurant-profile-label">Public signal</p>
                         <h2 id="restaurantVoteTitle">Member approval</h2>
                         <p id="restaurant-public-votes"
                            class="restaurant-vote-value"
@@ -89,8 +87,7 @@
 
                     <section class="restaurant-member-panel"
                              aria-labelledby="restaurantMemberTitle">
-                        <p class="restaurant-profile-label">Member controls</p>
-                        <h2 id="restaurantMemberTitle">Your signal</h2>
+                        <h2 id="restaurantMemberTitle">Your vote</h2>
                         <div id="restaurant-member-controls"
                              aria-live="polite"
                              th:attr="data-restaurant-id=${restaurantProfile.id}">

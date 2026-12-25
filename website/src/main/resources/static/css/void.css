@@ -50,6 +50,11 @@
     line-height: 1.35;
 }
 
+.site-hero-void:not(:has(.void-rules)) {
+    padding-top: 1.5rem;
+    padding-bottom: 1rem;
+}
+
 .void-rules {
     display: grid;
     gap: 0.25rem;
@@ -204,6 +209,10 @@
 
 .composer-preview-shell {
     margin-top: 0.75rem;
+}
+
+.composer-preview-shell:empty {
+    display: none;
 }
 
 .composer-preview {

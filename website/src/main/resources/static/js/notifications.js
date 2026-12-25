@@ -155,8 +155,8 @@ function renderNotifications(notifications) {
   if (!Array.isArray(notifications) || notifications.length === 0) {
     list.innerHTML = `
       <div class="feed-empty-state notifications-empty-state">
-        <h2>No signals yet</h2>
-        <p>Likes, comments, mentions, messages, and lunch invites will appear here.</p>
+        <h2>No notifications yet</h2>
+        <p>Likes, replies, mentions, messages, and lunch invites appear here.</p>
       </div>`;
     return;
   }

@@ -331,7 +331,7 @@ function renderConversations() {
   if (!CONVERSATIONS.length) {
     list.innerHTML = `
       <div class="conversation-empty">
-        No signals yet. Start one with a handle.
+        No conversations yet.
       </div>`;
     return;
   }
@@ -349,8 +349,8 @@ function renderMessages(messages, scrollToEnd = true) {
   if (!messages.length) {
     list.innerHTML = `
       <div class="feed-empty-state message-empty-state">
-        <h2>No signals yet</h2>
-        <p>Send the first private message in this conversation.</p>
+        <h2>No messages yet</h2>
+        <p>Send a message to start the conversation.</p>
       </div>`;
     return;
   }

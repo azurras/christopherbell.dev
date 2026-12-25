@@ -41,11 +41,10 @@ test('composerPreviewMarkup links mentions and renders supported rich embeds', (
   assert.match(markup, /post-rich-image/);
 });
 
-test('composerPreviewMarkup renders a quiet empty state', () => {
+test('composerPreviewMarkup returns empty markup when draft is blank', () => {
   const markup = composerPreviewMarkup(composerPreviewModel('', 280), sanitize);
 
-  assert.match(markup, /composer-preview-empty/);
-  assert.doesNotMatch(markup, /post-rich-image/);
+  assert.equal(markup, '');
 });
 
 test('composerPreviewMarkup escapes malicious draft text before innerHTML injection', () => {

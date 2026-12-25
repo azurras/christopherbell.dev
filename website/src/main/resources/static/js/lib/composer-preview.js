@@ -29,7 +29,7 @@ export function composerPreviewMarkup(model, sanitize) {
   }
 
   if (!model?.hasContent) {
-    return '<div class="composer-preview composer-preview-empty">Preview appears as you type.</div>';
+    return '';
   }
 
   const linkedText = linkMentions(model.text);

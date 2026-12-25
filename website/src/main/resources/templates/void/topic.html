@@ -16,9 +16,7 @@
         <section class="void-discovery-hero">
             <div class="container">
                 <a class="void-discovery-back" href="/void/explore">← Explore</a>
-                <p class="home-kicker" th:text="${postExpirationEnabled ? 'Active topic' : 'Topic'}">Topic</p>
                 <h1 id="voidTopicTitle" th:text="|#${topic}|">#topic</h1>
-                <p th:text="${postExpirationEnabled ? 'Active threads carrying this signal, newest first.' : 'Threads carrying this signal, newest first.'}">Threads carrying this signal, newest first.</p>
             </div>
         </section>
         <section class="site-content">
