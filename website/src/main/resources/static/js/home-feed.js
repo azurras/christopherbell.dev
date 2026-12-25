@@ -5,6 +5,7 @@ import { canDeleteFor, canEditFor, makeRendererContext } from './lib/feed-contex
 import { sortVoidFeedItems } from './lib/feed-sort.js';
 import { createInfiniteScroller } from './lib/infinite.js';
 import { initComposer } from './lib/composer.js';
+import { attachFeedShortcuts } from './lib/feed-shortcuts.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
 import { clearAlertIfMessage, renderAlert } from './lib/status-message.js';
@@ -25,6 +26,7 @@ let ACTIVE_FILTER = 'all';
 let ACTIVE_SORT = 'newest';
 let feedLoadErrorMessage = null;
 let streamConnected = false;
+let FEED_SHORTCUTS = null;
 
 export function mergeFeedPageItems(existingItems, pageItems) {
   const existing = Array.isArray(existingItems) ? existingItems : [];
@@ -72,6 +74,9 @@ export function applyPostStreamEvent(items, event, {
     ));
     const replacedOptimistic = withoutOptimistic.length !== current.length;
     const isOwnPost = currentUserId !== null && incoming.accountId === currentUserId;
+    if (filter === 'saved') {
+      return { items: withoutOptimistic, showBanner: false, changed: replacedOptimistic, latestTs: null };
+    }
     if ((filter === 'all' && sort === 'newest' && isNearTop) || replacedOptimistic || isOwnPost) {
       return {
         items: [incoming, ...withoutOptimistic],
@@ -225,6 +230,9 @@ function filteredItems() {
     items = items.filter(item => item.level && item.level > 0);
   }
 
+  if (ACTIVE_FILTER === 'saved') {
+    return items;
+  }
   return sortVoidFeedItems(items, ACTIVE_SORT);
 }
 
@@ -242,6 +250,8 @@ function renderFeed() {
             ? 'No posts from followed accounts yet.'
         : ACTIVE_FILTER === 'mine'
             ? 'You have not posted anything yet.'
+        : ACTIVE_FILTER === 'saved'
+            ? 'No saved posts yet.'
             : 'Nothing in the Void yet.';
     renderEmpty(message);
     return;
@@ -250,6 +260,7 @@ function renderFeed() {
     list.appendChild(createFeedItem(post, RENDER_CTX));
   }
   initLazyMedia(list);
+  FEED_SHORTCUTS?.reapplySelection();
 }
 
 function optimisticPost(text) {
@@ -337,7 +348,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       ACTIVE_FILTER = button.dataset.filter || 'all';
       filterButtons.forEach(btn => btn.classList.toggle('active', btn === button));
-      if ((ACTIVE_FILTER === 'mine' || ACTIVE_FILTER === 'following') && !isLoggedIn()) {
+      if ((ACTIVE_FILTER === 'mine' || ACTIVE_FILTER === 'following' || ACTIVE_FILTER === 'saved') && !isLoggedIn()) {
         window.location.href = loginRedirectUrl();
         return;
       }
@@ -350,11 +361,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderFeed();
   });
   showSkeleton();
-  RENDER_CTX = makeRendererContext({ fetchJson, authHeaders, sanitize, formatWhen, isLoggedIn, canDelete: canDeleteFor(USER_STATE), canEdit: canEditFor(USER_STATE), currentUserName: USER_STATE?.username || null });
+  RENDER_CTX = makeRendererContext({
+    fetchJson,
+    authHeaders,
+    sanitize,
+    formatWhen,
+    isLoggedIn,
+    canDelete: canDeleteFor(USER_STATE),
+    canEdit: canEditFor(USER_STATE),
+    currentUserName: USER_STATE?.username || null,
+    onBookmarkChange: (postId, saved) => {
+      if (ACTIVE_FILTER === 'saved' && !saved) {
+        FEED_ITEMS = FEED_ITEMS.filter(item => item.id !== postId);
+        renderFeed();
+      }
+    },
+  });
+  FEED_SHORTCUTS = attachFeedShortcuts({ listSelector: '#feedList', composerSelector: '#postText' });
+  document.getElementById('feedShortcutsHintBtn')?.addEventListener('click', () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+  });
   SCROLLER = createInfiniteScroller({
     thresholdPx: 200,
     limit: 20,
     fetchPage: async ({ cursor, limit }) => {
+      if (ACTIVE_FILTER === 'saved') {
+        return await fetchJson(API.posts.bookmarks(cursor || '', limit), { headers: authHeaders() });
+      }
       const params = new URLSearchParams();
       params.set('size', String(limit));
       if (cursor) {

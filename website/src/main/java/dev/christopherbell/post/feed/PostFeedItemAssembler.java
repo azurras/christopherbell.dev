@@ -1,34 +1,47 @@
 package dev.christopherbell.post.feed;
 
+import dev.christopherbell.account.api.AccountBookmarkPort;
 import dev.christopherbell.post.like.PostLikeStore;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostFeedItem;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Maps a whole post collection with batched reply and like state. */
+/** Maps a whole post collection with batched reply, like, and bookmark state. */
 @Component
 public class PostFeedItemAssembler {
   private final PostEngagementQueryPort engagement;
   private final PostLikeStore likes;
+  private final AccountBookmarkPort bookmarks;
   private final boolean expirationEnabled;
 
   @Autowired
   public PostFeedItemAssembler(
       PostEngagementQueryPort engagement,
       PostLikeStore likes,
+      AccountBookmarkPort bookmarks,
       @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
     this.engagement = engagement;
     this.likes = likes;
+    this.bookmarks = bookmarks;
     this.expirationEnabled = expirationEnabled;
+  }
+
+  /** Test compatibility constructor with empty bookmark lookups. */
+  public PostFeedItemAssembler(
+      PostEngagementQueryPort engagement,
+      PostLikeStore likes,
+      boolean expirationEnabled) {
+    this(engagement, likes, null, expirationEnabled);
   }
 
   /** Test compatibility constructor that preserves legacy expiration projection. */
   public PostFeedItemAssembler(PostEngagementQueryPort engagement, PostLikeStore likes) {
-    this(engagement, likes, true);
+    this(engagement, likes, null, true);
   }
 
   public List<PostFeedItem> assemble(
@@ -43,6 +56,9 @@ public class PostFeedItemAssembler {
     var replyCounts = engagement.replyCounts(ids);
     var likeCounts = likes.counts(ids);
     var likedPostIds = likes.likedPostIds(viewerId, ids);
+    var bookmarkedPostIds = bookmarks == null || viewerId == null || viewerId.isBlank()
+        ? Set.<String>of()
+        : bookmarks.findBookmarkedPostIds(viewerId, ids);
     return posts.stream()
         .map(post -> PostFeedItem.builder()
             .id(post.getId())
@@ -55,6 +71,7 @@ public class PostFeedItemAssembler {
             .level(post.getLevel())
             .likesCount(likeCounts.getOrDefault(post.getId(), 0))
             .liked(likedPostIds.contains(post.getId()))
+            .bookmarked(bookmarkedPostIds.contains(post.getId()))
             .replyCount(replyCounts.getOrDefault(post.getId(), 0))
             .createdOn(post.getCreatedOn())
             .lastUpdatedOn(post.getLastUpdatedOn())

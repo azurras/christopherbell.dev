@@ -7,6 +7,7 @@ import dev.christopherbell.libs.moderation.ModerationAuditCommand;
 import dev.christopherbell.federation.api.FederationIdentity;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -83,6 +84,7 @@ public class Account {
   @Builder.Default
   private Set<AccountPermission> permissions = new HashSet<>();
   private AccountStatus status;
+  @JsonIgnore private List<String> bookmarkedPostIds;
   @JsonIgnore private ModerationAuditCommand pendingModerationAudit;
   @Indexed(unique = true)
   private String username;

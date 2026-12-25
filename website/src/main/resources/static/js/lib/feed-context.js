@@ -65,6 +65,17 @@ export function onLikeAction(fetchJson, authHeaders) {
   });
 }
 
+/** Build an idempotent bookmark toggle action for a post id. */
+export function onBookmarkAction(fetchJson, authHeaders) {
+  return (postId, currentlyBookmarked) => fetchJson(
+    currentlyBookmarked ? API.posts.unbookmark(postId) : API.posts.bookmark(postId),
+    {
+      method: currentlyBookmarked ? 'DELETE' : 'PUT',
+      headers: authHeaders()
+    }
+  );
+}
+
 /**
  * Build an onDelete action that deletes the post by id.
  * @param {(url:string, options?:object)=>Promise<object>} fetchJson
@@ -133,7 +144,8 @@ export function makeRendererContext({
   canEdit,
   currentUserName,
   suppressParentContext = false,
-  onExpire = null
+  onExpire = null,
+  onBookmarkChange = null
 }) {
   const fetchPost = createRootFetcher(fetchJson);
   return {
@@ -146,6 +158,8 @@ export function makeRendererContext({
     fetchParent: fetchPost,
     fetchThread: createThreadFetcher(fetchJson, authHeaders),
     onLike: onLikeAction(fetchJson, authHeaders),
+    onBookmark: onBookmarkAction(fetchJson, authHeaders),
+    onBookmarkChange,
     onDelete: onDeleteAction(fetchJson, authHeaders),
     onEdit: onEditAction(fetchJson, authHeaders),
     onReply: onReplyAction(fetchJson, authHeaders),

@@ -4271,3 +4271,130 @@ body:not(.survive-page) .btn-primary:focus-visible {
     color: var(--cb-ink-muted);
     font-size: 0.74rem;
 }
+
+.composer-autocomplete {
+    margin-top: 0.35rem;
+    border: 1px solid var(--cb-border-strong);
+    border-radius: 0.55rem;
+    background: var(--cb-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+}
+
+.composer-autocomplete-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.7rem;
+    border: 0;
+    background: transparent;
+    color: var(--cb-ink);
+    text-align: left;
+    font-size: 0.86rem;
+}
+
+.composer-autocomplete-item:hover,
+.composer-autocomplete-item.is-active {
+    background: var(--cb-accent-soft);
+}
+
+.composer-autocomplete-meta {
+    color: var(--cb-ink-muted);
+    font-size: 0.74rem;
+}
+
+.post-bookmark-btn.is-bookmarked {
+    color: var(--cb-accent);
+}
+
+.post-item.is-kbd-selected {
+    outline: 2px solid var(--cb-accent);
+    outline-offset: 2px;
+}
+
+.feed-shortcuts-hint {
+    font-family: var(--cb-font-mono);
+    font-size: 0.78rem;
+    padding: 0.2rem 0.5rem;
+}
+
+.shortcuts-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1250;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+}
+
+.shortcuts-modal-panel {
+    width: min(440px, 100%);
+    border: 1px solid var(--cb-border-strong);
+    border-radius: 0.75rem;
+    background: var(--cb-surface);
+    color: var(--cb-ink);
+    padding: 1rem 1.15rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.shortcuts-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.shortcuts-modal-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.shortcuts-modal-close {
+    border: 1px solid var(--cb-border);
+    border-radius: 0.4rem;
+    background: var(--cb-surface-alt);
+    color: var(--cb-ink-muted);
+    padding: 0.2rem 0.55rem;
+    font-size: 0.78rem;
+}
+
+.shortcuts-modal-list {
+    margin: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+
+.shortcuts-modal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.88rem;
+}
+
+.shortcuts-modal-row dt {
+    margin: 0;
+}
+
+.shortcuts-modal-row dd {
+    margin: 0;
+    color: var(--cb-ink-muted);
+    text-align: right;
+}
+
+.shortcuts-modal-row kbd {
+    display: inline-block;
+    padding: 0.15rem 0.4rem;
+    border: 1px solid var(--cb-border-strong);
+    border-radius: 0.35rem;
+    background: var(--cb-surface-alt);
+    color: var(--cb-ink);
+    font-family: var(--cb-font-mono);
+    font-size: 0.76rem;
+}

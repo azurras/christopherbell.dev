@@ -617,6 +617,7 @@ export function createFeedItem(post, ctx) {
   const handle = post.username ? `@${sanitizeText(post.username)}` : '@user';
   const avatarInitial = (post.username || 'U')[0].toUpperCase();
   const liked = !!post.liked;
+  const bookmarked = !!post.bookmarked;
   const likes = post.likesCount || 0;
   const keepAlive = keepAlivePresentation(liked, likes, { expirationEnabled: Boolean(post.expiresOn) });
   const repliesCount = post.replyCount || 0;
@@ -630,6 +631,7 @@ export function createFeedItem(post, ctx) {
 
   const item = document.createElement('div');
   item.className = `post-item${isRecent(post) ? ' post-item-new' : ''}`;
+  item.dataset.postId = post.id || '';
   item.innerHTML = `
     <div class="post-accent" aria-hidden="true"></div>
     <div class="post-shell">
@@ -679,6 +681,10 @@ export function createFeedItem(post, ctx) {
             <span class="keep-alive-label">${keepAlive.label}</span>
             <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>
             <span class="keep-alive-feedback" aria-live="polite"></span>
+          </button>
+          <button class="post-action post-bookmark-btn ${bookmarked ? 'is-bookmarked' : ''}" type="button" data-post="${post.id}" aria-pressed="${bookmarked}" aria-label="${bookmarked ? 'Remove bookmark' : 'Bookmark post'}">
+            <i class="fa ${bookmarked ? 'fa-bookmark' : 'fa-bookmark-o'}" aria-hidden="true"></i>
+            <span class="bookmark-label">${bookmarked ? 'Saved' : 'Save'}</span>
           </button>
           <button class="post-action post-replies-toggle" type="button" data-post="${post.id}" aria-expanded="false">
             <i class="fa fa-comments-o" aria-hidden="true"></i>
@@ -733,8 +739,15 @@ export function createFeedItem(post, ctx) {
   if (keepAliveBtn) {
     keepAliveBtn.addEventListener('click', async () => {
       if (!ctx.isLoggedIn()) { window.location.href = loginRedirectUrl(); return; }
+      const wasLiked = keepAliveBtn.dataset.keptAlive === 'true';
+      post.liked = !wasLiked;
       try {
-        const updated = await ctx.onLike(post.id, keepAliveBtn.dataset.keptAlive === 'true');
+        const updated = await ctx.onLike(post.id, wasLiked);
+        post.liked = !!updated.liked;
+        post.likesCount = updated.likesCount;
+        if (updated.expiresOn !== undefined) {
+          post.expiresOn = updated.expiresOn;
+        }
         const hasExpiration = Boolean(updated.expiresOn);
         const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount, { expirationEnabled: hasExpiration });
         renderKeepAlivePresentation(keepAliveBtn, presentation);
@@ -756,7 +769,46 @@ export function createFeedItem(post, ctx) {
           }
         }
       } catch (err) {
+        post.liked = wasLiked;
         alert(err.message);
+      }
+    });
+  }
+
+  // Wire bookmark toggle with optimistic state and rollback on failure
+  const bookmarkBtn = item.querySelector('.post-bookmark-btn');
+  if (bookmarkBtn && typeof ctx.onBookmark === 'function') {
+    bookmarkBtn.addEventListener('click', async () => {
+      if (!ctx.isLoggedIn()) { window.location.href = loginRedirectUrl(); return; }
+      const previous = bookmarkBtn.getAttribute('aria-pressed') === 'true';
+      const next = !previous;
+      const applyBookmarkUi = (saved) => {
+        bookmarkBtn.setAttribute('aria-pressed', String(saved));
+        bookmarkBtn.setAttribute('aria-label', saved ? 'Remove bookmark' : 'Bookmark post');
+        bookmarkBtn.classList.toggle('is-bookmarked', saved);
+        const icon = bookmarkBtn.querySelector('i');
+        if (icon) {
+          icon.classList.toggle('fa-bookmark', saved);
+          icon.classList.toggle('fa-bookmark-o', !saved);
+        }
+        const label = bookmarkBtn.querySelector('.bookmark-label');
+        if (label) {
+          label.textContent = saved ? 'Saved' : 'Save';
+        }
+      };
+      bookmarkBtn.disabled = true;
+      applyBookmarkUi(next);
+      try {
+        await ctx.onBookmark(post.id, previous);
+        post.bookmarked = next;
+        if (typeof ctx.onBookmarkChange === 'function') {
+          ctx.onBookmarkChange(post.id, next);
+        }
+      } catch (err) {
+        applyBookmarkUi(previous);
+        alert(err.message || 'Could not update bookmark.');
+      } finally {
+        bookmarkBtn.disabled = false;
       }
     });
   }

@@ -68,7 +68,9 @@
                         <div class="feed-segment" role="tablist" aria-label="Feed filter">
                             <button class="feed-filter active" type="button" data-filter="all">All</button>
                             <button class="feed-filter" type="button" data-filter="following">Following</button>
+                            <button class="feed-filter" type="button" data-filter="saved">Saved</button>
                         </div>
+                        <button id="feedShortcutsHintBtn" class="btn btn-sm btn-outline-secondary feed-shortcuts-hint" type="button" title="Keyboard shortcuts (?)">?</button>
                         <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
                         <label class="feed-sort-label" th:if="${postExpirationEnabled}">
                             <span>Sort</span>

@@ -2,6 +2,7 @@ package dev.christopherbell.post;
 
 import dev.christopherbell.post.model.Post;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -14,6 +15,7 @@ public interface PostRepository {
   Optional<Post> editIfUnchanged(Post observed, Post replacement, Instant editingOn,
       Instant oldestEditableCreation, int auditLimit, boolean requireActiveExpiration);
   Optional<Post> findById(String id);
+  List<Post> findAllById(Collection<String> ids);
   void delete(Post post);
   void deleteById(String id);
   void deleteAll(Iterable<Post> posts);

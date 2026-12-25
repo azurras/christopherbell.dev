@@ -1,5 +1,6 @@
 package dev.christopherbell.permission;
 
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.account.model.Role;
 import java.util.Arrays;
 import java.util.Optional;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Service;
  * {@code @permissionService.hasAuthority('ADMIN')}. Login tokens live in {@link LoginTokens}.</p>
  */
 @Service
-public class PermissionService {
+public class PermissionService implements CurrentAccountPort {
 
   /**
    * Returns the authenticated account id of the current request.
@@ -43,6 +44,21 @@ public class PermissionService {
    */
   public String getSelfId() {
     return getSelf();
+  }
+
+  @Override
+  public String currentAccountId() {
+    return getSelf();
+  }
+
+  @Override
+  public Optional<String> currentAccountIdOptional() {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication == null || !authentication.isAuthenticated()
+        || authentication.getName() == null || authentication.getName().isBlank()) {
+      return Optional.empty();
+    }
+    return Optional.of(authentication.getName());
   }
 
   /**

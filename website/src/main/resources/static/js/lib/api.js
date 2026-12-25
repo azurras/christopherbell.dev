@@ -145,6 +145,15 @@ export const API = {
     byId: (id) => `/api/posts/2025-09-14/${encodeURIComponent(id)}`,
     edit: (id) => `/api/posts/2026-07-26/${encodeURIComponent(id)}`,
     like: (id) => `/api/posts/2026-07-29/${encodeURIComponent(id)}/like`,
+    bookmark: (id) => `/api/posts/2026-07-29/${encodeURIComponent(id)}/bookmark`,
+    unbookmark: (id) => `/api/posts/2026-07-29/${encodeURIComponent(id)}/bookmark`,
+    bookmarks: (cursor = '', size = 20) => {
+      const params = new URLSearchParams({ size: String(size) });
+      if (cursor) {
+        params.set('cursor', String(cursor));
+      }
+      return `/api/posts/2026-07-29/bookmarks?${params}`;
+    },
     thread: (id) => `/api/posts/2025-09-14/${encodeURIComponent(id)}/thread`,
     byAccount: (accountId) => `/api/posts/2026-07-29/account/${encodeURIComponent(accountId)}`,
     stream: '/api/posts/2026-07-29/stream',
