@@ -8,17 +8,21 @@ Owns site styling for server-rendered pages and frontend components.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
 - `main.css` is the primary shared stylesheet for `--cb-*` tokens, Bootstrap overrides,
-  the dark minimalist site shell, Void feed, threads, auth, profile, WFL list primitives,
-  and responsive layout.
+  the dark minimalist site shell, navbar, command palette, auth, shared label/pill/empty-state
+  primitives, WFL list vote controls, and responsive layout (`<= 45,000` bytes LF).
+- `void.css` owns Void feed, composer, autocomplete, bookmark, post card, link preview,
+  rich embed, thread, skeleton, and keyboard shortcut modal styles using `--cb-*` tokens.
+- `profile.css` owns `/profile` and `/u/{username}` shell, card, chip, stat, detail grid,
+  federation, and trust styles using `--cb-*` tokens.
 - `back-office.css` owns the Back Office workspace, queues, metrics, activity audit, and
   detail drawer styles.
 - `messages.css` owns the Messages Signal Bridge and Notifications center views.
 - `tools.css` owns the public VIN Decoder, ZIP Coordinates, Raising Canes Box Index, and
   Website Monitor styles.
 - `void-discovery.css` owns the public Void Explore and topic discovery surfaces using `--cb-*` tokens.
-- `whats-for-lunch.css` owns the `/wfl` decision console, accessible binary
-  vote controls, and public restaurant-profile presentation using `--cb-*` tokens; shared Favorites
-  and Top Liked list primitives remain in `main.css`.
+- `whats-for-lunch.css` owns the `/wfl` decision console, `/wfl/list` secondary nav and legacy
+  lunch layout rules, accessible binary vote controls, and public restaurant-profile presentation
+  using `--cb-*` tokens; `.wfl-list-card .lunch-vote-*` remains in `main.css`.
 - `command-center.css` owns the Command Center controls within Back Office using `--cb-*` tokens.
   `main.css` supplies the shared page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer using `--cb-*` tokens.
