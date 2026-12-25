@@ -12,7 +12,7 @@ function escapeHtml(text) {
 function snippet(text) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (value.length <= THREAD_SNIPPET_LENGTH) {
-    return value || 'Untitled signal';
+    return value || 'Untitled post';
   }
   return `${value.slice(0, THREAD_SNIPPET_LENGTH - 1).trim()}...`;
 }
