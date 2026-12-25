@@ -16,6 +16,9 @@ async function resource(relativePath) {
 test('feature-only selectors have one dedicated stylesheet owner', async () => {
   const [
     main,
+    backOffice,
+    messages,
+    tools,
     voidDiscovery,
     commandCenter,
     sharedFolder,
@@ -23,6 +26,9 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     whatsForLunch,
   ] = await Promise.all([
     resource('static/css/main.css'),
+    resource('static/css/back-office.css'),
+    resource('static/css/messages.css'),
+    resource('static/css/tools.css'),
     resource('static/css/void-discovery.css'),
     resource('static/css/command-center.css'),
     resource('static/css/shared-folder.css'),
@@ -30,6 +36,11 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     resource('static/css/whats-for-lunch.css'),
   ]);
   const ownership = [
+    ['.admin-dashboard-grid', backOffice],
+    ['.void-messages-page', messages],
+    ['.canes-box-index-grid', tools],
+    ['.vin-decoder-shell', tools],
+    ['.zip-coordinate-main', tools],
     ['.void-discovery-hero', voidDiscovery],
     ['.command-center-section', commandCenter],
     ['.shared-folder-main', sharedFolder],
@@ -47,6 +58,13 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
 test('feature templates link their versioned dedicated stylesheets', async () => {
   const templates = [
     ['templates/back-office.html', 'command-center.css'],
+    ['templates/back-office.html', 'back-office.css'],
+    ['templates/messages.html', 'messages.css'],
+    ['templates/notifications.html', 'messages.css'],
+    ['templates/vin-decoder.html', 'tools.css'],
+    ['templates/zip-coordinates.html', 'tools.css'],
+    ['templates/canes-box-tracker.html', 'tools.css'],
+    ['templates/site-monitor.html', 'tools.css'],
     ['templates/shared-folder.html', 'shared-folder.css'],
     ['templates/void/explore.html', 'void-discovery.css'],
     ['templates/void/topic.html', 'void-discovery.css'],
@@ -77,6 +95,9 @@ test('stylesheet ownership documentation names every split feature file', async 
   const readme = await resource('static/css/README.md');
 
   for (const stylesheet of [
+    'back-office.css',
+    'messages.css',
+    'tools.css',
     'command-center.css',
     'shared-folder.css',
     'site-media-player.css',

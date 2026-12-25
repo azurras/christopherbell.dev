@@ -1,14 +1,14 @@
 /* Public Void discovery: clean dark minimalist panels. */
 .void-discovery-hero {
   padding: clamp(2rem, 4vw, 3rem) 0 1.5rem;
-  border-bottom: 1px solid #262c36;
-  background: #161a20;
+  border-bottom: 1px solid var(--cb-border, #262c36);
+  background: var(--cb-surface, #161a20);
 }
 
 .void-discovery-hero h1 {
   max-width: 24ch;
   margin: 0 0 0.5rem;
-  color: #f3f4f6;
+  color: var(--cb-ink, #f3f4f6);
   font-size: clamp(1.75rem, 3.5vw, 2.5rem);
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -18,7 +18,7 @@
 .void-discovery-hero p:last-child {
   max-width: 48rem;
   margin: 0;
-  color: #a1a8b3;
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 1rem;
 }
 
@@ -34,9 +34,9 @@
   min-width: 0;
   padding: clamp(1rem, 2.5vw, 1.35rem);
   overflow: hidden;
-  border: 1px solid #262c36;
+  border: 1px solid var(--cb-border, #262c36);
   border-radius: 0.5rem;
-  background: #161a20;
+  background: var(--cb-surface, #161a20);
   box-shadow: none;
 }
 
@@ -51,7 +51,7 @@
   gap: 0.15rem 1rem;
   margin-bottom: 1rem;
   padding-bottom: 0.85rem;
-  border-bottom: 1px solid #262c36;
+  border-bottom: 1px solid var(--cb-border, #262c36);
 }
 
 .void-discovery-panel > header .home-kicker {
@@ -61,14 +61,14 @@
 
 .void-discovery-panel > header h2 {
   margin: 0;
-  color: #f3f4f6;
+  color: var(--cb-ink, #f3f4f6);
   font-size: 1.15rem;
   font-weight: 700;
 }
 
 .void-discovery-panel > header p:last-child {
   margin: 0;
-  color: #a1a8b3;
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.84rem;
   text-align: right;
 }
@@ -83,7 +83,7 @@
 
 .void-discovery-status {
   min-height: 1.5rem;
-  color: #fbbf24;
+  color: var(--cb-warning, #fbbf24);
   font-size: 0.86rem;
 }
 
@@ -97,10 +97,10 @@
 .void-discovery-actions button,
 .void-discovery-back {
   padding: 0.5rem 0.9rem;
-  border: 1px solid #374151;
+  border: 1px solid var(--cb-border-strong, #374151);
   border-radius: 0.375rem;
-  background: #161a20;
-  color: #f3f4f6;
+  background: var(--cb-surface, #161a20);
+  color: var(--cb-ink, #f3f4f6);
   font: 600 0.82rem/1.2 system-ui, sans-serif;
   text-decoration: none;
 }
@@ -109,10 +109,10 @@
 .void-discovery-actions button:focus-visible,
 .void-discovery-back:hover,
 .void-discovery-back:focus-visible {
-  border-color: #4fd1c5;
-  background: rgba(79, 209, 197, 0.12);
-  color: #4fd1c5;
-  outline: 2px solid #4fd1c5;
+  border-color: var(--cb-accent, #4fd1c5);
+  background: var(--cb-accent-soft, rgba(79, 209, 197, 0.12));
+  color: var(--cb-accent, #4fd1c5);
+  outline: 2px solid var(--cb-accent, #4fd1c5);
   outline-offset: 2px;
 }
 
@@ -132,10 +132,10 @@
   max-width: 100%;
   padding: 0.25rem 0.58rem;
   overflow: hidden;
-  border: 1px solid #262c36;
+  border: 1px solid var(--cb-border, #262c36);
   border-radius: 0.375rem;
-  background: #1e232b;
-  color: #4fd1c5;
+  background: var(--cb-surface-subtle, #1e232b);
+  color: var(--cb-accent, #4fd1c5);
   font: 600 0.78rem/1.2 ui-monospace, monospace;
   text-decoration: none;
   text-overflow: ellipsis;
@@ -149,9 +149,9 @@
 
 .void-topic-chip:hover,
 .void-topic-chip:focus-visible {
-  border-color: rgba(79, 209, 197, 0.35);
-  background: rgba(79, 209, 197, 0.12);
-  color: #81e6d9;
+  border-color: var(--cb-accent-border, rgba(79, 209, 197, 0.35));
+  background: var(--cb-accent-soft, rgba(79, 209, 197, 0.12));
+  color: var(--cb-accent-hover, #81e6d9);
 }
 
 .void-people-list {
@@ -165,9 +165,9 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.72rem;
-  border: 1px solid #262c36;
+  border: 1px solid var(--cb-border, #262c36);
   border-radius: 0.5rem;
-  background: #1e232b;
+  background: var(--cb-surface-subtle, #1e232b);
 }
 
 .void-person-avatar {
@@ -176,27 +176,27 @@
   width: 2.35rem;
   height: 2.35rem;
   border-radius: 50%;
-  background: #0f766e;
+  background: var(--cb-accent-fill, #0f766e);
   color: #f9fafb;
   font-weight: 700;
 }
 
 .void-person-name {
-  color: #f3f4f6;
+  color: var(--cb-ink, #f3f4f6);
   font-weight: 600;
   text-decoration: none;
 }
 
 .void-person-name:hover,
 .void-person-name:focus-visible {
-  color: #4fd1c5;
+  color: var(--cb-accent, #4fd1c5);
   text-decoration: underline;
 }
 
 .void-person-card p {
   margin: 0.12rem 0 0;
   overflow: hidden;
-  color: #a1a8b3;
+  color: var(--cb-ink-secondary, #a1a8b3);
   font-size: 0.78rem;
   text-overflow: ellipsis;
   white-space: nowrap;

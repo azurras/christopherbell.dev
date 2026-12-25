@@ -7,21 +7,25 @@ Owns site styling for server-rendered pages and frontend components.
 - `survive.css` owns the desktop play view, responsive shared-world adventure, double-beveled translucent sapphire-indigo FFXI windows, animated menu cursors, floating text-shadowed nameplates, indigo Target Window, HP/TP gauge bars, color-coded chat log lines, sound toggle, survivor stats, camp, and Items list.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
-- `main.css` is the primary shared stylesheet for the dark minimalist site shell, Void feed,
-  tools, auth, profile, messages, post cards, and responsive layout.
-- `void-discovery.css` owns the public Void Explore and topic discovery surfaces on dark panels.
-- `whats-for-lunch.css` owns the `/wfl` dark decision console, accessible binary
-  vote controls, and public restaurant-profile presentation; shared Favorites
+- `main.css` is the primary shared stylesheet for `--cb-*` tokens, Bootstrap overrides,
+  the dark minimalist site shell, Void feed, threads, auth, profile, WFL list primitives,
+  and responsive layout.
+- `back-office.css` owns the Back Office workspace, queues, metrics, activity audit, and
+  detail drawer styles.
+- `messages.css` owns the Messages Signal Bridge and Notifications center views.
+- `tools.css` owns the public VIN Decoder, ZIP Coordinates, Raising Canes Box Index, and
+  Website Monitor styles.
+- `void-discovery.css` owns the public Void Explore and topic discovery surfaces using `--cb-*` tokens.
+- `whats-for-lunch.css` owns the `/wfl` decision console, accessible binary
+  vote controls, and public restaurant-profile presentation using `--cb-*` tokens; shared Favorites
   and Top Liked list primitives remain in `main.css`.
-- `command-center.css` owns the Command Center controls within Back Office.
-  `main.css` supplies the shared dark page shell.
-- `shared-folder.css` owns the authenticated Shared Folder explorer.
-- `site-media-player.css` owns the persistent dark site media player and navigation
-  frame; its loader adds the stylesheet only when the player runtime is needed.
-- `music.css` owns the three-pane desktop and stacked mobile dark Music hub, including its track,
-  playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
-- `blog.css` contains older blog-specific styling.
-- `simple.css` contains legacy/simple page styling.
+- `command-center.css` owns the Command Center controls within Back Office using `--cb-*` tokens.
+  `main.css` supplies the shared page shell.
+- `shared-folder.css` owns the authenticated Shared Folder explorer using `--cb-*` tokens.
+- `site-media-player.css` owns the persistent site media player and navigation
+  frame using `--cb-*` tokens; its loader adds the stylesheet only when the player runtime is needed.
+- `music.css` owns the three-pane desktop and stacked mobile Music hub using `--cb-*` tokens,
+  including its track, playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
 - `thebell.css` styles the archived The Bell pages.
 
 ## How It Works
@@ -46,12 +50,12 @@ Owns site styling for server-rendered pages and frontend components.
 - Void survival messaging uses `.void-rules`; feed cards use
   `.post-keep-alive-btn`, `.keep-alive-count`, and `.keep-alive-feedback` for the
   server-confirmed 24-hour extension state on desktop and mobile.
-- Messages uses `.void-messages-*` classes in `main.css` for the Signal Bridge
-  layout: dark conversation rail, private thread panel, directional message
+- Messages uses `.void-messages-*` classes in `messages.css` for the Signal Bridge
+  layout: conversation rail, private thread panel, directional message
   bubbles, unread conversation highlighting, recipient suggestion listbox, and
   responsive one-column behavior.
 - Notifications uses `.notification-center-*` and `.notification-settings*`
-  classes for the full Signal Log page and category preference panel. The nav
+  classes in `messages.css` for the full Signal Log page and category preference panel. The nav
   bell keeps only the three most recent notifications and uses the compact
   notification dropdown rules near the shared nav styles.
 - WFL Favorites and Top Liked retain their shared list classes in `main.css`,
@@ -59,9 +63,9 @@ Owns site styling for server-rendered pages and frontend components.
   Picks and restaurant profiles use `.lunch-void-*`, `.lunch-vote-*`, and scoped
   rules from `whats-for-lunch.css`; long vote totals wrap instead of widening
   mobile cards, without changing neighboring pages.
-- ZIP Coordinates uses `.zip-coordinate-*` classes in `main.css` for its
-  Void-inspired lookup shell, result grid, and copyable endpoint output.
-- Raising Canes Box Index uses `.canes-box-*` classes in `main.css` for its
+- ZIP Coordinates and Website Monitor use `.zip-coordinate-*` classes in `tools.css` for their
+  lookup shell, result grid, and copyable endpoint output.
+- Raising Canes Box Index uses `.canes-box-*` classes in `tools.css` for its
   public Tool shell, red/green month-over-month and year-over-year index cards,
   latest-price summary, responsive data-quality summary grids, chart panels,
   selected-metro trend panel, official API curl verification block, and
