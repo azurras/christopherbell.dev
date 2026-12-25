@@ -1,5 +1,7 @@
 package dev.christopherbell.configuration;
 
+import dev.christopherbell.sharedfolder.api.SharedFolderCatalogProperties;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;

@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.configuration.SharedFolderMediaProperties;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
 import dev.christopherbell.sharedfolder.media.MediaSourceBoundary.MediaSourceSnapshot;
 import dev.christopherbell.sharedfolder.security.SharedFolderAccessService;

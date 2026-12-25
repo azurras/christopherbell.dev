@@ -14,7 +14,7 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.config.WflProperties;
 import dev.christopherbell.whatsforlunch.restaurant.favorite.RestaurantFavoriteRepository;
 import dev.christopherbell.whatsforlunch.restaurant.model.Restaurant;
@@ -57,7 +57,7 @@ class WhatsForLunchSessionServiceTest {
   @Mock private AccountRepository accountRepository;
   @Mock private Clock clock;
   @Mock private NotificationDeliveryService notificationDeliveryService;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private RestaurantMapper restaurantMapper;
   @Mock private RestaurantFavoriteRepository restaurantFavoriteRepository;
   @Mock private RestaurantVoteRepository restaurantVoteRepository;
@@ -81,7 +81,7 @@ class WhatsForLunchSessionServiceTest {
   void createStoresBoundedLifecycleAndNotifiesInvitees() throws Exception {
     var owner = account("owner-id", "owner");
     var friend = account("friend-id", "friend");
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id")).thenReturn(Optional.of(owner));
     when(accountRepository.findByUsernameIgnoreCase("friend")).thenReturn(Optional.of(friend));
     stubRestaurants(ORIGINAL_IDS);
@@ -105,7 +105,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void createRejectsTwentyInviteesBecauseCreatorCountsTowardCap() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id")).thenReturn(Optional.of(account("owner-id", "owner")));
     stubRestaurants(ORIGINAL_IDS);
     var invitees = IntStream.range(0, 20)
@@ -119,7 +119,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void joinUsesAtomicStoreAndReturnsJoinedMember() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("friend-id");
+    when(permissionService.currentAccountId()).thenReturn("friend-id");
     when(accountRepository.findById("friend-id")).thenReturn(Optional.of(account("friend-id", "friend")));
     var joined = session(List.of("owner-id", "friend-id"),
         Map.of("owner-id", "owner", "friend-id", "friend"));
@@ -135,7 +135,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void voteUsesAtomicStoreAndHidesNonParticipant() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("other-id");
+    when(permissionService.currentAccountId()).thenReturn("other-id");
     when(accountRepository.findById("other-id")).thenReturn(Optional.of(account("other-id", "other")));
     when(mutations.vote("session-1", "other-id", "restaurant-1", NOW))
         .thenReturn(result(WhatsForLunchSessionMutationStore.Status.NOT_PARTICIPANT, session()));
@@ -147,7 +147,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void expiredVoteReturnsStableConflictCode() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id")).thenReturn(Optional.of(account("owner-id", "owner")));
     when(mutations.vote("session-1", "owner-id", "restaurant-1", NOW))
         .thenReturn(result(WhatsForLunchSessionMutationStore.Status.EXPIRED, session()));
@@ -160,7 +160,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void archivedSessionPastDeletionDeadlineIsHiddenWhileTtlCleanupCatchesUp() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id"))
         .thenReturn(Optional.of(account("owner-id", "owner")));
     var expiredArchive = session();
@@ -173,7 +173,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void hostResetUsesExpectedRevisionAndClearsVotes() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id")).thenReturn(Optional.of(account("owner-id", "owner")));
     stubRestaurants(REPLACEMENT_IDS);
     var reset = session();
@@ -193,7 +193,7 @@ class WhatsForLunchSessionServiceTest {
 
   @Test
   void participantCannotResetRestaurants() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("friend-id");
+    when(permissionService.currentAccountId()).thenReturn("friend-id");
     when(accountRepository.findById("friend-id")).thenReturn(Optional.of(account("friend-id", "friend")));
     stubRestaurants(REPLACEMENT_IDS);
     var request = new WhatsForLunchSessionRestaurantsRequest(REPLACEMENT_IDS, 7);
@@ -208,7 +208,7 @@ class WhatsForLunchSessionServiceTest {
   @ValueSource(ints = {1, 25})
   void sessionHistoryUsesOneHydrationQueryGroupAtEveryBoundedPageSize(int sessionCount)
       throws Exception {
-    when(permissionService.getSelfId()).thenReturn("owner-id");
+    when(permissionService.currentAccountId()).thenReturn("owner-id");
     when(accountRepository.findById("owner-id")).thenReturn(Optional.of(account("owner-id", "owner")));
     var sessions = IntStream.range(0, sessionCount)
         .mapToObj(index -> {

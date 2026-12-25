@@ -13,7 +13,7 @@ import dev.christopherbell.message.model.ConversationSummary;
 import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageDetail;
 import dev.christopherbell.message.stream.MessageStreamService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
 public class ConversationService {
   private final MessageRepository messageRepository;
   private final AccountRepository accountRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final ConversationQueryPort conversationQueries;
   private final ConversationArchivePort conversationArchives;
   private final StableCursorCodec cursorCodec;
@@ -167,7 +167,7 @@ public class ConversationService {
   }
 
   private Account signedInAccount() throws ResourceNotFoundException {
-    String signedInAccountId = permissionService.getSelfId();
+    String signedInAccountId = permissionService.currentAccountId();
     return accountRepository
         .findById(signedInAccountId)
         .orElseThrow(() -> new ResourceNotFoundException(

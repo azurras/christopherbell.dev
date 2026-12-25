@@ -3,7 +3,7 @@ package dev.christopherbell.whatsforlunch.restaurant.importing;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.lease.LeaseService;
 import dev.christopherbell.libs.lease.RenewingLease;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantImportStateRepository;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantService;
 import dev.christopherbell.whatsforlunch.restaurant.config.WflProperties;
@@ -44,7 +44,7 @@ public class RestaurantImportWorkflowService {
 
   private final Clock clock;
   private final LeaseService leases;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final RestaurantImportPreviewPort previews;
   private final RestaurantImportStateRepository states;
   private final RestaurantService restaurantService;
@@ -320,7 +320,7 @@ public class RestaurantImportWorkflowService {
   }
 
   private String requireActor() {
-    var actor = permissionService.getSelfId();
+    var actor = permissionService.currentAccountId();
     if (actor == null || actor.isBlank()) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated operator is required");
     }

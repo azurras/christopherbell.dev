@@ -1,5 +1,9 @@
 package dev.christopherbell.configuration;
 
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderCatalogProperties;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.annotation.Qualifier;

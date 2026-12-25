@@ -1,7 +1,7 @@
 package dev.christopherbell.whatsforlunch.restaurant.importing;
 
 import dev.christopherbell.libs.lease.LeaseService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantImportStateRepository;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantService;
 import dev.christopherbell.whatsforlunch.restaurant.config.WflProperties;
@@ -39,7 +39,7 @@ class RestaurantImportWorkflowServiceTest {
   private static final Instant NOW = Instant.parse("2026-07-26T12:00:00Z");
 
   @Mock private LeaseService leases;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private RestaurantImportPreviewStore previews;
   @Mock private RestaurantImportStateRepository states;
   @Mock private RestaurantService restaurantService;
@@ -60,7 +60,7 @@ class RestaurantImportWorkflowServiceTest {
 
   @Test
   void previewStoresOnlyBoundedMetadataForTheCurrentOperator() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(restaurantService.prepareConfiguredMetroImport()).thenReturn(snapshot("checksum-a"));
 
     var result = workflow.previewOpenStreetMapImport();
@@ -72,7 +72,7 @@ class RestaurantImportWorkflowServiceTest {
 
   @Test
   void applyRejectsAStaleRemoteSnapshotBeforeWriting() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(leases.tryAcquire(eq(RestaurantImportWorkflowService.LEASE_NAME), any(), eq(NOW), any()))
         .thenReturn(true);
     when(previews.claim(eq("token-1"), eq("operator-1"), eq(NOW)))
@@ -90,7 +90,7 @@ class RestaurantImportWorkflowServiceTest {
 
   @Test
   void contentionReturnsSkippedLockedWithoutFetchingOrWriting() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(leases.tryAcquire(eq(RestaurantImportWorkflowService.LEASE_NAME), any(), eq(NOW), any()))
         .thenReturn(false);
 
@@ -104,7 +104,7 @@ class RestaurantImportWorkflowServiceTest {
 
   @Test
   void successfulApplyPersistsCountsAndReleasesTheExactLeaseOwner() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(leases.tryAcquire(eq(RestaurantImportWorkflowService.LEASE_NAME), any(), eq(NOW), any()))
         .thenReturn(true);
     when(previews.claim(eq("token-1"), eq("operator-1"), eq(NOW)))
@@ -130,7 +130,7 @@ class RestaurantImportWorkflowServiceTest {
     var wasInterruptedDuringLeaseRelease = new AtomicBoolean();
     var savedFailure = new AtomicReference<RestaurantImportState>();
     var acquiredLeaseOwnerToken = new AtomicReference<String>();
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(leases.tryAcquire(eq(RestaurantImportWorkflowService.LEASE_NAME), any(), eq(NOW), any()))
         .thenAnswer(invocation -> {
           acquiredLeaseOwnerToken.set(invocation.getArgument(1, String.class));
@@ -191,7 +191,7 @@ class RestaurantImportWorkflowServiceTest {
         states,
         restaurantService,
         new WflProperties());
-    when(permissionService.getSelfId()).thenReturn("operator-1");
+    when(permissionService.currentAccountId()).thenReturn("operator-1");
     when(leases.tryAcquire(eq(RestaurantImportWorkflowService.LEASE_NAME), any(), eq(NOW), any()))
         .thenReturn(true);
     when(previews.claim(eq("token-1"), eq("operator-1"), eq(NOW)))

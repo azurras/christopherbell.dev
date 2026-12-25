@@ -2,7 +2,7 @@ package dev.christopherbell.post.hide;
 
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 public class HiddenPostThreadService {
   private final HiddenPostThreadRepository hiddenPostThreadRepository;
   private final PostRepository postRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
 
   /** Hides the root thread for the selected post id. */
   public void hideThread(String postId) throws InvalidRequestException, ResourceNotFoundException {
@@ -25,7 +25,7 @@ public class HiddenPostThreadService {
     var post = postRepository.findById(postId)
         .orElseThrow(() -> new ResourceNotFoundException("Post not found."));
     var rootPostId = post.getRootId() == null ? post.getId() : post.getRootId();
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     hiddenPostThreadRepository.findByAccountIdAndRootPostId(accountId, rootPostId)
         .orElseGet(() -> hiddenPostThreadRepository.save(HiddenPostThread.builder()
             .accountId(accountId)
@@ -38,12 +38,12 @@ public class HiddenPostThreadService {
     if (rootPostId == null || rootPostId.isBlank()) {
       throw new InvalidRequestException("Root post id is required.");
     }
-    hiddenPostThreadRepository.deleteByAccountIdAndRootPostId(permissionService.getSelfId(), rootPostId);
+    hiddenPostThreadRepository.deleteByAccountIdAndRootPostId(permissionService.currentAccountId(), rootPostId);
   }
 
   /** Hidden thread root ids for the current account. */
   public Set<String> hiddenRootIdsForSelf() {
-    return hiddenPostThreadRepository.findByAccountId(permissionService.getSelfId()).stream()
+    return hiddenPostThreadRepository.findByAccountId(permissionService.currentAccountId()).stream()
         .map(HiddenPostThread::getRootPostId)
         .collect(Collectors.toSet());
   }

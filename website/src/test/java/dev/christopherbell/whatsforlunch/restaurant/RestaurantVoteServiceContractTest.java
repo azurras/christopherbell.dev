@@ -58,7 +58,7 @@ class RestaurantVoteServiceContractTest {
     var existing = RestaurantVote.builder().id("vote-1").restaurantId("restaurant-1")
         .accountId("account-1").vote(RestaurantVoteValue.DOWN)
         .createdOn(Instant.parse("2026-08-02T12:00:00Z")).build();
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(clock.instant()).thenReturn(Instant.parse("2026-08-03T12:00:00Z"));
     when(restaurantRepository.findById("restaurant-1")).thenReturn(Optional.of(restaurant));
     when(restaurantVoteRepository.findByRestaurantIdAndAccountId("restaurant-1", "account-1"))

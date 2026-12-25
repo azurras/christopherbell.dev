@@ -1,4 +1,4 @@
-package dev.christopherbell.configuration;
+package dev.christopherbell.sharedfolder.api;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;

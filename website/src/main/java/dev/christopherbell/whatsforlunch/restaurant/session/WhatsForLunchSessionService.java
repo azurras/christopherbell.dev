@@ -6,7 +6,7 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.security.UsernameSanitizer;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantMapper;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantRepository;
 import dev.christopherbell.whatsforlunch.restaurant.RestaurantWebsiteUrlPolicy;
@@ -49,7 +49,7 @@ public class WhatsForLunchSessionService {
   private final AccountRepository accountRepository;
   private final Clock clock;
   private final NotificationDeliveryService notificationDeliveryService;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final RestaurantMapper restaurantMapper;
   private final RestaurantFavoriteRepository restaurantFavoriteRepository;
   private final RestaurantVoteRepository restaurantVoteRepository;
@@ -163,7 +163,7 @@ public class WhatsForLunchSessionService {
   }
 
   private Account getSelfAccount() throws ResourceNotFoundException {
-    var selfId = permissionService.getSelfId();
+    var selfId = permissionService.currentAccountId();
     return accountRepository.findById(selfId)
         .orElseThrow(() -> new ResourceNotFoundException("Account not found: " + selfId));
   }

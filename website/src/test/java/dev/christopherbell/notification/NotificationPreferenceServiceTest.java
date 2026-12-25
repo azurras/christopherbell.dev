@@ -14,7 +14,7 @@ import dev.christopherbell.notification.model.NotificationType;
 import dev.christopherbell.notification.preference.NotificationPreference;
 import dev.christopherbell.notification.preference.NotificationPreferenceRepository;
 import dev.christopherbell.notification.preference.NotificationPreferenceService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,13 +25,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class NotificationPreferenceServiceTest {
   @Mock private NotificationPreferenceRepository repository;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
 
   @Test
   @DisplayName("Missing notification preferences return all-enabled defaults")
   void getPreferences_whenMissing_returnsAllEnabledDefaults() {
     var service = service();
-    when(permissionService.getSelfId()).thenReturn("acct-1");
+    when(permissionService.currentAccountId()).thenReturn("acct-1");
     when(repository.findByAccountId("acct-1")).thenReturn(Optional.empty());
 
     var detail = service.getMyPreferences();
@@ -47,7 +47,7 @@ class NotificationPreferenceServiceTest {
   @DisplayName("Preference updates save requested settings for the current user")
   void updatePreferences_savesRequestedSettingsForCurrentUser() throws InvalidRequestException {
     var service = service();
-    when(permissionService.getSelfId()).thenReturn("acct-1");
+    when(permissionService.currentAccountId()).thenReturn("acct-1");
     when(repository.findByAccountId("acct-1")).thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 

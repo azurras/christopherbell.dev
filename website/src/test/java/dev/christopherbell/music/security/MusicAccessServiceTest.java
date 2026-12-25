@@ -15,7 +15,7 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +27,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class MusicAccessServiceTest {
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private AccountRepository accountRepository;
 
   private MusicAccessService musicAccess;
@@ -55,7 +55,7 @@ class MusicAccessServiceTest {
 
   @Test
   void unchangedCredentialLosesMusicAccessImmediatelyAfterRepositoryRevocation() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(accountRepository.findById("account-1"))
         .thenReturn(Optional.of(account(Role.USER, Set.of(MUSIC_READ))))
         .thenReturn(Optional.of(account(Role.USER, Set.of())));

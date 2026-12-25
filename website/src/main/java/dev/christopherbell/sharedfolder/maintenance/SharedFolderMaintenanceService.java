@@ -1,6 +1,6 @@
 package dev.christopherbell.sharedfolder.maintenance;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
 import dev.christopherbell.sharedfolder.media.MediaPlaybackService;
 import dev.christopherbell.sharedfolder.recycle.SharedFolderRecycleService;

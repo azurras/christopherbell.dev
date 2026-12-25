@@ -3,7 +3,7 @@ package dev.christopherbell.sharedfolder.fs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.service.SharedFolderPreviewService;
 import java.io.FileNotFoundException;
 import java.io.IOException;

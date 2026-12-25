@@ -3,7 +3,7 @@ package dev.christopherbell.admin.commandcenter;
 import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service("commandCenterAccessService")
 public class CommandCenterAccessService {
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final AccountRepository accountRepository;
 
   /**
@@ -23,7 +23,7 @@ public class CommandCenterAccessService {
    */
   public boolean hasFreshAdminAccess() {
     try {
-      var accountId = permissionService.getSelfId();
+      var accountId = permissionService.currentAccountId();
       if (accountId == null || accountId.isBlank()) {
         return false;
       }

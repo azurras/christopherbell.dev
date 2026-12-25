@@ -1,6 +1,6 @@
 package dev.christopherbell.sharedfolder.media;
 
-import dev.christopherbell.configuration.SharedFolderMediaProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
 import dev.christopherbell.sharedfolder.service.SharedFolderRangeNotSatisfiableException;
 import java.io.IOException;
 import java.io.OutputStream;

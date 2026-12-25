@@ -16,7 +16,7 @@ import dev.christopherbell.admin.activity.AdminActivityService;
 import dev.christopherbell.libs.moderation.ModerationAuditCommand;
 import dev.christopherbell.admin.model.AdminActivity;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,7 +37,7 @@ class AdminActivityServiceTest {
 
   @Mock private AccountRepository accountRepository;
   @Mock private AdminActivityRepository adminActivityRepository;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
 
   @Test
   @DisplayName("Recent activity is loaded in repository order")
@@ -60,7 +60,7 @@ class AdminActivityServiceTest {
     var metadata = Map.of("source", "back-office");
     var saved = AdminActivity.builder().id("activity-1").build();
 
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(accountRepository.findById(eq("account-1")))
         .thenReturn(Optional.of(Account.builder().id("account-1").username("cbell").build()));
     when(adminActivityRepository.save(any(AdminActivity.class)))
@@ -94,7 +94,7 @@ class AdminActivityServiceTest {
   void record_whenActorAccountMissing_savesActivityWithActorId() {
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn("account-2");
+    when(permissionService.currentAccountId()).thenReturn("account-2");
     when(accountRepository.findById(eq("account-2"))).thenReturn(Optional.empty());
     when(adminActivityRepository.save(any(AdminActivity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -117,7 +117,7 @@ class AdminActivityServiceTest {
   void record_whenActorUsernameMissing_savesActivityWithActorId() {
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn("account-3");
+    when(permissionService.currentAccountId()).thenReturn("account-3");
     when(accountRepository.findById(eq("account-3")))
         .thenReturn(Optional.of(Account.builder().id("account-3").build()));
     when(adminActivityRepository.save(any(AdminActivity.class)))

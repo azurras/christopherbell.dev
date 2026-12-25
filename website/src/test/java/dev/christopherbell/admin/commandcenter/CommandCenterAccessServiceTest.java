@@ -7,7 +7,7 @@ import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class CommandCenterAccessServiceTest {
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private AccountRepository accountRepository;
 
   private CommandCenterAccessService accessService;
@@ -25,7 +25,7 @@ class CommandCenterAccessServiceTest {
   @BeforeEach
   void setUp() {
     accessService = new CommandCenterAccessService(permissionService, accountRepository);
-    when(permissionService.getSelfId()).thenReturn("admin-1");
+    when(permissionService.currentAccountId()).thenReturn("admin-1");
   }
 
   @Test
@@ -61,14 +61,14 @@ class CommandCenterAccessServiceTest {
 
   @Test
   void blankCurrentAccountIdIsDenied() {
-    when(permissionService.getSelfId()).thenReturn(" ");
+    when(permissionService.currentAccountId()).thenReturn(" ");
 
     assertThat(accessService.hasFreshAdminAccess()).isFalse();
   }
 
   @Test
   void identityResolutionFailureIsDenied() {
-    when(permissionService.getSelfId()).thenThrow(new IllegalStateException("invalid token"));
+    when(permissionService.currentAccountId()).thenThrow(new IllegalStateException("invalid token"));
 
     assertThat(accessService.hasFreshAdminAccess()).isFalse();
   }

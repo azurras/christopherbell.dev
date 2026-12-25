@@ -7,7 +7,7 @@ import dev.christopherbell.notification.NotificationRepository;
 import dev.christopherbell.notification.model.Notification;
 import dev.christopherbell.notification.model.NotificationDetail;
 import dev.christopherbell.notification.stream.NotificationStreamService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -22,14 +22,14 @@ public class NotificationInboxService {
   private static final int MAX_LIST_SIZE = 50;
 
   private final NotificationRepository notificationRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final NotificationQueryPort notificationQueries;
   private final StableCursorCodec cursorCodec;
   private final NotificationStreamService notificationStreamService;
 
   /** Lists up to 50 of the signed-in account's notifications, newest first. */
   public List<NotificationDetail> listMyNotifications(int limit) {
-    String signedInAccountId = permissionService.getSelfId();
+    String signedInAccountId = permissionService.currentAccountId();
     int pageSize = Math.max(1, Math.min(limit, MAX_LIST_SIZE));
     Pageable newestFirst = PageRequest.of(0, pageSize, Sort.by(Sort.Direction.DESC, "createdOn"));
     return notificationRepository.findByAccountIdOrderByCreatedOnDesc(signedInAccountId, newestFirst)
@@ -45,12 +45,12 @@ public class NotificationInboxService {
    * @throws InvalidRequestException if the cursor is malformed
    */
   public NotificationPage myNotificationPage(String cursor, int size) throws InvalidRequestException {
-    return notificationQueries.page(permissionService.getSelfId(), cursorCodec.decode(cursor), size);
+    return notificationQueries.page(permissionService.currentAccountId(), cursorCodec.decode(cursor), size);
   }
 
   /** Atomically marks all of the signed-in account's notifications read. */
   public NotificationReadResult markAllRead() {
-    String signedInAccountId = permissionService.getSelfId();
+    String signedInAccountId = permissionService.currentAccountId();
     NotificationReadResult result = notificationQueries.markAllRead(signedInAccountId);
     try {
       notificationStreamService.publishReadAll(signedInAccountId);
@@ -62,7 +62,7 @@ public class NotificationInboxService {
 
   /** Counts the signed-in account's unread notifications. */
   public long countMyUnreadNotifications() {
-    return notificationRepository.countByAccountIdAndReadFalse(permissionService.getSelfId());
+    return notificationRepository.countByAccountIdAndReadFalse(permissionService.currentAccountId());
   }
 
   /**
@@ -76,7 +76,7 @@ public class NotificationInboxService {
     if (notificationId == null || notificationId.isBlank()) {
       throw new InvalidRequestException("Notification id cannot be null or blank.");
     }
-    String signedInAccountId = permissionService.getSelfId();
+    String signedInAccountId = permissionService.currentAccountId();
     Notification notification = notificationRepository.findById(notificationId)
         .filter(candidate -> signedInAccountId.equals(candidate.getAccountId()))
         .orElseThrow(() -> new ResourceNotFoundException(

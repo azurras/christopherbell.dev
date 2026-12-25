@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.filter.RequestSizeLimitFilter;
 import dev.christopherbell.libs.api.controller.ControllerExceptionHandler;
 import dev.christopherbell.sharedfolder.security.SharedFolderAccessService;

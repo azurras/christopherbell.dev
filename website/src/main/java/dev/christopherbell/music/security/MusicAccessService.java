@@ -5,7 +5,7 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service
 public final class MusicAccessService {
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final AccountRepository accountRepository;
 
   /** Requires a fresh effective Music read capability. */
@@ -70,7 +70,7 @@ public final class MusicAccessService {
 
   private Account currentActiveApprovedAccount() {
     try {
-      String accountId = permissionService.getSelfId();
+      String accountId = permissionService.currentAccountId();
       if (accountId == null || accountId.isBlank()) {
         throw denied();
       }

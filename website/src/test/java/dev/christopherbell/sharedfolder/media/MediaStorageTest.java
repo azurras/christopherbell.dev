@@ -3,7 +3,7 @@ package dev.christopherbell.sharedfolder.media;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

@@ -4,7 +4,7 @@ import dev.christopherbell.libs.moderation.ModerationAuditCommand;
 
 import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.admin.model.AdminActivity;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +20,7 @@ public class AdminActivityService {
   private final AccountRepository accountRepository;
   private final AdminActivityRepository adminActivityRepository;
   private final Clock clock;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
 
   public List<AdminActivity> getRecentActivity() {
     return adminActivityRepository.findTop25ByOrderByCreatedOnDesc();
@@ -34,7 +34,7 @@ public class AdminActivityService {
       String message,
       Map<String, String> metadata
   ) {
-    var actorId = permissionService.getSelfId();
+    var actorId = permissionService.currentAccountId();
     var actorUsername = accountRepository.findById(actorId)
         .map(account -> account.getUsername() == null ? actorId : account.getUsername())
         .orElse(actorId);

@@ -1,7 +1,7 @@
 package dev.christopherbell.sharedfolder.recycle;
 
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary;
 import dev.christopherbell.sharedfolder.fs.SharedFolderPathResolver;

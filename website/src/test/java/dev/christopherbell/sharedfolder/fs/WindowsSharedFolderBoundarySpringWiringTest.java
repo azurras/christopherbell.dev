@@ -2,7 +2,7 @@ package dev.christopherbell.sharedfolder.fs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;

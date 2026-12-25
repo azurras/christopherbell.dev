@@ -7,8 +7,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import dev.christopherbell.configuration.SharedFolderMediaProperties;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;

@@ -1,7 +1,7 @@
 package dev.christopherbell.sharedfolder.service;
 
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary.BoundaryUnavailableException;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary.FileAccess;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary;

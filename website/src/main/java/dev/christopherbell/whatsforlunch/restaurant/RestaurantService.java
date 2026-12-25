@@ -8,7 +8,7 @@ import dev.christopherbell.libs.lease.CollectorLeaseGuard;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.location.model.ZipCoordinateDetail;
 import dev.christopherbell.location.zip.ZipCoordinateService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.config.WflProperties;
 import dev.christopherbell.whatsforlunch.restaurant.favorite.RestaurantFavoriteRepository;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportLeaseGuard;
@@ -101,7 +101,7 @@ public class RestaurantService {
   private final Clock clock;
   private final DailyLunchPicksRepository dailyLunchPicksRepository;
   private final OpenStreetMapRestaurantClient openStreetMapRestaurantClient;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final RestaurantMapper restaurantMapper;
   private final RestaurantFavoriteRepository restaurantFavoriteRepository;
   private final RestaurantDuplicateQueryPort restaurantDuplicateQueries;
@@ -333,7 +333,7 @@ public class RestaurantService {
    * @return saved cuisine filters, or an empty preference object when no preferences exist
    */
   public WhatsForLunchPreferenceDetail getMyPreferences() {
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     return whatsForLunchPreferenceRepository.findById(accountId)
         .map(this::toPreferenceDetail)
         .orElseGet(this::defaultPreferences);
@@ -361,7 +361,7 @@ public class RestaurantService {
   public WhatsForLunchPreferenceDetail updateMyPreferences(
       WhatsForLunchPreferenceRequest request
   ) throws InvalidRequestException {
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     var cuisines = normalizeCuisineFilters(request == null ? null : request.cuisines());
     var radiusMiles = request == null || request.radiusMiles() == null
         ? DEFAULT_NEARBY_LUNCH_RADIUS_MILES
@@ -391,7 +391,7 @@ public class RestaurantService {
     var vote = validateVote(request == null ? null : request.vote());
     var restaurant = restaurantRepository.findById(normalizedRestaurantId)
         .orElseThrow(() -> new ResourceNotFoundException("Restaurant not found: " + normalizedRestaurantId));
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     var now = Instant.now(clock);
     var existing = restaurantVoteRepository.findByRestaurantIdAndAccountId(normalizedRestaurantId, accountId)
         .orElseGet(() -> RestaurantVote.builder()
@@ -419,7 +419,7 @@ public class RestaurantService {
     var restaurantId = validateRestaurantId(request == null ? null : request.restaurantId());
     var restaurant = restaurantRepository.findById(restaurantId)
         .orElseThrow(() -> new ResourceNotFoundException("Restaurant not found: " + restaurantId));
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     var existing = restaurantFavoriteRepository.findByRestaurantIdAndAccountId(restaurantId, accountId);
     if (existing.isEmpty()) {
       restaurantFavoriteRepository.save(RestaurantFavorite.builder()
@@ -445,7 +445,7 @@ public class RestaurantService {
     var restaurantId = validateRestaurantId(request == null ? null : request.restaurantId());
     var restaurant = restaurantRepository.findById(restaurantId)
         .orElseThrow(() -> new ResourceNotFoundException("Restaurant not found: " + restaurantId));
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     restaurantFavoriteRepository.deleteByRestaurantIdAndAccountId(restaurantId, accountId);
     return toVoteDetail(restaurant);
   }
@@ -456,7 +456,7 @@ public class RestaurantService {
    * @return favorite restaurant details
    */
   public List<RestaurantDetail> getMyFavoriteRestaurants() {
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     var restaurantIds = restaurantFavoriteRepository.findByAccountIdOrderByCreatedOnDesc(accountId).stream()
         .map(RestaurantFavorite::getRestaurantId)
         .filter(id -> id != null && !id.isBlank())
@@ -1296,7 +1296,7 @@ public class RestaurantService {
   /** The signed-in account id, or empty for an anonymous request. */
   private Optional<String> selfId() {
     try {
-      return Optional.ofNullable(permissionService.getSelfId());
+      return Optional.ofNullable(permissionService.currentAccountId());
     } catch (IllegalStateException anonymous) {
       return Optional.empty();
     }

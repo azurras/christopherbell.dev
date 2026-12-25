@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.audit.MongoSharedFolderAuditSink;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditCommand;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditEvent;

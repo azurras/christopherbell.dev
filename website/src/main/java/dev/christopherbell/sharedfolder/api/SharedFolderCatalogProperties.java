@@ -1,4 +1,4 @@
-package dev.christopherbell.configuration;
+package dev.christopherbell.sharedfolder.api;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

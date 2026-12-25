@@ -2,7 +2,7 @@ package dev.christopherbell.post;
 
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.creation.PostCreationService;
 import dev.christopherbell.post.feed.PostFeedService;
 import dev.christopherbell.post.feed.PostFeedPage;
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service
 public class PostService {
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final PostCreationService postCreationService;
   private final PostFeedService postFeedService;
   private final PostThreadService postThreadService;
@@ -81,7 +81,7 @@ public class PostService {
 
   /** Resolves the id of the authenticated account. Separated for tests. */
   String getSelfId() {
-    return PermissionService.getSelf();
+    return permissionService.currentAccountId();
   }
 
   /** Returns a public global feed, with viewer-specific fields when authenticated. */

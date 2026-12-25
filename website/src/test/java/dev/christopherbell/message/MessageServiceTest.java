@@ -26,7 +26,7 @@ import dev.christopherbell.message.model.ConversationSummary;
 import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageCreateRequest;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -49,7 +49,7 @@ public class MessageServiceTest {
   @Mock private MessageRepository messageRepository;
   @Mock private AccountRepository accountRepository;
   @Mock private NotificationDeliveryService notificationDeliveryService;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private AccountTrustService accountTrustService;
   @Mock private ConversationQueryRepository conversationQueries;
   @Mock private ConversationArchiveService conversationArchives;
@@ -60,7 +60,7 @@ public class MessageServiceTest {
     var recipient = Account.builder().id("recipient").username("alex").build();
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn(sender.getId());
+    when(permissionService.currentAccountId()).thenReturn(sender.getId());
     when(accountRepository.findById(eq(sender.getId()))).thenReturn(Optional.of(sender));
     when(accountRepository.findByUsername(eq("alex"))).thenReturn(Optional.of(recipient));
     when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -83,7 +83,7 @@ public class MessageServiceTest {
     var sender = Account.builder().id("sender").username("chris").build();
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn(sender.getId());
+    when(permissionService.currentAccountId()).thenReturn(sender.getId());
     when(accountRepository.findById(eq(sender.getId()))).thenReturn(Optional.of(sender));
     when(accountRepository.findByUsername(eq("chris"))).thenReturn(Optional.of(sender));
 
@@ -98,7 +98,7 @@ public class MessageServiceTest {
     var sender = Account.builder().id("sender").username("chris").status(AccountStatus.SUSPENDED).build();
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn(sender.getId());
+    when(permissionService.currentAccountId()).thenReturn(sender.getId());
     when(accountRepository.findById(eq(sender.getId()))).thenReturn(Optional.of(sender));
 
     assertThrows(InvalidRequestException.class, () -> service.sendMessage(MessageCreateRequest.builder()
@@ -116,7 +116,7 @@ public class MessageServiceTest {
     var recipient = Account.builder().id("recipient").username("alex").build();
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn(sender.getId());
+    when(permissionService.currentAccountId()).thenReturn(sender.getId());
     when(accountRepository.findById(eq(sender.getId()))).thenReturn(Optional.of(sender));
     when(accountRepository.findByUsername(eq("alex"))).thenReturn(Optional.of(recipient));
     when(accountTrustService.isBlockedEitherDirection("sender", "recipient")).thenReturn(true);
@@ -146,7 +146,7 @@ public class MessageServiceTest {
         .build();
     var service = service();
 
-    when(permissionService.getSelfId()).thenReturn(self.getId());
+    when(permissionService.currentAccountId()).thenReturn(self.getId());
     when(accountRepository.findById(eq(self.getId()))).thenReturn(Optional.of(self));
     when(accountRepository.findByUsername(eq("alex"))).thenReturn(Optional.of(other));
     when(conversationQueries.page(eq("other:self"), eq(Optional.empty()), eq(50)))
@@ -173,7 +173,7 @@ public class MessageServiceTest {
         .map(id -> Account.builder().id(id).username("user-" + id).build())
         .toList();
 
-    when(permissionService.getSelfId()).thenReturn(self.getId());
+    when(permissionService.currentAccountId()).thenReturn(self.getId());
     when(accountRepository.findById(self.getId())).thenReturn(Optional.of(self));
     when(conversationQueries.latestDistinctVisible(self.getId(), conversationCount))
         .thenReturn(messages);
@@ -210,7 +210,7 @@ public class MessageServiceTest {
     var known = Account.builder().id("known").username("grace").build();
     var requestedIds = new LinkedHashSet<>(List.of("outgoing", "missing", "known"));
 
-    when(permissionService.getSelfId()).thenReturn(self.getId());
+    when(permissionService.currentAccountId()).thenReturn(self.getId());
     when(accountRepository.findById(self.getId())).thenReturn(Optional.of(self));
     when(conversationQueries.latestDistinctVisible(self.getId(), 3))
         .thenReturn(List.of(newest, middle, oldest));
@@ -249,7 +249,7 @@ public class MessageServiceTest {
     var other = Account.builder().id("other").username("alex").build();
     var archived = new dev.christopherbell.message.conversation.ConversationArchiveResult(
         "other:self", Instant.parse("2026-07-26T12:00:00Z"));
-    when(permissionService.getSelfId()).thenReturn("self");
+    when(permissionService.currentAccountId()).thenReturn("self");
     when(accountRepository.findById("self")).thenReturn(Optional.of(self));
     when(accountRepository.findByUsername("alex")).thenReturn(Optional.of(other));
     when(conversationArchives.archive("self", "other:self", Set.of("self", "other")))
@@ -265,7 +265,7 @@ public class MessageServiceTest {
   void notifyTyping_rejectsSuspendedRecipientAndSelfWithoutWriting() throws Exception {
     var self = Account.builder().id("self").username("chris").status(AccountStatus.ACTIVE).build();
     var suspended = Account.builder().id("sus").username("bad").status(AccountStatus.SUSPENDED).build();
-    when(permissionService.getSelfId()).thenReturn("self");
+    when(permissionService.currentAccountId()).thenReturn("self");
     when(accountRepository.findById("self")).thenReturn(Optional.of(self));
     when(accountRepository.findByUsername("bad")).thenReturn(Optional.of(suspended));
     when(accountRepository.findByUsername("chris")).thenReturn(Optional.of(self));

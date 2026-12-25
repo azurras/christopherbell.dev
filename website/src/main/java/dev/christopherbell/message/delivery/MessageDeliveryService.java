@@ -14,7 +14,7 @@ import dev.christopherbell.message.model.MessageCreateRequest;
 import dev.christopherbell.message.model.MessageDetail;
 import dev.christopherbell.message.stream.MessageStreamService;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +30,7 @@ public class MessageDeliveryService {
   private final MessageRepository messageRepository;
   private final AccountRepository accountRepository;
   private final NotificationDeliveryService notificationDeliveryService;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final AccountTrustService accountTrustService;
   private final MessageStreamService messageStreamService;
   private final Clock clock;
@@ -126,7 +126,7 @@ public class MessageDeliveryService {
   }
 
   private Account signedInAccount() throws ResourceNotFoundException {
-    String signedInAccountId = permissionService.getSelfId();
+    String signedInAccountId = permissionService.currentAccountId();
     return accountRepository
         .findById(signedInAccountId)
         .orElseThrow(() -> new ResourceNotFoundException(

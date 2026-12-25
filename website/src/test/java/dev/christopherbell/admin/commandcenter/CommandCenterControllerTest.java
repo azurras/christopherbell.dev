@@ -82,7 +82,7 @@ class CommandCenterControllerTest {
     when(permissionService.hasAuthority("ADMIN")).thenAnswer(ignored ->
         SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
             .anyMatch(authority -> authority.getAuthority().equals("ADMIN")));
-    when(permissionService.getSelfId()).thenReturn("admin-1");
+    when(permissionService.currentAccountId()).thenReturn("admin-1");
     when(accountRepository.findById("admin-1")).thenReturn(Optional.of(admin(
         AccountStatus.ACTIVE)));
   }

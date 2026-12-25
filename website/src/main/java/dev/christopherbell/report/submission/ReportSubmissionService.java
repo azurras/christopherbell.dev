@@ -4,7 +4,7 @@ import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.model.Account;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.report.ReportRepository;
@@ -28,7 +28,7 @@ import org.springframework.dao.DuplicateKeyException;
 public class ReportSubmissionService {
   private final PostRepository postRepository;
   private final AccountRepository accountRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final ReportRepository reportRepository;
 
   /**
@@ -47,7 +47,7 @@ public class ReportSubmissionService {
       throws InvalidRequestException, ResourceNotFoundException {
     validateRequest(createRequest);
 
-    String reporterAccountId = permissionService.getSelfId();
+    String reporterAccountId = permissionService.currentAccountId();
     Account reporter = accountRepository.findById(reporterAccountId)
         .orElseThrow(() -> new ResourceNotFoundException("Reporter not found."));
     Post reportedPost = postRepository.findById(createRequest.postId())

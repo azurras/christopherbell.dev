@@ -4,7 +4,7 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.notification.model.NotificationPreferenceDetail;
 import dev.christopherbell.notification.model.NotificationPreferenceUpdateRequest;
 import dev.christopherbell.notification.model.NotificationType;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -13,18 +13,18 @@ import org.springframework.stereotype.Service;
 @Service
 public class NotificationPreferenceService {
   private final NotificationPreferenceRepository notificationPreferenceRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
 
   /** Returns the current user's preferences, defaulting every category on. */
   public NotificationPreferenceDetail getMyPreferences() {
-    return toDetail(preferencesFor(permissionService.getSelfId()));
+    return toDetail(preferencesFor(permissionService.currentAccountId()));
   }
 
   /** Saves the current user's requested notification category preferences. */
   public NotificationPreferenceDetail updateMyPreferences(NotificationPreferenceUpdateRequest preferenceUpdate)
       throws InvalidRequestException {
     validateCompleteRequest(preferenceUpdate);
-    var accountId = permissionService.getSelfId();
+    var accountId = permissionService.currentAccountId();
     var preferences = notificationPreferenceRepository.findByAccountId(accountId)
         .orElseGet(() -> defaultsFor(accountId));
 
