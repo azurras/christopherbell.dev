@@ -1892,10 +1892,16 @@ body:not(.survive-page) .text-warning {
 
 .post-item:hover,
 .post-item:focus-within {
+    position: relative;
+    z-index: 5;
     background: var(--cb-surface);
     border-color: rgba(23, 32, 42, 0.26);
     box-shadow: 0 22px 54px rgba(0, 0, 0, 0.35);
     transform: translateY(-3px);
+}
+
+.post-item:has(.post-menu:not(.d-none)) {
+    z-index: 30;
 }
 
 .post-item-new {
