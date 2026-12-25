@@ -27,7 +27,7 @@ import dev.christopherbell.admin.commandcenter.action.CommandCenterActionService
 import dev.christopherbell.configuration.ClientIpResolver;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.security.PasswordUtil;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -57,7 +57,7 @@ class CommandCenterActionServiceTest {
   private static final String PASSWORD = "correct horse battery staple";
 
   private final AccountRepository accounts = mock(AccountRepository.class);
-  private final PermissionService permissions = mock(PermissionService.class);
+  private final CurrentAccountPort permissions = mock(CurrentAccountPort.class);
   private final AdminActivityService activities = mock(AdminActivityService.class);
   private final ClientIpResolver clientIps = mock(ClientIpResolver.class);
   private final HttpServletRequest request = mock(HttpServletRequest.class);
@@ -73,7 +73,7 @@ class CommandCenterActionServiceTest {
   @BeforeEach
   void setUp() {
     actor = account("admin-1", Role.ADMIN, AccountStatus.ACTIVE);
-    when(permissions.getSelfId()).thenReturn(actor.getId());
+    when(permissions.currentAccountId()).thenReturn(actor.getId());
     when(accounts.findById(actor.getId())).thenReturn(Optional.of(actor));
     when(clientIps.resolveClientIp(request)).thenReturn("203.0.113.9");
     service = new CommandCenterActionService(
@@ -86,7 +86,7 @@ class CommandCenterActionServiceTest {
     for (var rejected : List.of(
         account("user", Role.USER, AccountStatus.ACTIVE),
         account("inactive", Role.ADMIN, AccountStatus.INACTIVE))) {
-      when(permissions.getSelfId()).thenReturn(rejected.getId());
+      when(permissions.currentAccountId()).thenReturn(rejected.getId());
       when(accounts.findById(rejected.getId())).thenReturn(Optional.of(rejected));
       assertThatThrownBy(() -> service.createChallenge(RESTART_SITE))
           .isInstanceOf(InvalidRequestException.class);
@@ -118,13 +118,13 @@ class CommandCenterActionServiceTest {
         .isInstanceOf(InvalidRequestException.class);
 
     var owned = service.createChallenge(RESTART_SITE);
-    when(permissions.getSelfId()).thenReturn("admin-2");
+    when(permissions.currentAccountId()).thenReturn("admin-2");
     when(accounts.findById("admin-2"))
         .thenReturn(Optional.of(account("admin-2", Role.ADMIN, AccountStatus.ACTIVE)));
     assertThatThrownBy(() -> execute(owned.id(), RESTART_SITE, PASSWORD, "RESTART SITE"))
         .isInstanceOf(InvalidRequestException.class);
 
-    when(permissions.getSelfId()).thenReturn(actor.getId());
+    when(permissions.currentAccountId()).thenReturn(actor.getId());
     var expired = service.createChallenge(RESTART_SITE);
     clock.advance(Duration.ofMinutes(2).plusMillis(1));
     assertThatThrownBy(() -> execute(expired.id(), RESTART_SITE, PASSWORD, "RESTART SITE"))
@@ -264,7 +264,7 @@ class CommandCenterActionServiceTest {
     assertThat(storedChallenges(service).size()).isLessThanOrEqualTo(2);
 
     var currentActor = new AtomicReference<>("bounded-admin-0");
-    when(permissions.getSelfId()).thenAnswer(ignored -> currentActor.get());
+    when(permissions.currentAccountId()).thenAnswer(ignored -> currentActor.get());
     when(accounts.findById(any())).thenAnswer(invocation -> {
       String id = invocation.getArgument(0);
       return Optional.of(Account.builder()
@@ -474,7 +474,7 @@ class CommandCenterActionServiceTest {
     scheduledAction.getValue().run();
 
     assertThat(executed).containsExactly(RESTART_SITE);
-    verify(permissions, never()).getSelfId();
+    verify(permissions, never()).currentAccountId();
     verify(activities).recordForActor(
         eq("admin-1"), eq("admin"),
         eq("COMMAND_CENTER_ACTION_LAUNCHED"), any(), any(), any(),

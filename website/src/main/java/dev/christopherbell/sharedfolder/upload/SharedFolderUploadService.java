@@ -1,7 +1,7 @@
 package dev.christopherbell.sharedfolder.upload;
 
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.filter.RequestPayloadTooLargeException;
 import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
 import dev.christopherbell.sharedfolder.fs.LinuxUploadPublication;

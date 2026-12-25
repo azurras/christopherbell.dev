@@ -58,6 +58,14 @@ class PermissionServiceTest {
   }
 
   @Test
+  void currentAccountIdOptionalExcludesDefaultAnonymousToken() {
+    SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
+        "anonymous-key", "anonymousUser", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+
+    assertThat(permissionService.currentAccountIdOptional()).isEmpty();
+  }
+
+  @Test
   void deniesAMissingOrUnknownRequiredRole() {
     signInAs("account-1", Role.ADMIN.name());
 

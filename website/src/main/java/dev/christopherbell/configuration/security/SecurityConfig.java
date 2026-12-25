@@ -6,7 +6,7 @@ import dev.christopherbell.configuration.ClientIpProperties;
 import dev.christopherbell.configuration.ClientIpResolver;
 import dev.christopherbell.configuration.RateLimitProperties;
 import dev.christopherbell.configuration.RequestSizeProperties;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.filter.ApiErrorResponseWriter;
 import dev.christopherbell.configuration.filter.RateLimitFilter;
 import dev.christopherbell.configuration.filter.RequestSizeLimitFilter;

@@ -11,7 +11,7 @@ import dev.christopherbell.admin.commandcenter.model.CommandCenterSnapshot.Pendi
 import dev.christopherbell.configuration.ClientIpResolver;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.security.PasswordUtil;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -42,7 +42,7 @@ public class CommandCenterActionService {
 
   private final CommandCenterProperties properties;
   private final AccountRepository accountRepository;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final AdminActivityService adminActivityService;
   private final ClientIpResolver clientIpResolver;
   private final CommandExecutor commandExecutor;
@@ -60,7 +60,7 @@ public class CommandCenterActionService {
   public CommandCenterActionService(
       CommandCenterProperties properties,
       AccountRepository accountRepository,
-      PermissionService permissionService,
+      CurrentAccountPort permissionService,
       AdminActivityService adminActivityService,
       ClientIpResolver clientIpResolver,
       CommandExecutor commandExecutor,
@@ -74,7 +74,7 @@ public class CommandCenterActionService {
   CommandCenterActionService(
       CommandCenterProperties properties,
       AccountRepository accountRepository,
-      PermissionService permissionService,
+      CurrentAccountPort permissionService,
       AdminActivityService adminActivityService,
       ClientIpResolver clientIpResolver,
       CommandExecutor commandExecutor,
@@ -229,7 +229,7 @@ public class CommandCenterActionService {
   }
 
   private Account requireCurrentAdmin() throws InvalidRequestException {
-    var actorId = permissionService.getSelfId();
+    var actorId = permissionService.currentAccountId();
     var actor = accountRepository.findById(actorId)
         .orElseThrow(() -> new InvalidRequestException("Current account is unavailable."));
     if (actor.getRole() != Role.ADMIN

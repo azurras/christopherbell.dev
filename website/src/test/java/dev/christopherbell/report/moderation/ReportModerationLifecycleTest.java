@@ -13,7 +13,7 @@ import dev.christopherbell.admin.activity.AdminActivityService;
 import dev.christopherbell.libs.moderation.ModerationAuditCommand;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.report.ReportRepository;
 import dev.christopherbell.report.model.PostReport;
@@ -35,7 +35,7 @@ class ReportModerationLifecycleTest {
   @Mock private PostRepository posts;
   @Mock private AccountRepository accounts;
   @Mock private AdminActivityService activity;
-  @Mock private PermissionService permissions;
+  @Mock private CurrentAccountPort permissions;
   @Mock private ReportRepository reports;
   @Mock private AccountSessionRevoker sessionRevoker;
   private ReportModerationService service;
@@ -52,7 +52,7 @@ class ReportModerationLifecycleTest {
     var report = report("resolved-later", ReportStatus.OPEN);
     report.setOpenDedupeKey("open-key");
     when(reports.findById("resolved-later")).thenReturn(Optional.of(report));
-    when(permissions.getSelfId()).thenReturn("admin");
+    when(permissions.currentAccountId()).thenReturn("admin");
     when(reports.save(report)).thenReturn(report);
 
     service.resolveReport(
@@ -106,7 +106,7 @@ class ReportModerationLifecycleTest {
     var request = new ReportResolveRequest(
         ReportResolution.CLOSE_NO_ACTION, "Confirmed review");
     when(reports.findById("report-1")).thenReturn(Optional.of(report));
-    when(permissions.getSelfId()).thenReturn("admin");
+    when(permissions.currentAccountId()).thenReturn("admin");
     when(reports.save(report)).thenReturn(report);
     when(activity.recordModeration(any()))
         .thenThrow(new ServiceUnavailableException(

@@ -1,6 +1,6 @@
 package dev.christopherbell.sharedfolder.fs;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.fs.WindowsSharedFolderNativeBridge.DirectoryEntry;
 import dev.christopherbell.sharedfolder.fs.WindowsSharedFolderNativeBridge.NativeBoundaryException;
 import dev.christopherbell.sharedfolder.fs.WindowsSharedFolderNativeBridge.NativeFileMetadata;

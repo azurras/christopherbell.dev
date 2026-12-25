@@ -14,7 +14,7 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.sharedfolder.security.SharedFolderAccessService;
 import java.util.Optional;
 import java.util.Set;
@@ -27,7 +27,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class SharedFolderAccessServiceTest {
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private AccountRepository accountRepository;
 
   private SharedFolderAccessService sharedFolderAccess;
@@ -56,7 +56,7 @@ class SharedFolderAccessServiceTest {
 
   @Test
   void readAndWriteDecisionsUseTheRequiredEffectiveCapability() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(accountRepository.findById("account-1"))
         .thenReturn(Optional.of(account(
             Role.USER, AccountStatus.ACTIVE, Set.of(SHARED_FOLDER_READ))));
@@ -71,7 +71,7 @@ class SharedFolderAccessServiceTest {
 
   @Test
   void unchangedJwtLosesAccessImmediatelyAfterRepositoryRevocation() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(accountRepository.findById("account-1"))
         .thenReturn(Optional.of(account(
             Role.USER, AccountStatus.ACTIVE, Set.of(SHARED_FOLDER_READ))))
@@ -87,7 +87,7 @@ class SharedFolderAccessServiceTest {
 
   @Test
   void missingAndInactiveAccountsAreDenied() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(accountRepository.findById("account-1"))
         .thenReturn(Optional.empty())
         .thenReturn(Optional.of(account(
@@ -101,7 +101,7 @@ class SharedFolderAccessServiceTest {
 
   @Test
   void identityAndRepositoryFailuresDenyAccess() {
-    when(permissionService.getSelfId())
+    when(permissionService.currentAccountId())
         .thenReturn(" ")
         .thenReturn("account-1")
         .thenReturn("account-1")

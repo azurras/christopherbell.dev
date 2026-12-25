@@ -9,7 +9,7 @@ import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.location.model.ZipCoordinateDetail;
 import dev.christopherbell.location.zip.ZipCoordinateService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.whatsforlunch.restaurant.config.WflProperties;
 import dev.christopherbell.whatsforlunch.restaurant.favorite.RestaurantFavoriteRepository;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportLeaseGuard;
@@ -87,7 +87,7 @@ public class RestaurantServiceTest {
   @Mock private Clock clock;
   @Mock private DailyLunchPicksRepository dailyLunchPicksRepository;
   @Mock private OpenStreetMapRestaurantClient openStreetMapRestaurantClient;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private ScheduledCollectorCoordinator scheduledCollectors;
   @Mock private RestaurantMapper restaurantMapper;
   @Mock private RestaurantFavoriteRepository restaurantFavoriteRepository;
@@ -457,7 +457,7 @@ public class RestaurantServiceTest {
     sushi.setCuisine("japanese");
     var sushiDetail = RestaurantStub.getRestaurantDetailStub("sushi");
 
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(whatsForLunchPreferenceRepository.findById(eq("account-1")))
         .thenReturn(Optional.of(WhatsForLunchPreference.builder()
             .accountId("account-1")
@@ -470,7 +470,7 @@ public class RestaurantServiceTest {
     var result = restaurantService.getNearbyLunchPicks(30.2672, -97.7431, List.of());
 
     assertEquals(List.of(sushiDetail), result);
-    verify(permissionService, times(2)).getSelfId();
+    verify(permissionService, times(2)).currentAccountId();
     verify(whatsForLunchPreferenceRepository).findById(eq("account-1"));
   }
 
@@ -588,7 +588,7 @@ public class RestaurantServiceTest {
     var farther = nearbyRestaurant("farther", "Farther Tacos", 30.4423, -97.6200);
     var closeDetail = RestaurantStub.getRestaurantDetailStub("close");
 
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(whatsForLunchPreferenceRepository.findById(eq("account-1")))
         .thenReturn(Optional.of(WhatsForLunchPreference.builder()
             .accountId("account-1")
@@ -601,7 +601,7 @@ public class RestaurantServiceTest {
     var result = restaurantService.getNearbyLunchPicks(30.2672, -97.7431, List.of());
 
     assertEquals(List.of(closeDetail), result);
-    verify(permissionService, times(2)).getSelfId();
+    verify(permissionService, times(2)).currentAccountId();
     verify(whatsForLunchPreferenceRepository).findById(eq("account-1"));
   }
 
@@ -618,7 +618,7 @@ public class RestaurantServiceTest {
   @Test
   @DisplayName("Preferences: returns saved filters for current user")
   public void testGetMyPreferences_whenSavedPreferencesExist_ReturnsCuisines() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(whatsForLunchPreferenceRepository.findById(eq("account-1")))
         .thenReturn(Optional.of(WhatsForLunchPreference.builder()
             .accountId("account-1")
@@ -630,20 +630,20 @@ public class RestaurantServiceTest {
 
     assertEquals(List.of("mexican", "thai"), result.cuisines());
     assertEquals(10, result.radiusMiles());
-    verify(permissionService).getSelfId();
+    verify(permissionService).currentAccountId();
     verify(whatsForLunchPreferenceRepository).findById(eq("account-1"));
   }
 
   @Test
   @DisplayName("Preferences: current viewer gets defaults when anonymous")
   public void testGetPreferencesForCurrentViewer_whenAnonymous_ReturnsDefaults() {
-    when(permissionService.getSelfId()).thenThrow(IllegalStateException.class);
+    when(permissionService.currentAccountId()).thenThrow(IllegalStateException.class);
 
     var result = restaurantService.getPreferencesForCurrentViewer();
 
     assertEquals(List.of(), result.cuisines());
     assertEquals(15, result.radiusMiles());
-    verify(permissionService).getSelfId();
+    verify(permissionService).currentAccountId();
     verifyNoInteractions(whatsForLunchPreferenceRepository);
   }
 
@@ -651,7 +651,7 @@ public class RestaurantServiceTest {
   @DisplayName("Preferences: unexpected identity failure remains visible")
   void getPreferencesForCurrentViewer_whenIdentityResolutionHasUnexpectedFailure_propagatesFailure() {
     var identityFailure = new IllegalArgumentException("invalid identity state");
-    when(permissionService.getSelfId()).thenThrow(identityFailure);
+    when(permissionService.currentAccountId()).thenThrow(identityFailure);
 
     var thrown = assertThrows(
         IllegalArgumentException.class,
@@ -664,7 +664,7 @@ public class RestaurantServiceTest {
   @Test
   @DisplayName("Preferences: current viewer gets saved filters when authenticated")
   public void testGetPreferencesForCurrentViewer_whenAuthenticated_ReturnsSavedFilters() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(whatsForLunchPreferenceRepository.findById(eq("account-1")))
         .thenReturn(Optional.of(WhatsForLunchPreference.builder()
             .accountId("account-1")
@@ -676,14 +676,14 @@ public class RestaurantServiceTest {
 
     assertEquals(List.of("kebab"), result.cuisines());
     assertEquals(5, result.radiusMiles());
-    verify(permissionService).getSelfId();
+    verify(permissionService).currentAccountId();
     verify(whatsForLunchPreferenceRepository).findById(eq("account-1"));
   }
 
   @Test
   @DisplayName("Preferences: save normalizes and deduplicates filters")
   public void testUpdateMyPreferences_NormalizesAndSavesCuisines() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(whatsForLunchPreferenceRepository.save(any(WhatsForLunchPreference.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -704,7 +704,7 @@ public class RestaurantServiceTest {
     var cuisines = IntStream.range(0, 21)
         .mapToObj(index -> "cuisine-" + index)
         .toList();
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
 
     assertThrows(
         InvalidRequestException.class,
@@ -716,7 +716,7 @@ public class RestaurantServiceTest {
   @Test
   @DisplayName("Preferences: rejects unsupported radius")
   public void testUpdateMyPreferences_whenRadiusInvalid_ThrowsInvalidRequestException() {
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
 
     assertThrows(
         InvalidRequestException.class,
@@ -733,7 +733,7 @@ public class RestaurantServiceTest {
     var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
     var now = Instant.parse("2026-05-19T12:00:00Z");
     when(clock.instant()).thenReturn(now);
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(restaurantRepository.findById(eq(RestaurantStub.ID))).thenReturn(Optional.of(restaurant));
     when(restaurantVoteRepository.findByRestaurantIdAndAccountId(eq(RestaurantStub.ID), eq("account-1")))
         .thenReturn(Optional.empty());
@@ -789,7 +789,7 @@ public class RestaurantServiceTest {
         .build();
 
     when(clock.instant()).thenReturn(now);
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(restaurantRepository.findById(eq(RestaurantStub.ID))).thenReturn(Optional.of(restaurant));
     when(restaurantFavoriteRepository.findByRestaurantIdAndAccountId(eq(RestaurantStub.ID), eq("account-1")))
         .thenReturn(Optional.empty());
@@ -810,7 +810,7 @@ public class RestaurantServiceTest {
     var restaurant = RestaurantStub.getRestaurantStub(RestaurantStub.ID);
     var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
 
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(restaurantRepository.findById(eq(RestaurantStub.ID))).thenReturn(Optional.of(restaurant));
     when(restaurantMapper.toRestaurantDetail(eq(restaurant))).thenReturn(detail);
     when(restaurantFavoriteRepository.findByRestaurantIdInAndAccountId(eq(List.of(RestaurantStub.ID)), eq("account-1")))
@@ -833,7 +833,7 @@ public class RestaurantServiceTest {
         RestaurantFavorite.builder().restaurantId(RestaurantStub.ID_2).accountId("account-1").build(),
         RestaurantFavorite.builder().restaurantId(RestaurantStub.ID).accountId("account-1").build());
 
-    when(permissionService.getSelfId()).thenReturn("account-1");
+    when(permissionService.currentAccountId()).thenReturn("account-1");
     when(restaurantFavoriteRepository.findByAccountIdOrderByCreatedOnDesc(eq("account-1")))
         .thenReturn(favorites);
     when(restaurantRepository.findAllById(eq(List.of(RestaurantStub.ID_2, RestaurantStub.ID))))

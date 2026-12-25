@@ -14,7 +14,7 @@ import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
 import dev.christopherbell.admin.activity.AdminActivityService;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.report.moderation.ReportModerationService;
@@ -41,7 +41,7 @@ class ReportServiceTest {
     PostRepository postRepository = Mockito.mock(PostRepository.class);
     AccountRepository accountRepository = Mockito.mock(AccountRepository.class);
     AdminActivityService adminActivityService = Mockito.mock(AdminActivityService.class);
-    PermissionService permissionService = Mockito.mock(PermissionService.class);
+    CurrentAccountPort permissionService = Mockito.mock(CurrentAccountPort.class);
     ReportRepository reportRepository = Mockito.mock(ReportRepository.class);
     AccountSessionRevoker sessionRevoker = Mockito.mock(AccountSessionRevoker.class);
 
@@ -86,7 +86,7 @@ class ReportServiceTest {
         .status(AccountStatus.ACTIVE)
         .build();
 
-    when(permissionService.getSelfId()).thenReturn("reporter-1");
+    when(permissionService.currentAccountId()).thenReturn("reporter-1");
     when(postRepository.findById("post-1")).thenReturn(Optional.of(post));
     when(accountRepository.findById("reporter-1")).thenReturn(Optional.of(reporter));
     when(accountRepository.findById("reported-1")).thenReturn(Optional.of(reported));
@@ -106,7 +106,7 @@ class ReportServiceTest {
         new ReportSubmissionService(
             Mockito.mock(PostRepository.class),
             Mockito.mock(AccountRepository.class),
-            Mockito.mock(PermissionService.class),
+            Mockito.mock(CurrentAccountPort.class),
             Mockito.mock(ReportRepository.class)),
         Mockito.mock(ReportModerationService.class)
     );
@@ -125,7 +125,7 @@ class ReportServiceTest {
             Mockito.mock(PostRepository.class),
             Mockito.mock(AccountRepository.class),
             Mockito.mock(AdminActivityService.class),
-            Mockito.mock(PermissionService.class),
+            Mockito.mock(CurrentAccountPort.class),
             reportRepository,
             Mockito.mock(AccountSessionRevoker.class),
             Clock.systemUTC()));
@@ -151,7 +151,7 @@ class ReportServiceTest {
     PostRepository postRepository = Mockito.mock(PostRepository.class);
     AccountRepository accountRepository = Mockito.mock(AccountRepository.class);
     AdminActivityService adminActivityService = Mockito.mock(AdminActivityService.class);
-    PermissionService permissionService = Mockito.mock(PermissionService.class);
+    CurrentAccountPort permissionService = Mockito.mock(CurrentAccountPort.class);
     ReportRepository reportRepository = Mockito.mock(ReportRepository.class);
     AccountSessionRevoker sessionRevoker = Mockito.mock(AccountSessionRevoker.class);
 
@@ -178,7 +178,7 @@ class ReportServiceTest {
     var post = Post.builder().id("p1").text("bad post").accountId("u1").build();
 
     when(reportRepository.findById("r1")).thenReturn(Optional.of(report));
-    when(permissionService.getSelfId()).thenReturn("admin-1");
+    when(permissionService.currentAccountId()).thenReturn("admin-1");
     when(postRepository.findById("p1")).thenReturn(Optional.of(post));
     when(accountRepository.findById("u1")).thenReturn(Optional.of(account));
     when(reportRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));

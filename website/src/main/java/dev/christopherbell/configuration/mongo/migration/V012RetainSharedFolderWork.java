@@ -1,7 +1,7 @@
 package dev.christopherbell.configuration.mongo.migration;
 
-import dev.christopherbell.configuration.SharedFolderMediaProperties;
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.persistence.MongoBackendComponent;
 import dev.christopherbell.sharedfolder.media.MediaJobStatus;
 import java.time.Clock;

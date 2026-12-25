@@ -4,6 +4,7 @@ import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.account.model.Role;
 import java.util.Arrays;
 import java.util.Optional;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,8 +55,11 @@ public class PermissionService implements CurrentAccountPort {
   @Override
   public Optional<String> currentAccountIdOptional() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication == null || !authentication.isAuthenticated()
-        || authentication.getName() == null || authentication.getName().isBlank()) {
+    if (authentication == null
+        || authentication instanceof AnonymousAuthenticationToken
+        || !authentication.isAuthenticated()
+        || authentication.getName() == null
+        || authentication.getName().isBlank()) {
       return Optional.empty();
     }
     return Optional.of(authentication.getName());
@@ -70,6 +74,7 @@ public class PermissionService implements CurrentAccountPort {
    * @param requiredRoleName the minimum role name, such as {@code "ADMIN"}
    * @return {@code true} when a held role ranks at or above the required role
    */
+  @Override
   public boolean hasAuthority(String requiredRoleName) {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null || !authentication.isAuthenticated()) {

@@ -26,7 +26,7 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter;
 import dev.christopherbell.post.abuse.VoidMutationKind;
 import dev.christopherbell.post.creation.PostCreationService;
@@ -75,7 +75,7 @@ public class PostServiceTest {
   @Mock private PostRepository postRepository;
   @Mock private AccountRepository accountRepository;
   @Mock private PostMapper postMapper;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
   @Mock private NotificationDeliveryService notificationDeliveryService;
   @Mock private PostLinkPreviewService postLinkPreviewService;
   @Mock private AccountTrustService accountTrustService;

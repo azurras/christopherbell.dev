@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.hide.HiddenPostThread;
 import dev.christopherbell.post.hide.HiddenPostThreadRepository;
 import dev.christopherbell.post.hide.HiddenPostThreadService;
@@ -25,7 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 public class HiddenPostThreadServiceTest {
   @Mock private HiddenPostThreadRepository hiddenPostThreadRepository;
   @Mock private PostRepository postRepository;
-  @Mock private PermissionService permissionService;
+  @Mock private CurrentAccountPort permissionService;
 
   @Test
   public void hideThread_savesRootThreadForReply() throws Exception {
@@ -33,7 +33,7 @@ public class HiddenPostThreadServiceTest {
     var service = service();
 
     when(postRepository.findById("reply")).thenReturn(Optional.of(reply));
-    when(permissionService.getSelfId()).thenReturn("self");
+    when(permissionService.currentAccountId()).thenReturn("self");
     when(hiddenPostThreadRepository.findByAccountIdAndRootPostId("self", "root"))
         .thenReturn(Optional.empty());
     when(hiddenPostThreadRepository.save(any(HiddenPostThread.class)))
@@ -51,7 +51,7 @@ public class HiddenPostThreadServiceTest {
     var service = service();
 
     when(postRepository.findById("root")).thenReturn(Optional.of(root));
-    when(permissionService.getSelfId()).thenReturn("self");
+    when(permissionService.currentAccountId()).thenReturn("self");
     when(hiddenPostThreadRepository.findByAccountIdAndRootPostId("self", "root"))
         .thenReturn(Optional.of(existing));
 
@@ -68,7 +68,7 @@ public class HiddenPostThreadServiceTest {
   @Test
   public void hiddenRootIdsForSelf_returnsHiddenRootIds() {
     var service = service();
-    when(permissionService.getSelfId()).thenReturn("self");
+    when(permissionService.currentAccountId()).thenReturn("self");
     when(hiddenPostThreadRepository.findByAccountId("self"))
         .thenReturn(List.of(
             HiddenPostThread.builder().rootPostId("root-one").build(),

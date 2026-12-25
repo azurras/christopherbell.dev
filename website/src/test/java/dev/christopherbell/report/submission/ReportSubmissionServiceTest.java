@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.model.Account;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.report.ReportRepository;
@@ -27,14 +27,14 @@ import org.springframework.dao.DuplicateKeyException;
 class ReportSubmissionServiceTest {
   @Mock private PostRepository posts;
   @Mock private AccountRepository accounts;
-  @Mock private PermissionService permissions;
+  @Mock private CurrentAccountPort permissions;
   @Mock private ReportRepository reports;
   private ReportSubmissionService service;
 
   @BeforeEach
   void setUp() {
     service = new ReportSubmissionService(posts, accounts, permissions, reports);
-    when(permissions.getSelfId()).thenReturn("reporter");
+    when(permissions.currentAccountId()).thenReturn("reporter");
     when(accounts.findById("reporter"))
         .thenReturn(Optional.of(Account.builder().id("reporter").username("reader").build()));
     when(posts.findById("post-1"))

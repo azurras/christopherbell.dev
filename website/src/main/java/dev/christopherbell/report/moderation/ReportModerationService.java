@@ -8,7 +8,7 @@ import dev.christopherbell.admin.activity.AdminActivityService;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.moderation.ModerationAuditCommand;
-import dev.christopherbell.permission.PermissionService;
+import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.report.ReportOpenDedupeKey;
 import dev.christopherbell.report.ReportRepository;
@@ -45,7 +45,7 @@ public class ReportModerationService {
   private final PostRepository postRepository;
   private final AccountRepository accountRepository;
   private final AdminActivityService adminActivityService;
-  private final PermissionService permissionService;
+  private final CurrentAccountPort permissionService;
   private final ReportRepository reportRepository;
   private final AccountSessionRevoker sessionRevoker;
   private final Clock clock;
@@ -110,7 +110,7 @@ public class ReportModerationService {
     report.setStatus(ReportStatus.RESOLVED);
     report.setOpenDedupeKey(null);
     report.setResolution(resolveRequest.resolution());
-    report.setResolvedBy(permissionService.getSelfId());
+    report.setResolvedBy(permissionService.currentAccountId());
     report.setResolvedOn(Instant.now(clock));
     report.setPendingModerationAudit(resolvedAudit);
     PostReport resolvedReport = completePendingAudit(reportRepository.save(report));
@@ -254,7 +254,7 @@ public class ReportModerationService {
       Map<String, String> stateBefore,
       Map<String, String> stateAfter
   ) throws InvalidRequestException {
-    String actorId = permissionService.getSelfId();
+    String actorId = permissionService.currentAccountId();
     String actorUsername = accountRepository.findById(actorId)
         .map(actor -> actor.getUsername() == null ? actorId : actor.getUsername())
         .orElse(actorId);

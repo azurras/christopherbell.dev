@@ -1,6 +1,6 @@
 package dev.christopherbell.sharedfolder.media;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary.FileAccess;
 import dev.christopherbell.sharedfolder.fs.PortableSharedFolderPrivateBoundary;
 import jakarta.annotation.PostConstruct;

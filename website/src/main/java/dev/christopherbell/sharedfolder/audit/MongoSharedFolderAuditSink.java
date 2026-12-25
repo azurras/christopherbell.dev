@@ -1,6 +1,6 @@
 package dev.christopherbell.sharedfolder.audit;
 
-import dev.christopherbell.configuration.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 

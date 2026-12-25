@@ -1,5 +1,8 @@
 package dev.christopherbell.configuration;
 
+import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
+import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
