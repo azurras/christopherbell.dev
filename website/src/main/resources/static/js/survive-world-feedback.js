@@ -93,9 +93,7 @@ export function createWorldFeedback(documentRoot) {
         popup.element.hidden = !projected.visible;
         popup.element.style.left = left;
         popup.element.style.top = top;
-        if (popup.offsetIndex) {
-          popup.element.style.marginLeft = `${(popup.offsetIndex - 1) * 14}px`;
-        }
+        popup.element.style.marginLeft = `${(popup.offsetIndex - 1) * 14}px`;
       }
     },
     dispose: hideTarget,

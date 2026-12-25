@@ -482,7 +482,7 @@ body.survive-page {
   .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; }
   .survive-clock .survive-badge { display: none; }
   .survive-minimap-body { width: 4.8rem; height: 4.8rem; }
-  .survive-world-combat { top: 6.1rem; left: 50%; transform: translateX(-50%); width: min(300px, calc(100% - 1.2rem)); }
+  .survive-world-combat { top: 8.9rem; left: 50%; transform: translateX(-50%); width: min(300px, calc(100% - 1.2rem)); }
   .survive-world[data-active] .survive-game-log { width: calc(100% - 1.2rem); bottom: .6rem; }
   .survive-world[data-active] .survive-game-vitals { bottom: 7.8rem; max-width: calc(100% - 1.2rem); min-width: 10.5rem; }
   .survive-world[data-active] .survive-command-window { bottom: 7.8rem; }
