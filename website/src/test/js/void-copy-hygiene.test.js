@@ -22,6 +22,7 @@ const SCOPED_FILES = [
   'website/src/main/resources/static/js/messages.js',
   'website/src/main/resources/static/js/notifications.js',
   'website/src/main/resources/static/js/lib/composer-preview.js',
+  'website/src/main/resources/static/js/lib/thread-navigation.js',
 ];
 
 const BANNED_PHRASES = [
