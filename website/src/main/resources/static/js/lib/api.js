@@ -147,6 +147,7 @@ export const API = {
     like: (id) => `/api/posts/2026-07-29/${encodeURIComponent(id)}/like`,
     thread: (id) => `/api/posts/2025-09-14/${encodeURIComponent(id)}/thread`,
     byAccount: (accountId) => `/api/posts/2026-07-29/account/${encodeURIComponent(accountId)}`,
+    stream: '/api/posts/2026-07-29/stream',
     hideThread: (id) => `/api/posts/2026-06-02/${encodeURIComponent(id)}/hide-thread`,
     unhideThread: (rootId) => `/api/posts/2026-06-02/${encodeURIComponent(rootId)}/hide-thread`,
     discovery: {
@@ -290,6 +291,7 @@ export const API = {
     },
     archiveConversation: (username) =>
       `/api/messages/2026-07-26/conversation/${encodeURIComponent(username)}/archive`,
+    stream: '/api/messages/2026-07-29/stream',
   },
   whatsForLunch: {
     restaurants: '/api/whatsforlunch/restaurant/2025-09-12',

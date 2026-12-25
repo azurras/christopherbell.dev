@@ -101,6 +101,7 @@ public class PostServiceTest {
     lenient().when(postLikes.counts(any())).thenReturn(Map.of());
     lenient().when(postLikes.likedPostIds(any(), any())).thenReturn(Set.of());
     var feedItems = new PostFeedItemAssembler(engagement, postLikes);
+    var postStreamService = new dev.christopherbell.post.stream.PostStreamService(feedItems);
     postService = new PostService(
         permissionService,
         new PostCreationService(
@@ -113,6 +114,7 @@ public class PostServiceTest {
             mutationLimiter,
             new PostTopicExtractor(),
             federationPublicationPolicy,
+            postStreamService,
             clock),
         new PostFeedService(
             postRepository,
@@ -135,6 +137,7 @@ public class PostServiceTest {
             postLikes,
             feedItems,
             mutationLimiter,
+            postStreamService,
             clock));
   }
 

@@ -4,6 +4,7 @@ import { createFeedItem } from './lib/feed-render.js';
 import { makeRendererContext, canDeleteFor, canEditFor } from './lib/feed-context.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
+import { connectEventStream } from './lib/sse.js';
 import {
   newestReplyInThread,
   renderThreadNavigation,
@@ -19,6 +20,8 @@ let currentPost = null;
 let currentPostId = null;
 let currentThread = [];
 let currentUser = null;
+let threadRefreshGeneration = 0;
+let threadRefreshTimer = null;
 
 /** Extract the post id from the /p/{id} path. */
 function getPostId() {
@@ -446,9 +449,46 @@ async function loadThreadPage(id) {
 
   renderRoot(post, viewer);
   showReplyComposer(viewer);
-  document.getElementById('replyBtn')?.addEventListener('click', () => submitReply(id));
   renderNavigation(currentThread, id);
   renderThreadSummary(post, renderThread(currentThread, viewer, id));
+}
+
+async function refreshThreadPreservingState() {
+  if (!currentPostId) {
+    return;
+  }
+  const generation = ++threadRefreshGeneration;
+  try {
+    const [post, thread] = await Promise.all([
+      fetchJson(API.posts.byId(currentPostId), { headers: authHeaders() }),
+      fetchJson(API.posts.thread(currentPostId), { headers: authHeaders() })
+    ]);
+    if (generation !== threadRefreshGeneration) {
+      return;
+    }
+    currentPost = post;
+    currentThread = Array.isArray(thread) ? thread : [];
+    renderRoot(post, currentUser);
+    renderNavigation(currentThread, currentPostId);
+    renderThreadSummary(post, renderThread(currentThread, currentUser, currentPostId));
+  } catch {
+    // Ignore transient background refresh failures; next event or reload recovers.
+  }
+}
+
+function scheduleThreadRefresh() {
+  window.clearTimeout(threadRefreshTimer);
+  threadRefreshTimer = window.setTimeout(() => {
+    void refreshThreadPreservingState();
+  }, 120);
+}
+
+function matchesCurrentThread(event) {
+  if (!event || !currentPostId) {
+    return false;
+  }
+  const activeRootId = currentPost?.rootId || currentPostId;
+  return event.postId === currentPostId || (Boolean(event.rootId) && event.rootId === activeRootId);
 }
 
 /** Wire page once DOM is ready. */
@@ -461,9 +501,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
   currentPostId = id;
+  document.getElementById('replyBtn')?.addEventListener('click', () => submitReply(id));
   wireThreadControls();
   try {
     await loadThreadPage(id);
+    const handleEvent = (event) => {
+      if (!matchesCurrentThread(event)) {
+        return;
+      }
+      if (event.type === 'post-deleted' && (event.postId === currentPostId
+          || (event.rootId && event.postId === event.rootId && event.rootId === currentPost?.rootId))) {
+        const root = document.querySelector('#rootPost .thread-root-body');
+        if (root) {
+          renderExpiredRootState(root);
+        }
+        return;
+      }
+      scheduleThreadRefresh();
+    };
+    connectEventStream(API.posts.stream, {
+      events: {
+        'post-created': handleEvent,
+        'post-updated': handleEvent,
+        'post-liked': handleEvent,
+        'post-deleted': handleEvent,
+      },
+    });
   } catch (error) {
     const alert = document.getElementById('postAlert');
     if (alert) {

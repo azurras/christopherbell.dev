@@ -12,6 +12,7 @@ import dev.christopherbell.message.model.ConversationKeys;
 import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageCreateRequest;
 import dev.christopherbell.message.model.MessageDetail;
+import dev.christopherbell.message.stream.MessageStreamService;
 import dev.christopherbell.notification.delivery.NotificationDeliveryService;
 import dev.christopherbell.permission.PermissionService;
 import java.time.Clock;
@@ -31,6 +32,7 @@ public class MessageDeliveryService {
   private final NotificationDeliveryService notificationDeliveryService;
   private final PermissionService permissionService;
   private final AccountTrustService accountTrustService;
+  private final MessageStreamService messageStreamService;
   private final Clock clock;
 
   /**
@@ -71,6 +73,12 @@ public class MessageDeliveryService {
         .build();
     Message storedMessage = messageRepository.save(newMessage);
     notificationDeliveryService.createMessageNotification(storedMessage, sender, recipient);
+    messageStreamService.publishMessage(
+        sender.getId(),
+        recipient.getId(),
+        storedMessage,
+        sender.getUsername(),
+        recipient.getUsername());
     return MessageDetail.from(
         storedMessage, sender.getId(), sender.getUsername(), recipient.getUsername());
   }

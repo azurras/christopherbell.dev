@@ -19,7 +19,10 @@
             <h1 id="messagesTitle">Messages</h1>
             <p>Direct conversations inside the Void.</p>
           </div>
-          <span class="thread-status-pill is-live">Encrypted by session</span>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="thread-status-pill is-live">Encrypted by session</span>
+            <span id="messagesStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
+          </div>
         </header>
 
         <div id="messagesAlert" class="alert alert-danger d-none" role="alert"></div>

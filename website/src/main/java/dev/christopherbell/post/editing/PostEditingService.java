@@ -8,6 +8,7 @@ import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostDetail;
 import dev.christopherbell.post.preview.PostLinkPreviewService;
+import dev.christopherbell.post.stream.PostStreamService;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,7 @@ public class PostEditingService {
   private final PostLinkPreviewService previews;
   private final PostExpirationService expiration;
   private final PostEditingProperties properties;
+  private final PostStreamService postStreamService;
   private final Clock clock;
 
   /** Replaces post text when the caller and post satisfy the complete edit policy. */
@@ -72,6 +74,7 @@ public class PostEditingService {
         expiration.activeCutoff().isPresent())
         .orElseThrow(() -> new ResourceNotFoundException(NOT_EDITABLE));
     expiration.ensureActive(saved);
+    postStreamService.publishUpdated(saved);
     return mapper.toDetail(saved);
   }
 }

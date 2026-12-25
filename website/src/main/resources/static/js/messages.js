@@ -1,16 +1,112 @@
 import { API } from './lib/api.js';
+import { connectEventStream } from './lib/sse.js';
 import { renderAlert } from './lib/status-message.js';
 import { appendTextWithMentionLinks, authHeaders, fetchJson, formatWhen, isLoggedIn, sanitize, loginRedirectUrl } from './lib/util.js';
 
 let ACTIVE_USERNAME = null;
 let CONVERSATIONS = [];
 let THREAD_STATE = { items: [], nextCursor: null };
+let SEEN_MESSAGE_IDS = new Set();
 let conversationSelectionGeneration = 0;
 let messageDraftGeneration = 0;
 let suggestionTimer = null;
 let suggestionRequest = null;
 const MESSAGE_SUGGESTION_LIMIT = 8;
 const MESSAGE_SUGGESTION_DEBOUNCE_MS = 200;
+
+function sameHandle(first, second) {
+  if (!first || !second) {
+    return false;
+  }
+  return String(first).toLowerCase() === String(second).toLowerCase();
+}
+
+export function applyIncomingMessageEvent({
+  conversations = [],
+  threadItems = [],
+  activeUsername = null,
+  seenIds = new Set(),
+} = {}, event) {
+  const message = event?.message;
+  const conversationWith = event?.conversationWith || '';
+  if (!message?.id || !conversationWith) {
+    return { conversations: [...conversations], threadItems: [...threadItems], activeMatch: false, duplicate: false };
+  }
+  const duplicate = seenIds.has(message.id) || threadItems.some(item => item.id === message.id);
+  seenIds.add(message.id);
+  const activeMatch = sameHandle(conversationWith, activeUsername);
+  const nextThreadItems = activeMatch && !duplicate
+    ? [...threadItems, message]
+    : [...threadItems];
+
+  const existingIndex = conversations.findIndex(item => sameHandle(item.username, conversationWith));
+  const existing = existingIndex >= 0 ? conversations[existingIndex] : null;
+  const nextUnread = activeMatch
+    ? 0
+    : duplicate || message.mine
+      ? Number(existing?.unreadCount || 0)
+      : Number(existing?.unreadCount || 0) + 1;
+  const updatedSummary = {
+    accountId: existing?.accountId || (message.mine ? message.recipientAccountId : message.senderAccountId),
+    username: existing?.username || conversationWith,
+    displayName: existing?.displayName || conversationWith,
+    latestText: message.text || existing?.latestText || '',
+    lastMessageOn: message.createdOn || existing?.lastMessageOn || null,
+    unreadCount: nextUnread,
+  };
+  const nextConversations = [
+    updatedSummary,
+    ...conversations.filter((_, index) => index !== existingIndex),
+  ];
+  return {
+    conversations: nextConversations,
+    threadItems: nextThreadItems,
+    activeMatch,
+    duplicate,
+  };
+}
+
+export function applyConversationArchivedEvent({
+  conversations = [],
+  threadItems = [],
+  activeUsername = null,
+} = {}, event) {
+  const otherUsername = event?.conversationWith || '';
+  const otherAccountId = event?.otherAccountId || '';
+  const matchesTarget = (conversation) => (
+    sameHandle(conversation?.username, otherUsername)
+    || (Boolean(otherAccountId) && conversation?.accountId === otherAccountId)
+  );
+  const activeEntry = conversations.find(item => sameHandle(item?.username, activeUsername));
+  const clearedActive = sameHandle(activeUsername, otherUsername)
+    || (Boolean(activeEntry) && matchesTarget(activeEntry));
+  return {
+    conversations: conversations.filter(conversation => !matchesTarget(conversation)),
+    threadItems: clearedActive ? [] : [...threadItems],
+    clearedActive,
+  };
+}
+
+function dispatchNotificationsChanged() {
+  if (typeof document?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    document.dispatchEvent(new CustomEvent('notifications:changed'));
+  }
+}
+
+function updateMessagesStreamStatus(pill, state) {
+  if (!pill) {
+    return;
+  }
+  if (state === 'connected') {
+    pill.textContent = 'Live';
+    pill.className = 'stream-status-pill is-live';
+  } else if (state === 'reconnecting') {
+    pill.textContent = 'Reconnecting';
+    pill.className = 'stream-status-pill is-reconnecting';
+  } else {
+    pill.className = 'stream-status-pill d-none';
+  }
+}
 
 export function conversationRowMarkup(conversation, activeUsername) {
   const username = conversation.username || '';
@@ -260,6 +356,11 @@ async function openConversation(username) {
     return;
   }
   THREAD_STATE = page;
+  for (const item of page.items) {
+    if (item?.id) {
+      SEEN_MESSAGE_IDS.add(item.id);
+    }
+  }
   renderMessages(THREAD_STATE.items);
   renderConversationActions();
   await loadConversations(selectionGeneration);
@@ -441,6 +542,70 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       await openConversation(target);
     }
+    const statusPill = document.getElementById('messagesStreamStatus');
+    connectEventStream(API.messages.stream, {
+      events: {
+        'message-received': (event) => {
+          const list = document.getElementById('messageList');
+          const isNearBottom = list
+            ? (list.scrollHeight - list.scrollTop - list.clientHeight) < 80
+            : true;
+          const result = applyIncomingMessageEvent({
+            conversations: CONVERSATIONS,
+            threadItems: THREAD_STATE.items,
+            activeUsername: ACTIVE_USERNAME,
+            seenIds: SEEN_MESSAGE_IDS,
+          }, event);
+          CONVERSATIONS = result.conversations;
+          renderConversations();
+          if (result.activeMatch && !result.duplicate) {
+            THREAD_STATE = { ...THREAD_STATE, items: result.threadItems };
+            const shouldScroll = Boolean(event?.message?.mine) || isNearBottom;
+            renderMessages(THREAD_STATE.items, shouldScroll);
+            if (!event?.message?.mine && !document.hidden && ACTIVE_USERNAME) {
+              const selectedUsername = ACTIVE_USERNAME;
+              const selectionGeneration = conversationSelectionGeneration;
+              void fetchJson(API.messages.conversationPage(selectedUsername, null, 50), {
+                headers: authHeaders(),
+              }).then(() => {
+                if (isCurrentConversationSelectionFor(selectedUsername, selectionGeneration)) {
+                  dispatchNotificationsChanged();
+                }
+              }).catch(() => { /* ignore transient read-sync failure */ });
+            }
+          }
+          if (!result.duplicate && !event?.message?.mine) {
+            dispatchNotificationsChanged();
+          }
+        },
+        'conversation-archived': (event) => {
+          const result = applyConversationArchivedEvent({
+            conversations: CONVERSATIONS,
+            threadItems: THREAD_STATE.items,
+            activeUsername: ACTIVE_USERNAME,
+          }, event);
+          CONVERSATIONS = result.conversations;
+          renderConversations();
+          if (result.clearedActive) {
+            conversationSelectionGeneration += 1;
+            ACTIVE_USERNAME = null;
+            THREAD_STATE = { items: [], nextCursor: null };
+            document.getElementById('messageForm')?.classList.add('d-none');
+            document.getElementById('conversationProfileLink')?.classList.add('d-none');
+            const title = document.getElementById('conversationTitle');
+            if (title) {
+              title.textContent = 'Pick a conversation';
+            }
+            renderMessages([]);
+            renderConversationActions();
+            const url = new URL(window.location.href);
+            url.searchParams.delete('with');
+            window.history.replaceState({}, '', url.toString());
+          }
+        },
+      },
+      onStateChange: (state) => updateMessagesStreamStatus(statusPill, state),
+    });
   } catch (startupFailure) {
     showAlert(startupFailure.message);
   }

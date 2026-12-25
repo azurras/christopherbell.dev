@@ -40,6 +40,7 @@ class PostEditingServiceTest {
   @Mock private PostMapper mapper;
   @Mock private PostLinkPreviewService previews;
   @Mock private PostExpirationService expiration;
+  @Mock private dev.christopherbell.post.stream.PostStreamService postStreamService;
   private PostEditingService service;
 
   @BeforeEach
@@ -50,6 +51,7 @@ class PostEditingServiceTest {
         previews,
         expiration,
         new PostEditingProperties(Duration.ofMinutes(15), 10),
+        postStreamService,
         Clock.fixed(NOW, ZoneOffset.UTC));
   }
 

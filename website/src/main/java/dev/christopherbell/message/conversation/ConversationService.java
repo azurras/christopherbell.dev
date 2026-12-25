@@ -12,6 +12,7 @@ import dev.christopherbell.message.model.ConversationKeys;
 import dev.christopherbell.message.model.ConversationSummary;
 import dev.christopherbell.message.model.Message;
 import dev.christopherbell.message.model.MessageDetail;
+import dev.christopherbell.message.stream.MessageStreamService;
 import dev.christopherbell.permission.PermissionService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,6 +35,7 @@ public class ConversationService {
   private final ConversationQueryPort conversationQueries;
   private final ConversationArchivePort conversationArchives;
   private final StableCursorCodec cursorCodec;
+  private final MessageStreamService messageStreamService;
 
   /**
    * Opens the newest messages of the conversation with another user, oldest first, and marks the
@@ -103,10 +105,15 @@ public class ConversationService {
   public ConversationArchiveResult archiveConversationWith(String otherUsername)
       throws ResourceNotFoundException {
     ConversationParticipants participants = resolveParticipants(otherUsername);
-    return conversationArchives.archive(
+    ConversationArchiveResult result = conversationArchives.archive(
         participants.self().getId(),
         participants.conversationKey(),
         Set.of(participants.self().getId(), participants.other().getId()));
+    messageStreamService.publishConversationArchived(
+        participants.self().getId(),
+        participants.other().getUsername(),
+        participants.other().getId());
+    return result;
   }
 
   /** Sets {@code read} on the viewer's unread incoming messages and saves those that changed. */
