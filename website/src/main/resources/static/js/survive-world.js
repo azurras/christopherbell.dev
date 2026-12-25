@@ -6,6 +6,7 @@ import { advancePosition, actionsAt, ACTION_LABELS, LANDMARKS, combatPosition, f
 import { groundHeight } from './survive-world-art.js';
 import { createThreeWorldRenderer } from './survive-three-renderer.js';
 import { createWorldFeedback } from './survive-world-feedback.js';
+import { createSurviveMinimap } from './survive-minimap.js';
 import { createSurviveAudio } from './survive-audio.js';
 import { acceptRemoteStrike, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage } from './survive-action-pose.js';
 
@@ -75,6 +76,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   }
   documentRoot.getElementById('surviveCampScene').setAttribute('hidden', '');
   const worldFeedback = createWorldFeedback(documentRoot);
+  const minimap = createSurviveMinimap(documentRoot);
   shell.dataset.active = 'true';
   const view = documentRoot.defaultView;
   const motionPreference = view.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -407,12 +409,21 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       audio.play('cancel');
     }
   });
+  if (minimap.toggleButton?.addEventListener) {
+    listen(minimap.toggleButton, 'click', () => {
+      audio.unlock();
+      minimap.toggle();
+    });
+  }
   listen(actionList, 'keydown', toggleTargetLock);
   listen(shell, 'keydown', event => {
     audio.unlock();
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
         || event.target.closest('input, select, textarea')) return;
-    if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
+    if (event.code === 'KeyM' && !event.repeat && isVisible()) {
+      event.preventDefault();
+      minimap.toggle();
+    } else if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
       event.preventDefault();
       if (event.repeat) return;
       mainMenu.open = !mainMenu.open;
@@ -601,6 +612,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         wildlife.map(animal => ({ ...animal, x: animal.drawX, z: animal.drawZ })), enemy, pose, cameraZoom, counter,
         fall ? { ...defeatedEnemy, fall } : null, fieldTargetId);
       worldFeedback.draw(rendered.project, enemy);
+      minimap.draw({ position, yaw, state, others, wildlife, enemy: state.status === 'COMBAT' ? enemy : null });
       if (fishingCue) {
         const float = fishing ? rendered.project(fishingFloat(position.x, position.z)) : null;
         fishingCue.hidden = !float?.visible;
@@ -663,6 +675,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     audio.dispose();
     mapPlayer.setAttribute('hidden', '');
     worldFeedback.dispose();
+    minimap.dispose();
     labels.replaceChildren();
   }
   return {
