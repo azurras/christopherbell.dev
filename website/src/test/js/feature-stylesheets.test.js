@@ -24,6 +24,8 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     sharedFolder,
     siteMediaPlayer,
     whatsForLunch,
+    voidStyles,
+    profileStyles,
   ] = await Promise.all([
     resource('static/css/main.css'),
     resource('static/css/back-office.css'),
@@ -34,6 +36,8 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     resource('static/css/shared-folder.css'),
     resource('static/css/site-media-player.css'),
     resource('static/css/whats-for-lunch.css'),
+    resource('static/css/void.css'),
+    resource('static/css/profile.css'),
   ]);
   const ownership = [
     ['.admin-dashboard-grid', backOffice],
@@ -47,6 +51,13 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     ['.site-media-player-host', siteMediaPlayer],
     ['.lunch-void-page', whatsForLunch],
     ['.restaurant-profile-void', whatsForLunch],
+    ['.lunch-panel', whatsForLunch],
+    ['.wfl-secondary-nav', whatsForLunch],
+    ['.feed-toolbar', voidStyles],
+    ['.composer-autocomplete', voidStyles],
+    ['.shortcuts-modal-overlay', voidStyles],
+    ['.profile-shell', profileStyles],
+    ['.user-profile-shell', profileStyles],
   ];
 
   for (const [selector, owner] of ownership) {
@@ -70,6 +81,17 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/void/topic.html', 'void-discovery.css'],
     ['templates/whatsforlunch.html', 'whats-for-lunch.css'],
     ['templates/restaurant.html', 'whats-for-lunch.css'],
+    ['templates/wfl-list.html', 'whats-for-lunch.css'],
+    ['templates/void/index.html', 'void.css'],
+    ['templates/void/explore.html', 'void.css'],
+    ['templates/void/topic.html', 'void.css'],
+    ['templates/post.html', 'void.css'],
+    ['templates/post-vanished.html', 'void.css'],
+    ['templates/user.html', 'void.css'],
+    ['templates/profile.html', 'void.css'],
+    ['templates/report.html', 'void.css'],
+    ['templates/profile.html', 'profile.css'],
+    ['templates/user.html', 'profile.css'],
   ];
 
   for (const [template, stylesheet] of templates) {
@@ -103,8 +125,17 @@ test('stylesheet ownership documentation names every split feature file', async 
     'site-media-player.css',
     'void-discovery.css',
     'whats-for-lunch.css',
+    'void.css',
+    'profile.css',
   ]) {
     const reference = String.fromCharCode(96) + stylesheet + String.fromCharCode(96);
     assert.ok(readme.includes(reference), `CSS README must document ${reference}`);
   }
+});
+
+test('main.css stays within the 45,000 byte LF budget and drops legacy light borders', async () => {
+  const main = (await resource('static/css/main.css')).replace(/\r\n/g, '\n');
+  const bytes = Buffer.byteLength(main, 'utf8');
+  assert.ok(bytes <= 45_000, `main.css is ${bytes} bytes LF (limit 45,000)`);
+  assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
 });
