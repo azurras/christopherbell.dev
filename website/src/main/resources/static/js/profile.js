@@ -276,7 +276,7 @@ async function renderActiveTab() {
         renderFeedEmpty(container, 'Loading saved posts…');
       }
       try {
-        const page = await fetchJson(`${API.posts.bookmarks}?size=20`, {
+        const page = await fetchJson(API.posts.bookmarks('', 20), {
           headers: authHeaders(),
           redirectOnUnauthorized: true,
         });
