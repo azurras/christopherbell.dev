@@ -22,10 +22,26 @@
                 <h1 id="voidExploreTitle">Explore the signal</h1>
                 <p th:if="${postExpirationEnabled}">Find conversations arriving now, running out of time, or pulled back from the edge.</p>
                 <p th:unless="${postExpirationEnabled}">Find new conversations, shared topics, and people across the Void.</p>
+                <form id="voidExploreSearchForm" class="void-explore-search" role="search" autocomplete="off">
+                    <label class="visually-hidden" for="voidExploreSearchInput">Search Void posts, topics, and people</label>
+                    <input id="voidExploreSearchInput" type="search" class="form-control void-explore-search-input" maxlength="80" placeholder="Search posts, #topics, or @people..." />
+                    <button type="submit" class="btn btn-primary void-explore-search-submit">Search</button>
+                    <button id="voidExploreSearchClear" type="button" class="btn btn-outline-secondary d-none">Clear</button>
+                </form>
             </div>
         </section>
         <section class="site-content">
             <div class="container void-discovery-grid">
+                <article id="voidExploreSearchResults" class="void-discovery-panel void-discovery-panel-posts d-none" aria-label="Search results">
+                    <header><p class="home-kicker">Search</p><h2 id="voidExploreSearchHeading">Results</h2></header>
+                    <div id="voidExploreSearchStatus" class="void-discovery-status" aria-live="polite"></div>
+                    <div id="voidExploreSearchPeople" class="void-people-list"></div>
+                    <div id="voidExploreSearchTopics" class="void-topic-cloud"></div>
+                    <div id="voidExploreSearchPosts" class="void-discovery-items feed-list"></div>
+                    <div class="void-discovery-actions">
+                        <button id="voidExploreSearchMore" type="button" hidden>Load more</button>
+                    </div>
+                </article>
                 <article class="void-discovery-panel void-discovery-panel-posts" data-discovery-section="new">
                     <header><p class="home-kicker">Just transmitted</p><h2>New arrivals</h2><p th:text="${postExpirationEnabled ? 'The latest active threads.' : 'The latest threads.'}">The latest threads.</p></header>
                     <div class="void-discovery-status" data-discovery-status aria-live="polite"></div>

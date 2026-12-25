@@ -158,6 +158,13 @@ export const API = {
       people: '/api/posts/2026-07-28/discovery/people',
       topic: (topic, cursor = '', size = 12) => discoveryPageUrl(
         `topic/${encodeURIComponent(String(topic || ''))}`, cursor, size),
+      search: (query, cursor = '', size = 12) => {
+        const params = new URLSearchParams({ q: String(query || ''), size: String(size) });
+        if (cursor) {
+          params.set('cursor', String(cursor));
+        }
+        return `/api/posts/2026-07-28/discovery/search?${params}`;
+      },
     },
   },
   notifications: {

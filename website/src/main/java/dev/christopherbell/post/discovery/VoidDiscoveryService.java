@@ -1,6 +1,7 @@
 package dev.christopherbell.post.discovery;
 
 import dev.christopherbell.account.AccountRepository;
+import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.permission.PermissionService;
@@ -10,8 +11,11 @@ import dev.christopherbell.post.model.PostFeedItem;
 import dev.christopherbell.post.model.PostTopic;
 import java.time.Clock;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /** Maps bounded discovery queries into presentation-safe public results. */
@@ -19,6 +23,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class VoidDiscoveryService {
   private static final String INVALID_TOPIC_MESSAGE = "Invalid topic.";
+  private static final String INVALID_SEARCH_MESSAGE = "Search query must be between 1 and 80 characters.";
+  private static final int MAX_SEARCH_LENGTH = 80;
+  private static final int MAX_SEARCH_SUGGESTIONS = 6;
+  private static final Pattern USERNAME_PREFIX_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,32}$");
 
   private final VoidDiscoveryQueryPort queries;
   private final AccountRepository accounts;
@@ -51,6 +59,31 @@ public class VoidDiscoveryService {
       throws InvalidRequestException {
     return mapPosts(queries.topic(
         canonicalTopic(rawTopic), cursors.decode(cursor), size, clock.instant()));
+  }
+
+  /** Searches public Void posts, topics, and active accounts using literal matching. */
+  public VoidSearchResult search(String rawQuery, String cursor, int size)
+      throws InvalidRequestException {
+    String query = rawQuery == null ? "" : rawQuery.trim();
+    if (query.isEmpty() || query.length() > MAX_SEARCH_LENGTH) {
+      throw new InvalidRequestException(INVALID_SEARCH_MESSAGE);
+    }
+    var now = clock.instant();
+    var postPage = mapPosts(queries.searchPosts(query, cursors.decode(cursor), size, now));
+    String topicQuery = query.startsWith("#") ? query.substring(1).trim() : query;
+    List<VoidTopicSummary> topics = topicQuery.isEmpty()
+        ? List.of()
+        : queries.searchTopics(topicQuery, MAX_SEARCH_SUGGESTIONS, now);
+    String handleQuery = query.startsWith("@") ? query.substring(1) : query;
+    List<VoidPersonSuggestion> people = USERNAME_PREFIX_PATTERN.matcher(handleQuery).matches()
+        ? accounts.findByUsernameStartingWithIgnoreCaseAndStatusOrderByUsernameAsc(
+            handleQuery, AccountStatus.ACTIVE, PageRequest.of(0, MAX_SEARCH_SUGGESTIONS))
+            .stream()
+            .map(account -> new VoidPersonSuggestion(
+                account.getId(), account.getUsername(), List.of(), null, false))
+            .toList()
+        : List.of();
+    return new VoidSearchResult(query, postPage.items(), postPage.nextCursor(), topics, people);
   }
 
   private VoidDiscoveryPage<PostFeedItem> mapPosts(VoidDiscoveryPage<Post> page) {

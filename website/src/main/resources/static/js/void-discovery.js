@@ -160,6 +160,93 @@ async function startSection(definition, rendererContext) {
   await load(false);
 }
 
+function wireExploreSearch(rendererContext) {
+  const form = document.getElementById('voidExploreSearchForm');
+  const input = document.getElementById('voidExploreSearchInput');
+  const clearBtn = document.getElementById('voidExploreSearchClear');
+  const panel = document.getElementById('voidExploreSearchResults');
+  const status = document.getElementById('voidExploreSearchStatus');
+  const heading = document.getElementById('voidExploreSearchHeading');
+  const peopleEl = document.getElementById('voidExploreSearchPeople');
+  const topicsEl = document.getElementById('voidExploreSearchTopics');
+  const postsEl = document.getElementById('voidExploreSearchPosts');
+  const moreBtn = document.getElementById('voidExploreSearchMore');
+  if (!form || !input || !panel) {
+    return;
+  }
+
+  let controller = null;
+  let searchState = { query: '', nextCursor: null };
+
+  const reset = () => {
+    controller?.abort();
+    searchState = { query: '', nextCursor: null };
+    panel.classList.add('d-none');
+    clearBtn?.classList.add('d-none');
+    status.textContent = '';
+    peopleEl.replaceChildren();
+    topicsEl.replaceChildren();
+    postsEl.replaceChildren();
+    moreBtn.hidden = true;
+  };
+
+  const runSearch = async (rawQuery, append = false) => {
+    const query = String(rawQuery || '').trim();
+    if (!query) {
+      reset();
+      return;
+    }
+    controller?.abort();
+    controller = new AbortController();
+    panel.classList.remove('d-none');
+    clearBtn?.classList.remove('d-none');
+    heading.textContent = `Results for "${query}"`;
+    status.textContent = 'Searching…';
+    moreBtn.hidden = true;
+
+    try {
+      const cursor = append ? searchState.nextCursor || '' : '';
+      const payload = await fetchJson(API.posts.discovery.search(query, cursor, PAGE_SIZE), {
+        headers: authHeaders(),
+        signal: controller.signal,
+      });
+      if (!append) {
+        peopleEl.replaceChildren();
+        topicsEl.replaceChildren();
+        postsEl.replaceChildren();
+        renderPeople(peopleEl, Array.isArray(payload?.people) ? payload.people : []);
+        renderTopics(topicsEl, Array.isArray(payload?.topics) ? payload.topics : []);
+      }
+      const matchedPosts = Array.isArray(payload?.posts) ? payload.posts : [];
+      renderPosts(postsEl, matchedPosts, rendererContext);
+      searchState = { query, nextCursor: payload?.nextCursor || null };
+      moreBtn.hidden = !searchState.nextCursor;
+      const total = peopleEl.childElementCount + topicsEl.childElementCount + postsEl.childElementCount;
+      status.textContent = total === 0 ? 'No matching posts, topics, or people.' : '';
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        status.textContent = err?.message || 'Search failed.';
+      }
+    }
+  };
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void runSearch(input.value, false);
+  });
+  input.addEventListener('input', () => {
+    if (!input.value.trim()) {
+      reset();
+    }
+  });
+  clearBtn?.addEventListener('click', () => {
+    input.value = '';
+    reset();
+    input.focus();
+  });
+  moreBtn?.addEventListener('click', () => void runSearch(searchState.query, true));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initPostImageLightbox();
   const rendererContext = makeRendererContext({
@@ -172,5 +259,6 @@ document.addEventListener('DOMContentLoaded', () => {
     canEdit: () => false,
     currentUserName: localStorage.getItem('cbellUsername') || null,
   });
+  wireExploreSearch(rendererContext);
   definitions().forEach(definition => void startSection(definition, rendererContext));
 });

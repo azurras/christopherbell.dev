@@ -13,6 +13,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.bson.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -152,6 +153,85 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
       nextCursor = cursors.encode(new StableCursor(boundary.activityOn(), boundary.canonical()));
     }
     return new VoidDiscoveryPage<>(items, nextCursor);
+  }
+
+  @Override
+  public VoidDiscoveryPage<Post> searchPosts(
+      String query, Optional<StableCursor> cursor, int requestedSize, Instant now) {
+    if (query == null || query.isBlank()) {
+      return new VoidDiscoveryPage<>(List.of(), null);
+    }
+    int size = pageSize(requestedSize);
+    Pattern literal = Pattern.compile(Pattern.quote(query.trim()), Pattern.CASE_INSENSITIVE);
+    var operations = new ArrayList<AggregationOperation>();
+    operations.add(raw("$match", new Document("text", literal)));
+    operations.add(raw("$group", new Document("_id", "$rootId")));
+    operations.add(raw("$lookup", new Document("from", POSTS_COLLECTION)
+        .append("let", new Document("rootId", "$_id"))
+        .append("pipeline", List.of(
+            new Document("$match", new Document("$expr", new Document("$and", List.of(
+                new Document("$eq", List.of("$_kind", "post")),
+                new Document("$eq", List.of("$_id.legacyId", "$$rootId")))))),
+            unwrapEnvelope()))
+        .append("as", "root")));
+    operations.add(raw("$unwind", "$root"));
+    operations.add(raw("$replaceRoot", new Document("newRoot", "$root")));
+    operations.add(raw("$match", rootMatchWithCursor("createdOn", Sort.Direction.DESC, cursor, now)));
+    operations.add(raw("$sort", new Document("createdOn", -1).append("_id", -1)));
+    operations.add(raw("$limit", size + 1));
+
+    var aggregation = Aggregation.newAggregation(operations);
+    var loaded = posts.aggregate(
+        KindScopedAggregation.withForeignKinds(
+            aggregation, KindScopedAggregation.ForeignKind.POST), Post.class);
+    return postPage(loaded, size, Post::getCreatedOn);
+  }
+
+  @Override
+  public List<VoidTopicSummary> searchTopics(String query, int limit, Instant now) {
+    if (query == null || query.isBlank()) {
+      return List.of();
+    }
+    int boundedLimit = Math.max(1, Math.min(limit, 10));
+    Pattern literal = Pattern.compile(Pattern.quote(query.trim()), Pattern.CASE_INSENSITIVE);
+    var topicMatch = new Document("$or", List.of(
+        new Document("topics.canonical", literal),
+        new Document("topics.display", literal)));
+    var operations = new ArrayList<AggregationOperation>();
+    operations.add(raw("$match", topicMatch));
+    operations.add(raw("$unwind", "$topics"));
+    operations.add(raw("$match", topicMatch));
+    operations.add(raw("$lookup", new Document("from", POSTS_COLLECTION)
+        .append("let", new Document("rootId", "$rootId"))
+        .append("pipeline", List.of(
+            new Document("$match", new Document("$expr", new Document("$and", List.of(
+                new Document("$eq", List.of("$_kind", "post")),
+                new Document("$eq", List.of("$_id.legacyId", "$$rootId")))))),
+            unwrapEnvelope()))
+        .append("as", "root")));
+    operations.add(raw("$unwind", "$root"));
+    var activeRootMatch = new Document("root.parentId", null);
+    if (expirationEnabled) {
+      activeRootMatch.append("root.expiresOn", new Document("$gt", Date.from(now)));
+    }
+    operations.add(raw("$match", activeRootMatch));
+    operations.add(raw("$project", new Document("canonical", "$topics.canonical")
+        .append("display", "$topics.display")
+        .append("activityOn", new Document("$ifNull", List.of("$lastExtendedOn", "$createdOn")))));
+    operations.add(raw("$group", new Document("_id", "$canonical")
+        .append("display", new Document("$first", "$display"))
+        .append("activityOn", new Document("$max", "$activityOn"))));
+    operations.add(raw("$sort", new Document("activityOn", -1).append("_id", 1)));
+    operations.add(raw("$limit", boundedLimit));
+    operations.add(raw("$project", new Document("_id", 0)
+        .append("canonical", "$_id")
+        .append("display", 1)
+        .append("activityOn", 1)));
+
+    var aggregation = Aggregation.newAggregation(operations);
+    return posts.aggregate(
+        KindScopedAggregation.withForeignKinds(
+            aggregation, KindScopedAggregation.ForeignKind.POST), VoidTopicSummary.class);
   }
 
   private VoidDiscoveryPage<Post> rootPage(

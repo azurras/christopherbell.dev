@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.model.Account;
+import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.permission.PermissionService;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 class VoidDiscoveryServiceTest {
@@ -89,5 +91,44 @@ class VoidDiscoveryServiceTest {
     assertThatThrownBy(() -> service.topic("bad.topic", "", 12))
         .isInstanceOf(InvalidRequestException.class)
         .hasMessage("Invalid topic.");
+  }
+
+  @Test
+  void searchReturnsPostsTopicsAndActivePeopleAndRejectsInvalidBounds() throws Exception {
+    var post = Post.builder().id("p1").accountId("a1").text("hello #music").build();
+    when(queries.searchPosts(eq("@art"), eq(Optional.empty()), eq(12), eq(NOW)))
+        .thenReturn(new VoidDiscoveryPage<>(List.of(post), null));
+    when(queries.searchTopics(eq("@art"), eq(6), eq(NOW)))
+        .thenReturn(List.of(new VoidTopicSummary("art", "Art", NOW)));
+    when(accounts.findAllById(eq(List.of("a1"))))
+        .thenReturn(List.of(Account.builder().id("a1").username("artist").build()));
+    when(accounts.findByUsernameStartingWithIgnoreCaseAndStatusOrderByUsernameAsc(
+        eq("art"), eq(AccountStatus.ACTIVE), eq(PageRequest.of(0, 6))))
+        .thenReturn(List.of(Account.builder().id("a1").username("artist").build()));
+    when(engagement.replyCounts(List.of("p1"))).thenReturn(Map.of());
+    when(likes.counts(List.of("p1"))).thenReturn(Map.of());
+    when(likes.likedPostIds(null, List.of("p1"))).thenReturn(Set.of());
+
+    var result = service.search(" @art ", "", 12);
+
+    assertThat(result.query()).isEqualTo("@art");
+    assertThat(result.posts()).hasSize(1);
+    assertThat(result.topics()).singleElement().extracting(VoidTopicSummary::canonical).isEqualTo("art");
+    assertThat(result.people()).singleElement().extracting(VoidPersonSuggestion::username).isEqualTo("artist");
+
+    assertThatThrownBy(() -> service.search("   ", "", 12))
+        .isInstanceOf(InvalidRequestException.class);
+    assertThatThrownBy(() -> service.search("x".repeat(81), "", 12))
+        .isInstanceOf(InvalidRequestException.class);
+  }
+
+  @Test
+  void searchSkipsEmptyTopicAfterHashStripAndUnsafePeoplePrefix() throws Exception {
+    when(queries.searchPosts(eq("#"), eq(Optional.empty()), eq(12), eq(NOW)))
+        .thenReturn(new VoidDiscoveryPage<>(List.of(), null));
+
+    var hashOnly = service.search("#", "", 12);
+    assertThat(hashOnly.topics()).isEmpty();
+    assertThat(hashOnly.people()).isEmpty();
   }
 }
