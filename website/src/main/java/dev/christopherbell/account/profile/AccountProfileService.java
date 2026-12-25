@@ -7,11 +7,16 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.dto.AccountDetail;
 import dev.christopherbell.account.model.dto.AccountProfile;
+import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
+import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.security.UsernameSanitizer;
 import dev.christopherbell.permission.PermissionService;
 import dev.christopherbell.post.PostRepository;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +26,11 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @Service
 public class AccountProfileService {
+  private static final int MAX_BIO_CODE_POINTS = 280;
+  private static final int MAX_LOCATION_CODE_POINTS = 60;
+  private static final int MAX_WEBSITE_LENGTH = 200;
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+
   private final AccountRepository accountRepository;
   private final AccountMapper accountMapper;
   private final PostRepository postRepository;
@@ -41,6 +51,20 @@ public class AccountProfileService {
    */
   public AccountDetail getSelfAccount() throws ResourceNotFoundException {
     return accountMapper.toAccount(getSelfEntity());
+  }
+
+  /** Replaces the authenticated member's public bio, location, and website metadata. */
+  public AccountDetail updateSelfProfile(AccountProfileUpdateRequest request)
+      throws InvalidRequestException, ResourceNotFoundException {
+    var payload = request == null ? new AccountProfileUpdateRequest(null, null, null) : request;
+    var bio = normalizeBio(payload.bio());
+    var location = normalizeLocation(payload.location());
+    var website = normalizeWebsite(payload.website());
+    var account = getSelfEntity();
+    account.setBio(bio);
+    account.setLocation(location);
+    account.setWebsite(website);
+    return accountMapper.toAccount(accountRepository.save(account));
   }
 
   public Account findBySanitizedUsername(String username) throws ResourceNotFoundException {
@@ -76,6 +100,10 @@ public class AccountProfileService {
         .id(account.getId())
         .username(account.getUsername())
         .status(account.getStatus())
+        .bio(account.getBio())
+        .location(account.getLocation())
+        .website(account.getWebsite())
+        .joinedOn(account.getCreatedOn())
         .followerCount(followerCount)
         .followingCount(following)
         .postCount(postRepository.countByAccountIdAndParentIdIsNull(account.getId()))
@@ -83,6 +111,79 @@ public class AccountProfileService {
         .followedByMe(followedByMe)
         .self(isSelf)
         .build();
+  }
+
+  private static String normalizeBio(String raw) throws InvalidRequestException {
+    if (raw == null) {
+      return null;
+    }
+    var cleaned = new StringBuilder(raw.length());
+    raw.replace("\r\n", "\n").replace('\r', '\n').codePoints().forEach(codePoint -> {
+      if (codePoint == '\n' || !Character.isISOControl(codePoint)) {
+        cleaned.appendCodePoint(codePoint);
+      }
+    });
+    var value = cleaned.toString().trim();
+    if (value.isEmpty()) {
+      return null;
+    }
+    if (value.codePointCount(0, value.length()) > MAX_BIO_CODE_POINTS) {
+      throw new InvalidRequestException(
+          "Bio must be " + MAX_BIO_CODE_POINTS + " characters or fewer.");
+    }
+    return value;
+  }
+
+  private static String normalizeLocation(String raw) throws InvalidRequestException {
+    if (raw == null) {
+      return null;
+    }
+    var cleaned = new StringBuilder(raw.length());
+    raw.codePoints().forEach(codePoint -> {
+      if (!Character.isISOControl(codePoint)) {
+        cleaned.appendCodePoint(codePoint);
+      }
+    });
+    var value = WHITESPACE.matcher(cleaned).replaceAll(" ").trim();
+    if (value.isEmpty()) {
+      return null;
+    }
+    if (value.codePointCount(0, value.length()) > MAX_LOCATION_CODE_POINTS) {
+      throw new InvalidRequestException(
+          "Location must be " + MAX_LOCATION_CODE_POINTS + " characters or fewer.");
+    }
+    return value;
+  }
+
+  private static String normalizeWebsite(String raw) throws InvalidRequestException {
+    if (raw == null) {
+      return null;
+    }
+    var value = raw.trim();
+    if (value.isEmpty()) {
+      return null;
+    }
+    if (value.length() > MAX_WEBSITE_LENGTH) {
+      throw new InvalidRequestException(
+          "Website must be " + MAX_WEBSITE_LENGTH + " characters or fewer.");
+    }
+    final URI uri;
+    try {
+      uri = new URI(value);
+    } catch (URISyntaxException invalidUri) {
+      throw new InvalidRequestException("Website must be a valid http or https URL.", invalidUri);
+    }
+    var scheme = uri.getScheme();
+    var host = uri.getHost();
+    if (scheme == null
+        || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+        || host == null
+        || host.isBlank()
+        || uri.getRawUserInfo() != null) {
+      throw new InvalidRequestException(
+          "Website must be an http or https URL with a valid host.");
+    }
+    return uri.toASCIIString();
   }
 
   private Optional<Account> getOptionalSelfAccount() {

@@ -15,6 +15,7 @@ import dev.christopherbell.account.model.Role;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
 import dev.christopherbell.account.model.dto.AccountDetail;
 import dev.christopherbell.account.model.dto.AccountProfile;
+import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
 import dev.christopherbell.account.model.dto.CapabilityPairUpdate;
@@ -253,6 +254,12 @@ public class AccountService {
    */
   public AccountDetail getSelfAccount() throws ResourceNotFoundException {
     return accountProfileService.getSelfAccount();
+  }
+
+  /** Replaces the authenticated member's public profile metadata. */
+  public AccountDetail updateSelfProfile(AccountProfileUpdateRequest request)
+      throws InvalidRequestException, ResourceNotFoundException {
+    return accountProfileService.updateSelfProfile(request);
   }
 
   /** Applies the current account's explicit federation consent choice. */

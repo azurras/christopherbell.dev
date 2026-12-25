@@ -6,63 +6,88 @@ import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
 import { profileActivityStats } from './lib/profile-stats.js';
 import {
+  filterProfilePosts,
+  formatJoinedDate,
+  formatWebsiteLabel,
+  normalizeSafeWebsiteUrl,
+  profileInitials,
+} from './lib/profile-view.js';
+import {
   federationConsentControlModel,
   normalizeFederationConsentStatus,
 } from './lib/federation-consent.js';
 
-/** Get the alert element for error display. */
+const MAX_BIO_LENGTH = 280;
+const ROOT_CACHE = {};
+
 const alertBox = () => document.getElementById('profileAlert');
 const displayValue = (value) => value || '-';
+
+let currentAccount = null;
+let currentPosts = [];
+let savedPosts = null;
+let activeTab = 'posts';
 let federationStatus = null;
 
-function initialsFor(detail) {
-  const source = [detail.firstName, detail.lastName].filter(Boolean).join(' ') || detail.username || '?';
-  return source
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(part => part[0]?.toUpperCase() || '')
-    .join('') || '?';
-}
-
-/**
- * Render the account summary panel.
- * @param {{username:string,email:string,firstName?:string,lastName?:string,role?:string,status?:string}} detail
- */
-function renderAccount(detail) {
-  const root = document.getElementById('accountDetails');
-  if (!root) {
+function setBioDisplay(bio) {
+  const bioEl = document.getElementById('profileBio');
+  if (!bioEl) {
     return;
   }
-  const set = (name, value) => {
-    const el = root.querySelector(`[data-field="${name}"]`);
-    if (el) {
-      el.textContent = displayValue(value);
+  const value = String(bio ?? '').trim();
+  bioEl.textContent = value;
+  bioEl.classList.toggle('d-none', !value);
+}
+
+function setMetadataRow(location, website, joinedOn) {
+  const locationEl = document.getElementById('profileLocation');
+  if (locationEl) {
+    const value = String(location ?? '').trim();
+    locationEl.textContent = value;
+    locationEl.classList.toggle('d-none', !value);
+  }
+  const websiteEl = document.getElementById('profileWebsite');
+  if (websiteEl) {
+    const safeUrl = normalizeSafeWebsiteUrl(website);
+    if (safeUrl) {
+      websiteEl.href = safeUrl;
+      websiteEl.textContent = formatWebsiteLabel(safeUrl);
+      websiteEl.classList.remove('d-none');
+    } else {
+      websiteEl.removeAttribute('href');
+      websiteEl.textContent = '';
+      websiteEl.classList.add('d-none');
     }
-  };
+  }
+  const joinedEl = document.getElementById('profileJoined');
+  if (joinedEl) {
+    const label = formatJoinedDate(joinedOn);
+    joinedEl.textContent = label ? `Joined ${label}` : '';
+    joinedEl.classList.toggle('d-none', !label);
+  }
+}
+
+function renderAccount(detail) {
+  currentAccount = detail;
   const fullName = [detail.firstName, detail.lastName].filter(Boolean).join(' ').trim();
   const handle = detail.username ? `@${detail.username}` : '@user';
 
   const title = document.getElementById('profileTitle');
   if (title) {
-    title.textContent = handle;
+    title.textContent = fullName || handle;
   }
-  const heroMeta = document.getElementById('profileHeroMeta');
-  if (heroMeta) {
-    heroMeta.textContent = fullName ? `${fullName}'s posts and account details.` : 'Your posts and account details.';
-  }
-
   const avatar = document.getElementById('profileAvatar');
   if (avatar) {
-    avatar.textContent = initialsFor(detail);
+    avatar.textContent = profileInitials(detail);
   }
   const profileHandle = document.getElementById('profileHandle');
   if (profileHandle) {
     profileHandle.textContent = handle;
   }
-  const profileName = document.getElementById('profileName');
-  if (profileName) {
-    profileName.textContent = fullName || 'Name unavailable';
+  const publicLink = document.getElementById('profilePublicLink');
+  if (publicLink && detail.username) {
+    publicLink.href = `/u/${encodeURIComponent(detail.username)}`;
+    publicLink.classList.remove('d-none');
   }
   const role = document.getElementById('profileRole');
   if (role) {
@@ -75,6 +100,19 @@ function renderAccount(detail) {
     status.classList.toggle('is-active', detail.status === 'ACTIVE');
   }
 
+  setBioDisplay(detail.bio);
+  setMetadataRow(detail.location, detail.website, detail.createdOn);
+
+  const root = document.getElementById('accountDetails');
+  if (!root) {
+    return;
+  }
+  const set = (name, value) => {
+    const el = root.querySelector(`[data-field="${name}"]`);
+    if (el) {
+      el.textContent = displayValue(value);
+    }
+  };
   set('username', detail.username);
   set('email', detail.email);
   set('name', fullName);
@@ -85,10 +123,10 @@ function renderAccount(detail) {
 function renderStats(profile, posts) {
   const items = Array.isArray(posts) ? posts : [];
   const stats = profileActivityStats({
-    postCount: profile?.postCount ?? items.length,
-    replyCount: profile?.replyCount ?? items.filter(post => post.level && post.level > 0).length,
+    postCount: profile?.postCount ?? filterProfilePosts(items, 'posts').length,
+    replyCount: profile?.replyCount ?? filterProfilePosts(items, 'replies').length,
     followerCount: profile?.followerCount ?? 0,
-    followingCount: profile?.followingCount ?? 0
+    followingCount: profile?.followingCount ?? 0,
   });
   const set = (id, value) => {
     const el = document.getElementById(id);
@@ -156,7 +194,7 @@ async function initializeFederationConsent() {
       try {
         authoritative = await fetchFederationConsent();
       } catch (_) {
-        // The last confirmed state is safer than leaving the optimistic choice rendered.
+        // Keep the last confirmed state when refresh fails.
       }
       renderFederationConsent(
         authoritative,
@@ -167,64 +205,198 @@ async function initializeFederationConsent() {
   });
 }
 
-const ROOT_CACHE = {};
+function renderFeedEmpty(container, heading) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'feed-empty-state profile-empty-state';
+  const title = document.createElement('h2');
+  title.textContent = heading;
+  wrapper.appendChild(title);
+  container.replaceChildren(wrapper);
+}
 
-/**
- * Render the profile feed list.
- * @param {Array} posts feed items
- * @param {string} username current user's handle
- */
-function renderPosts(posts, username) {
+function renderPosts(posts, emptyHeading) {
   const container = document.getElementById('postsList');
   if (!container) {
     return;
   }
-  container.innerHTML = '';
+  container.replaceChildren();
   if (!posts || posts.length === 0) {
-    container.innerHTML = `
-      <div class="feed-empty-state profile-empty-state">
-        <h2>Nothing in the Void yet</h2>
-        <p>Your posts will land here once you send something into the feed.</p>
-      </div>`;
+    renderFeedEmpty(container, emptyHeading);
     return;
   }
-  const canDelete = () => true; // current user owns their posts on /profile
+  const ownUsername = currentAccount?.username || '';
   const ctx = makeRendererContext({
     fetchJson,
     authHeaders,
     sanitize,
     formatWhen,
     isLoggedIn,
-    canDelete,
-    canEdit: post => canEditFor({ id: post.accountId })(post),
-    currentUserName: username
+    canDelete: post => !currentAccount?.id || post.accountId === currentAccount.id,
+    canEdit: post => canEditFor({ id: currentAccount?.id })(post),
+    currentUserName: ownUsername,
   });
+  const fetchRootCached = async (rootId) => {
+    if (!ROOT_CACHE[rootId]) {
+      ROOT_CACHE[rootId] = await fetchJson(API.posts.byId(rootId));
+    }
+    return ROOT_CACHE[rootId];
+  };
+  ctx.fetchRoot = fetchRootCached;
+  ctx.fetchParent = fetchRootCached;
   for (const post of posts) {
-    const fetchRootCached = async (rootId) => {
-      if (!ROOT_CACHE[rootId]) {
-        ROOT_CACHE[rootId] = await fetchJson(API.posts.byId(rootId));
-      }
-      return ROOT_CACHE[rootId];
-    };
-    ctx.fetchRoot = fetchRootCached;
-    ctx.fetchParent = fetchRootCached;
-    const el = createFeedItem({ ...post, username }, ctx);
-    container.appendChild(el);
+    const item = activeTab === 'saved' ? post : { ...post, username: post.username || ownUsername };
+    container.appendChild(createFeedItem(item, ctx));
   }
   initLazyMedia(container);
 }
 
-/** Wire page once DOM is ready. */
+async function renderActiveTab() {
+  const feedPanel = document.getElementById('profileFeedPanel');
+  const accountPanel = document.getElementById('profileAccountPanel');
+  document.querySelectorAll('[data-profile-tab]').forEach(tab => {
+    const selected = tab.dataset.profileTab === activeTab;
+    tab.classList.toggle('is-active', selected);
+    tab.setAttribute('aria-selected', String(selected));
+  });
+  if (activeTab === 'account') {
+    feedPanel?.classList.add('d-none');
+    accountPanel?.classList.remove('d-none');
+    return;
+  }
+  accountPanel?.classList.add('d-none');
+  feedPanel?.classList.remove('d-none');
+  if (activeTab === 'posts') {
+    renderPosts(filterProfilePosts(currentPosts, 'posts'), 'No posts yet.');
+  } else if (activeTab === 'replies') {
+    renderPosts(filterProfilePosts(currentPosts, 'replies'), 'No replies yet.');
+  } else if (activeTab === 'saved') {
+    const container = document.getElementById('postsList');
+    if (savedPosts === null) {
+      if (container) {
+        renderFeedEmpty(container, 'Loading saved posts…');
+      }
+      try {
+        const page = await fetchJson(`${API.posts.bookmarks}?size=20`, {
+          headers: authHeaders(),
+          redirectOnUnauthorized: true,
+        });
+        savedPosts = Array.isArray(page?.items) ? page.items : [];
+      } catch (err) {
+        if (container) {
+          renderFeedEmpty(container, err.message || 'Could not load saved posts.');
+        }
+        return;
+      }
+    }
+    if (activeTab === 'saved') {
+      renderPosts(savedPosts, 'No saved posts yet.');
+    }
+  }
+}
+
+function wireTabs() {
+  document.querySelectorAll('[data-profile-tab]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      activeTab = tab.dataset.profileTab || 'posts';
+      void renderActiveTab();
+    });
+  });
+}
+
+function wireEditProfile() {
+  const toggleBtn = document.getElementById('editProfileToggleBtn');
+  const panel = document.getElementById('profileEditPanel');
+  const form = document.getElementById('profileEditForm');
+  const bioInput = document.getElementById('editProfileBio');
+  const bioCount = document.getElementById('editProfileBioCount');
+  const locationInput = document.getElementById('editProfileLocation');
+  const websiteInput = document.getElementById('editProfileWebsite');
+  const saveBtn = document.getElementById('saveProfileBtn');
+  const cancelBtn = document.getElementById('cancelProfileEditBtn');
+  const statusEl = document.getElementById('profileEditStatus');
+  if (!toggleBtn || !panel || !form) {
+    return;
+  }
+
+  const updateBioCount = () => {
+    if (bioCount && bioInput) {
+      const len = [...(bioInput.value || '')].length;
+      bioCount.textContent = `${len} / ${MAX_BIO_LENGTH}`;
+    }
+  };
+
+  const setOpen = (open) => {
+    panel.classList.toggle('d-none', !open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    if (statusEl) {
+      statusEl.textContent = '';
+    }
+    if (open && currentAccount) {
+      if (bioInput) {
+        bioInput.value = currentAccount.bio || '';
+      }
+      if (locationInput) {
+        locationInput.value = currentAccount.location || '';
+      }
+      if (websiteInput) {
+        websiteInput.value = currentAccount.website || '';
+      }
+      updateBioCount();
+      bioInput?.focus();
+    }
+  };
+
+  toggleBtn.addEventListener('click', () => {
+    setOpen(panel.classList.contains('d-none'));
+  });
+  cancelBtn?.addEventListener('click', () => setOpen(false));
+  bioInput?.addEventListener('input', updateBioCount);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (statusEl) {
+      statusEl.textContent = '';
+    }
+    const payload = {
+      bio: bioInput?.value ?? '',
+      location: locationInput?.value ?? '',
+      website: websiteInput?.value ?? '',
+    };
+    try {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+      }
+      const updated = await fetchJson(API.accounts.selfProfile, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+        redirectOnUnauthorized: true,
+      });
+      renderAccount(updated);
+      setOpen(false);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message || 'Could not save profile.';
+      }
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+      }
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   initPostImageLightbox();
 
   if (!isLoggedIn()) {
-    // Must be logged in
     window.location.href = loginRedirectUrl();
     return;
   }
   const alert = alertBox();
   alert?.classList.add('d-none');
+  wireTabs();
+  wireEditProfile();
   try {
     const me = await fetchJson(API.accounts.me, {
       headers: authHeaders(),
@@ -232,22 +404,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     renderAccount(me);
     await initializeFederationConsent();
-    const posts = await fetchJson(`${API.posts.meFeed}?limit=20`, {
+    const posts = await fetchJson(`${API.posts.meFeed}?limit=50`, {
       headers: authHeaders(),
       redirectOnUnauthorized: true,
     });
+    currentPosts = Array.isArray(posts) ? posts : [];
     const publicProfile = me?.username
       ? await fetchJson(API.accounts.profile(me.username), { headers: authHeaders() })
       : null;
-    renderStats(publicProfile, posts);
-    renderPosts(posts, me?.username);
+    if (publicProfile?.joinedOn && !me.createdOn) {
+      setMetadataRow(me.location, me.website, publicProfile.joinedOn);
+    }
+    renderStats(publicProfile, currentPosts);
+    await renderActiveTab();
   } catch (err) {
     if (alert) {
       alert.textContent = err.message;
       alert.classList.remove('d-none');
     }
   }
-  // Close menus on outside click
   document.addEventListener('click', () => {
     document.querySelectorAll('.post-menu').forEach(menu => menu.classList.add('d-none'));
   });

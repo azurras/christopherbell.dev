@@ -12,96 +12,134 @@
 <body class="site-page void-shell-page profile-page">
   <div id="nav"></div>
   <main class="site-main" role="main">
-    <section class="site-hero site-hero-profile" aria-labelledby="profileTitle">
-      <div class="container">
-        <h1 id="profileTitle">Profile</h1>
-        <p id="profileHeroMeta"></p>
-      </div>
-    </section>
-    <section class="site-content">
-      <div class="container">
-        <div id="profileAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
-        <div class="profile-shell">
-          <aside class="profile-overview" aria-label="Account summary">
-            <div class="profile-card">
+    <div class="container">
+      <div id="profileAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
+      <div class="profile-shell">
+        <section class="profile-header-card" aria-labelledby="profileTitle">
+          <div class="profile-banner" aria-hidden="true"></div>
+          <div class="profile-header-body">
+            <div class="profile-top-row">
               <div class="profile-avatar-lg" id="profileAvatar" aria-hidden="true">?</div>
-              <div class="profile-identity">
-                <h2 id="profileHandle">@user</h2>
-                <p id="profileName">Name unavailable</p>
-              </div>
-              <div class="profile-chip-row" aria-label="Account state">
-                <span class="profile-chip" id="profileRole">Role</span>
-                <span class="profile-chip profile-chip-status" id="profileStatus">Status</span>
-              </div>
-              <dl class="profile-detail-grid" id="accountDetails">
-                <div>
-                  <dt>Username</dt>
-                  <dd data-field="username">-</dd>
-                </div>
-                <div>
-                  <dt>Email</dt>
-                  <dd data-field="email">-</dd>
-                </div>
-                <div>
-                  <dt>Name</dt>
-                  <dd data-field="name">-</dd>
-                </div>
-                <div>
-                  <dt>Role</dt>
-                  <dd data-field="role">-</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd data-field="status">-</dd>
-                </div>
-              </dl>
-            </div>
-            <section class="profile-card profile-federation-card" aria-labelledby="profileFederationTitle">
-              <h2 id="profileFederationTitle">Federation</h2>
-              <div class="form-check form-switch">
-                <input class="form-check-input" id="profileFederationEnabled" type="checkbox" disabled />
-                <label class="form-check-label" for="profileFederationEnabled">
-                  Make my public Void identity discoverable
-                </label>
-              </div>
-              <p class="profile-federation-detail">
-                This includes only your public Void identity and public Void posts. Messages, Music, and Shared Folder stay private.
-              </p>
-              <p id="profileFederationStatus" class="profile-federation-status" role="status" aria-live="polite">
-                Loading federation status…
-              </p>
-            </section>
-            <div class="profile-stat-grid" aria-label="Profile activity">
-              <div class="profile-stat">
-                <span id="profilePostCount">0</span>
-                <small>Posts</small>
-              </div>
-              <div class="profile-stat">
-                <span id="profileReplyCount">0</span>
-                <small>Replies</small>
-              </div>
-              <div class="profile-stat">
-                <span id="profileFollowerCount">0</span>
-                <small>Followers</small>
-              </div>
-              <div class="profile-stat">
-                <span id="profileFollowingCount">0</span>
-                <small>Following</small>
+              <div class="profile-actions-bar">
+                <button id="editProfileToggleBtn" class="btn btn-outline-secondary btn-sm" type="button" aria-expanded="false" aria-controls="profileEditPanel">Edit profile</button>
+                <a id="profilePublicLink" class="btn btn-outline-secondary btn-sm d-none" href="/void">Public profile</a>
+                <a class="btn btn-dark btn-sm" href="/void">New post</a>
               </div>
             </div>
-          </aside>
-          <div class="profile-posts-panel">
-            <div class="profile-posts-header">
-              <div>
-                <h2>My Posts</h2>
+
+            <div class="profile-identity">
+              <div class="profile-identity-row">
+                <h1 id="profileTitle" class="profile-display-name">Profile</h1>
+                <div class="profile-chip-row" aria-label="Account state">
+                  <span class="profile-chip" id="profileRole">Role</span>
+                  <span class="profile-chip profile-chip-status" id="profileStatus">Status</span>
+                </div>
               </div>
-              <a class="btn btn-dark btn-sm" href="/void">New post</a>
+              <p id="profileHandle" class="profile-handle">@user</p>
             </div>
-            <div id="postsList" class="feed-list profile-feed-list"></div>
+
+            <p id="profileBio" class="profile-bio d-none"></p>
+
+            <div id="profileMetaRow" class="profile-meta-row">
+              <span id="profileLocation" class="profile-meta-item d-none"></span>
+              <a id="profileWebsite" class="profile-meta-item profile-meta-link d-none" rel="noopener noreferrer nofollow" target="_blank"></a>
+              <span id="profileJoined" class="profile-meta-item d-none"></span>
+            </div>
+
+            <div class="profile-stat-bar" aria-label="Profile activity">
+              <span class="profile-stat-item"><strong id="profilePostCount">0</strong> Posts</span>
+              <span class="profile-stat-item"><strong id="profileReplyCount">0</strong> Replies</span>
+              <span class="profile-stat-item"><strong id="profileFollowerCount">0</strong> Followers</span>
+              <span class="profile-stat-item"><strong id="profileFollowingCount">0</strong> Following</span>
+            </div>
           </div>
+        </section>
+
+        <section id="profileEditPanel" class="profile-edit-panel d-none" aria-labelledby="profileEditTitle">
+          <h2 id="profileEditTitle">Edit profile</h2>
+          <form id="profileEditForm" class="profile-edit-form" novalidate>
+            <div>
+              <div class="profile-edit-label-row">
+                <label for="editProfileBio" class="form-label">Bio</label>
+                <small id="editProfileBioCount" class="composer-count">0 / 280</small>
+              </div>
+              <textarea id="editProfileBio" class="form-control" rows="3" maxlength="280" placeholder="Write a short bio"></textarea>
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-sm-6">
+                <label for="editProfileLocation" class="form-label">Location</label>
+                <input id="editProfileLocation" type="text" class="form-control" maxlength="60" placeholder="City, state" />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="editProfileWebsite" class="form-label">Website</label>
+                <input id="editProfileWebsite" type="url" class="form-control" maxlength="200" placeholder="https://example.com" />
+              </div>
+            </div>
+            <div class="profile-edit-actions">
+              <p id="profileEditStatus" class="profile-edit-status" role="status" aria-live="polite"></p>
+              <div class="d-flex gap-2">
+                <button id="cancelProfileEditBtn" type="button" class="btn btn-outline-secondary btn-sm">Cancel</button>
+                <button id="saveProfileBtn" type="submit" class="btn btn-dark btn-sm">Save changes</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+          <button type="button" class="profile-tab is-active" role="tab" aria-selected="true" data-profile-tab="posts">Posts</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="replies">Replies</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="saved">Saved</button>
+          <button type="button" class="profile-tab" role="tab" aria-selected="false" data-profile-tab="account">Account</button>
         </div>
+
+        <section id="profileFeedPanel" class="profile-posts-panel" aria-label="Profile posts">
+          <div id="postsList" class="feed-list profile-feed-list"></div>
+        </section>
+
+        <section id="profileAccountPanel" class="profile-account-panel d-none" aria-label="Account settings">
+          <div class="profile-card">
+            <h2>Account details</h2>
+            <dl class="profile-detail-grid" id="accountDetails">
+              <div>
+                <dt>Username</dt>
+                <dd data-field="username">-</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd data-field="email">-</dd>
+              </div>
+              <div>
+                <dt>Name</dt>
+                <dd data-field="name">-</dd>
+              </div>
+              <div>
+                <dt>Role</dt>
+                <dd data-field="role">-</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd data-field="status">-</dd>
+              </div>
+            </dl>
+          </div>
+          <section class="profile-card profile-federation-card" aria-labelledby="profileFederationTitle">
+            <h2 id="profileFederationTitle">Federation</h2>
+            <div class="form-check form-switch">
+              <input class="form-check-input" id="profileFederationEnabled" type="checkbox" disabled />
+              <label class="form-check-label" for="profileFederationEnabled">
+                Make my public Void identity discoverable
+              </label>
+            </div>
+            <p class="profile-federation-detail">
+              This includes only your public Void identity and public Void posts. Messages, Music, and Shared Folder stay private.
+            </p>
+            <p id="profileFederationStatus" class="profile-federation-status" role="status" aria-live="polite">
+              Loading federation status…
+            </p>
+          </section>
+        </section>
       </div>
-    </section>
+    </div>
   </main>
   <footer id="footer"></footer>
   <script type="module" src="/js/app.js" th:src="@{/js/app.js}"></script>

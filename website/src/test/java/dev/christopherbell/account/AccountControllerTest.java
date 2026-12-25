@@ -35,6 +35,7 @@ import dev.christopherbell.account.model.Role;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
 import dev.christopherbell.account.model.dto.AccountDetail;
 import dev.christopherbell.account.model.dto.AccountProfile;
+import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
 import dev.christopherbell.account.model.dto.FederationConsentStatus;
@@ -48,6 +49,7 @@ import dev.christopherbell.libs.api.APIVersion;
 import dev.christopherbell.libs.api.controller.ControllerExceptionHandler;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceExistsException;
+import java.time.Instant;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.test.TestUtil;
 import dev.christopherbell.permission.PermissionService;
@@ -609,6 +611,10 @@ public class AccountControllerTest {
     var profile = AccountProfile.builder()
         .id("acc-1")
         .username("chris")
+        .bio("Builder")
+        .location("Austin, TX")
+        .website("https://example.com")
+        .joinedOn(Instant.parse("2026-03-14T18:30:00.000Z"))
         .followerCount(2)
         .followingCount(3)
         .postCount(4)
@@ -624,6 +630,10 @@ public class AccountControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload.username").value("chris"))
+        .andExpect(jsonPath("$.payload.bio").value("Builder"))
+        .andExpect(jsonPath("$.payload.location").value("Austin, TX"))
+        .andExpect(jsonPath("$.payload.website").value("https://example.com"))
+        .andExpect(jsonPath("$.payload.joinedOn").value("2026-03-14T18:30:00.000Z"))
         .andExpect(jsonPath("$.payload.firstName").doesNotExist())
         .andExpect(jsonPath("$.payload.lastName").doesNotExist())
         .andExpect(jsonPath("$.payload.followerCount").value(2))
@@ -633,6 +643,52 @@ public class AccountControllerTest {
         .andExpect(jsonPath("$.payload.totalLikesReceived").doesNotExist());
 
     verify(accountService).getPublicProfile(eq("chris"));
+  }
+
+  @Test
+  @DisplayName("Self profile update: USER -> 200 with no-store header")
+  @WithMockUser(authorities = {"USER"})
+  void testUpdateSelfProfile_whenUser_Returns200WithNoStore() throws Exception {
+    var request = new AccountProfileUpdateRequest("Builder", "Austin, TX", "https://example.com");
+    when(accountService.updateSelfProfile(eq(request)))
+        .thenReturn(AccountDetail.builder()
+            .id("acc-1")
+            .username("chris")
+            .bio("Builder")
+            .location("Austin, TX")
+            .website("https://example.com")
+            .build());
+
+    mockMvc
+        .perform(patch("/api/accounts" + APIVersion.V20260729 + "/self/profile")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"bio":"Builder","location":"Austin, TX","website":"https://example.com"}
+                """))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", containsString("no-store")))
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.payload.bio").value("Builder"))
+        .andExpect(jsonPath("$.payload.location").value("Austin, TX"))
+        .andExpect(jsonPath("$.payload.website").value("https://example.com"));
+
+    verify(accountService).updateSelfProfile(eq(request));
+  }
+
+  @Test
+  @DisplayName("Self profile update: anonymous -> 401")
+  void testUpdateSelfProfile_whenAnonymous_Returns401() throws Exception {
+    mockMvc
+        .perform(patch("/api/accounts" + APIVersion.V20260729 + "/self/profile")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"bio":"Builder","location":"Austin, TX","website":"https://example.com"}
+                """))
+        .andExpect(status().isUnauthorized());
+
+    verifyNoInteractions(accountService);
   }
 
   @Test
