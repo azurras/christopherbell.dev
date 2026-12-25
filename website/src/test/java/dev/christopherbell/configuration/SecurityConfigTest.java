@@ -94,6 +94,15 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchers_allowGetDiscoverySearchAndRejectPost() throws Exception {
+    var matchers = publicMatchers();
+    var search = "/api/posts/2026-07-28/discovery/search";
+
+    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", search))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", search))));
+  }
+
+  @Test
   @DisplayName("WFL ZIP nearby endpoint is public")
   void publicMatchers_whenWflZipNearbyRequested_matchesWithoutAuthentication() throws Exception {
     var path = "/api/whatsforlunch/restaurant/2026-05-17/nearby/zip/78701";

@@ -63,4 +63,18 @@ class VoidDiscoveryControllerTest {
         .andExpect(jsonPath("$.payload[0].username").value("artist"))
         .andExpect(jsonPath("$.payload[0].sharedTopics[0]").value("Music"));
   }
+
+  @Test
+  void searchIsPublicAndNoStore() throws Exception {
+    var item = PostFeedItem.builder().id("p9").username("artist").text("hello").build();
+    when(discovery.search(eq("hello"), eq(""), eq(12)))
+        .thenReturn(new VoidSearchResult("hello", List.of(item), null, List.of(), List.of()));
+
+    mockMvc.perform(get("/api/posts" + APIVersion.V20260728 + "/discovery/search")
+            .param("q", "hello"))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+        .andExpect(jsonPath("$.payload.query").value("hello"))
+        .andExpect(jsonPath("$.payload.posts[0].id").value("p9"));
+  }
 }

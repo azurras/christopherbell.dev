@@ -58,5 +58,17 @@ async function bootstrapApp() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('keydown', (event) => {
+        if (document.body?.classList?.contains('survive-page')) {
+            return;
+        }
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+            && event.key?.toLowerCase() === 'k') {
+            event.preventDefault();
+            void import('./components/command-palette.js').then(module => {
+                module.openCommandPalette({ triggerEl: document.activeElement });
+            });
+        }
+    });
     void bootstrapApp().catch(error => console.error('App bootstrap failed.', error));
 });

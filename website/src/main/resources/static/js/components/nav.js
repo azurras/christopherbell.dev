@@ -164,6 +164,13 @@ class AppNav extends HTMLElement {
             this.notificationChangedHandler = () => this.loadNotifications();
             document.addEventListener('notifications:changed', this.notificationChangedHandler);
         }
+        if (!this.themeChangedHandler) {
+            this.themeChangedHandler = () => {
+                this.syncNavThemeClass();
+                this.updateThemeToggleButton();
+            };
+            document.addEventListener('theme:changed', this.themeChangedHandler);
+        }
         if (!this.notificationPoll) {
             this.notificationPoll = window.setInterval(() => {
                 if (!this.notificationStreamConnected) {
@@ -202,6 +209,10 @@ class AppNav extends HTMLElement {
         if (this.notificationChangedHandler) {
             document.removeEventListener('notifications:changed', this.notificationChangedHandler);
             this.notificationChangedHandler = null;
+        }
+        if (this.themeChangedHandler) {
+            document.removeEventListener('theme:changed', this.themeChangedHandler);
+            this.themeChangedHandler = null;
         }
         if (this.notificationOutsideClickHandler) {
             document.removeEventListener('click', this.notificationOutsideClickHandler);
@@ -517,6 +528,7 @@ class AppNav extends HTMLElement {
             </ul>
             <div class="d-flex align-items-center gap-2 ms-auto">
                 ${!isSurvivePage ? `
+                <button type="button" class="command-palette-trigger" aria-label="Search or jump to page" title="Search or jump to page (Ctrl/Cmd+K)">Search</button>
                 <button type="button" class="theme-toggle-btn" aria-label="Theme: ${themeLabel}. Switch to ${nextLabel}." title="Theme: ${themeLabel} (click for ${nextLabel})">${themeLabel}</button>` : ''}
                 ${!isAuthenticated ? `
                 <div class="d-lg-flex void-auth-actions">
@@ -657,6 +669,14 @@ class AppNav extends HTMLElement {
             document.addEventListener('click', this.toolsOutsideClickHandler);
         }
 
+        const paletteBtn = this.querySelector('.command-palette-trigger');
+        if (paletteBtn) {
+            paletteBtn.addEventListener('click', () => {
+                void import('./command-palette.js').then(module => {
+                    module.openCommandPalette({ triggerEl: paletteBtn });
+                });
+            });
+        }
         const avatarBtn = this.querySelector('.avatar-btn');
         const profileMenu = this.querySelector('.profile-menu');
         if (avatarBtn && profileMenu && hasBootstrap) {

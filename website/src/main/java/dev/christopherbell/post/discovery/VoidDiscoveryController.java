@@ -70,6 +70,15 @@ public class VoidDiscoveryController {
     return noStore(discovery.topic(topic, cursor, size));
   }
 
+  @GetMapping(value = "/search", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<Response<VoidSearchResult>> search(
+      @RequestParam(defaultValue = "") String q,
+      @RequestParam(defaultValue = "") String cursor,
+      @RequestParam(defaultValue = "12") int size
+  ) throws InvalidRequestException {
+    return noStore(discovery.search(q, cursor, size));
+  }
+
   private static <T> ResponseEntity<Response<T>> noStore(T payload) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())

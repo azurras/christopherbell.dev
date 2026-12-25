@@ -242,3 +242,15 @@
     margin-left: 1rem;
   }
 }
+
+.void-explore-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 36rem;
+  margin-top: 1.1rem;
+}
+
+.void-explore-search-input {
+  flex: 1 1 14rem;
+}
