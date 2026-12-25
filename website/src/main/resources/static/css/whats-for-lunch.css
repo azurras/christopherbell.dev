@@ -1,13 +1,13 @@
 .lunch-void-page {
-    --lunch-void-bg: #0f1115;
-    --lunch-void-panel: #161a20;
-    --lunch-void-panel-raised: #1e232b;
-    --lunch-void-line: #262c36;
-    --lunch-void-line-strong: #4fd1c5;
-    --lunch-void-teal: #4fd1c5;
-    --lunch-void-gold: #fbbf24;
-    --lunch-void-text: #f3f4f6;
-    --lunch-void-muted: #9ca3af;
+    --lunch-void-bg: var(--cb-bg, #0f1115);
+    --lunch-void-panel: var(--cb-surface, #161a20);
+    --lunch-void-panel-raised: var(--cb-surface-subtle, #1e232b);
+    --lunch-void-line: var(--cb-border, #262c36);
+    --lunch-void-line-strong: var(--cb-accent, #4fd1c5);
+    --lunch-void-teal: var(--cb-accent, #4fd1c5);
+    --lunch-void-gold: var(--cb-warning, #fbbf24);
+    --lunch-void-text: var(--cb-ink, #f3f4f6);
+    --lunch-void-muted: var(--cb-ink-secondary, #9ca3af);
     background: var(--lunch-void-bg);
     color: var(--lunch-void-text);
 }
@@ -61,8 +61,8 @@
 .lunch-void-page .lunch-tool-tab {
     border-color: var(--lunch-void-line);
     border-radius: 4px;
-    background: #1e232b;
-    color: #d1d5db;
+    background: var(--cb-surface-subtle, #1e232b);
+    color: var(--cb-ink-secondary, #d1d5db);
 }
 
 .lunch-void-page .wfl-secondary-nav a:hover,
@@ -72,7 +72,7 @@
 .lunch-void-page .lunch-tool-tab:focus-visible,
 .lunch-void-page .lunch-tool-tab.active {
     border-color: var(--lunch-void-line-strong);
-    background: rgba(79, 209, 197, 0.12);
+    background: var(--cb-accent-soft, rgba(79, 209, 197, 0.12));
     color: var(--lunch-void-teal);
 }
 
@@ -161,8 +161,8 @@
 .lunch-void-page .lunch-filter,
 .lunch-void-page .form-control,
 .lunch-void-page .form-select {
-    border-color: #374151;
-    background-color: #1e232b;
+    border-color: var(--cb-border-strong, #374151);
+    background-color: var(--cb-surface-subtle, #1e232b);
     color: var(--lunch-void-text);
 }
 
@@ -171,7 +171,7 @@
 }
 
 .lunch-void-page .form-control::placeholder {
-    color: #7e8694;
+    color: var(--cb-ink-muted, #7e8694);
 }
 
 .lunch-void-page .form-control:focus,
@@ -250,8 +250,8 @@
 .lunch-void-page .lunch-vote-button {
     min-width: 3rem;
     min-height: 2.75rem;
-    border: 1px solid #374151;
-    background: #1e232b;
+    border: 1px solid var(--cb-border-strong, #374151);
+    background: var(--cb-surface-subtle, #1e232b);
     color: var(--lunch-void-text);
     border-radius: .35rem;
 }
@@ -264,7 +264,7 @@
 
 .lunch-void-page .lunch-vote-button[aria-pressed="true"] {
     border-color: var(--lunch-void-teal);
-    background: rgba(79, 209, 197, 0.14);
+    background: var(--cb-accent-soft, rgba(79, 209, 197, 0.14));
     color: var(--lunch-void-teal);
     font-weight: 700;
 }
@@ -275,47 +275,47 @@
 }
 
 .lunch-void-page .btn-primary {
-    border-color: #0f766e;
-    background: #0f766e;
+    border-color: var(--cb-accent-fill, #0f766e);
+    background: var(--cb-accent-fill, #0f766e);
     color: #f9fafb;
 }
 
 .lunch-void-page .btn-primary:hover,
 .lunch-void-page .btn-primary:focus-visible {
-    border-color: #115e59;
-    background: #115e59;
+    border-color: var(--cb-accent-fill-hover, #115e59);
+    background: var(--cb-accent-fill-hover, #115e59);
     color: #f9fafb;
 }
 
 .lunch-void-page .btn-outline-primary,
 .lunch-void-page .btn-outline-secondary,
 .lunch-void-page .btn-outline-success {
-    border-color: #374151;
+    border-color: var(--cb-border-strong, #374151);
     background: transparent;
-    color: #f3f4f6;
+    color: var(--cb-ink, #f3f4f6);
 }
 
 .lunch-void-page .btn-outline-primary:hover,
 .lunch-void-page .btn-outline-secondary:hover,
 .lunch-void-page .btn-outline-success:hover {
     border-color: var(--lunch-void-teal);
-    background: rgba(79, 209, 197, 0.12);
+    background: var(--cb-accent-soft, rgba(79, 209, 197, 0.12));
     color: var(--lunch-void-teal);
 }
 
 .lunch-void-page .btn-success {
-    border-color: rgba(79, 209, 197, 0.35);
-    background: rgba(79, 209, 197, 0.12);
+    border-color: var(--cb-accent-border, rgba(79, 209, 197, 0.35));
+    background: var(--cb-accent-soft, rgba(79, 209, 197, 0.12));
     color: var(--lunch-void-teal);
 }
 
 .lunch-void-page .btn-outline-danger {
-    border-color: rgba(248, 113, 113, 0.35);
-    color: #f87171;
+    border-color: var(--cb-danger-border, rgba(248, 113, 113, 0.35));
+    color: var(--cb-danger, #f87171);
 }
 
 .lunch-void-page .btn-outline-danger:hover {
-    background: rgba(248, 113, 113, 0.12);
+    background: var(--cb-danger-soft, rgba(248, 113, 113, 0.12));
     color: #fca5a5;
 }
 
@@ -335,7 +335,7 @@
 }
 
 .lunch-void-page .lunch-loading-wheel {
-    border-color: #262c36;
+    border-color: var(--cb-border, #262c36);
     border-top-color: var(--lunch-void-teal);
 }
 
@@ -432,7 +432,7 @@
     padding: 0.8rem;
     border: 1px solid var(--lunch-void-line);
     border-radius: 4px;
-    background: #1e232b;
+    background: var(--cb-surface-subtle, #1e232b);
 }
 
 .lunch-void-page .restaurant-detail-list dt {
