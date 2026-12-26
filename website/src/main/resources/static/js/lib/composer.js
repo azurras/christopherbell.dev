@@ -1,5 +1,6 @@
 import { attachComposerAutocomplete } from './composer-autocomplete.js';
 import { composerPreviewMarkup, composerPreviewModel } from './composer-preview.js';
+import { clearDraft, readDraft, saveDraft } from './draft-storage.js';
 import { sanitize } from './util.js';
 
 /**
@@ -10,9 +11,10 @@ import { sanitize } from './util.js';
  *  - maxLength: number (default 280)
  *  - isLoggedIn: ()=>boolean
  *  - onSubmit: (text:string)=>Promise<void>
+ *  - draftKey: string|null (optional sessionStorage key for draft persistence)
  * @returns {{destroy:()=>void, reset:()=>void}}
  */
-export function initComposer({ selectors, maxLength = 280, isLoggedIn, onSubmit }) {
+export function initComposer({ selectors, maxLength = 280, isLoggedIn, onSubmit, draftKey = null }) {
   const composer = document.querySelector(selectors.composer);
   const prompt = document.querySelector(selectors.prompt);
   const textarea = document.querySelector(selectors.textarea);
@@ -86,17 +88,33 @@ export function initComposer({ selectors, maxLength = 280, isLoggedIn, onSubmit 
     }
   }
 
+  function handleInput() {
+    if (draftKey && textarea) {
+      saveDraft(draftKey, textarea.value || '');
+    }
+    updateCounter();
+  }
+
   function reset() {
     if (textarea) {
       textarea.value = '';
+    }
+    if (draftKey) {
+      clearDraft(draftKey);
     }
     updateCounter();
   }
 
   // Wire up
   toggle();
+  if (draftKey && textarea && !textarea.value) {
+    const savedDraft = readDraft(draftKey);
+    if (savedDraft) {
+      textarea.value = savedDraft;
+    }
+  }
   updateCounter();
-  textarea?.addEventListener('input', updateCounter);
+  textarea?.addEventListener('input', handleInput);
   textarea?.addEventListener('keydown', handleKeydown);
   button?.addEventListener('click', handleSubmit);
   const autocomplete = attachComposerAutocomplete(textarea);
@@ -104,7 +122,7 @@ export function initComposer({ selectors, maxLength = 280, isLoggedIn, onSubmit 
   return {
     destroy() {
       autocomplete.destroy();
-      textarea?.removeEventListener('input', updateCounter);
+      textarea?.removeEventListener('input', handleInput);
       textarea?.removeEventListener('keydown', handleKeydown);
       button?.removeEventListener('click', handleSubmit);
     },
