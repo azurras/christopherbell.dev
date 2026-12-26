@@ -56,12 +56,18 @@ class NotificationStreamServiceTest {
   }
 
   @Test
-  void enforcesPerAccountGlobalCapsAndInitialSendFailureCleanup() {
+  void enforcesGlobalCapEvictsOldestSameAccountAndCleansInitialSendFailure() {
+    var created = new ArrayList<RecordingEmitter>();
     var count = new AtomicInteger();
     var service = new NotificationStreamService(2, 3, 60_000L) {
       @Override
       SseEmitter createEmitter(long timeoutMs) {
-        return count.getAndIncrement() == 0 ? new FailingInitEmitter(timeoutMs) : new RecordingEmitter(timeoutMs);
+        if (count.getAndIncrement() == 0) {
+          return new FailingInitEmitter(timeoutMs);
+        }
+        var emitter = new RecordingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
       }
     };
 
@@ -71,7 +77,15 @@ class NotificationStreamServiceTest {
 
     assertThat(service.subscribe("alice")).isPresent();
     assertThat(service.subscribe("alice")).isPresent();
-    assertThat(service.subscribe("alice")).isEmpty();
+    // Third same-account subscribe evicts alice's oldest slot when probing sees writable buffers.
+    assertThat(service.subscribe("alice")).isPresent();
+    assertThat(service.activeEmitterCountFor("alice")).isEqualTo(2);
+    assertThat(service.activeEmitterCount()).isEqualTo(2);
+    service.publishReadAll("alice");
+    assertThat(created.get(0).serialized()).noneMatch(chunk -> chunk.contains("notifications-read-all"));
+    assertThat(created.get(1).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
+    assertThat(created.get(2).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
+
     assertThat(service.subscribe("bob")).isPresent();
     assertThat(service.subscribe("carol")).isEmpty();
     assertThat(service.activeEmitterCount()).isEqualTo(3);

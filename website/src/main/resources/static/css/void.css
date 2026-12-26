@@ -1635,10 +1635,15 @@
             align-items: flex-start;
             flex-direction: column;
         }
-    .feed-toolbar,
-    .post-header {
+    .feed-toolbar {
             align-items: stretch;
             flex-direction: column;
+        }
+    .post-header {
+            flex-direction: row;
+            align-items: flex-start;
+            flex-wrap: nowrap;
+            gap: 0.5rem;
         }
     .feed-sort-label {
             width: 100%;
@@ -1672,15 +1677,17 @@
             height: 40px;
         }
     .post-author {
-            flex: 0 1 auto;
-            width: 100%;
+            flex: 1 1 auto;
+            min-width: 0;
+            width: auto;
         }
     .post-meta {
-            width: 100%;
-            justify-content: flex-start;
+            width: auto;
+            flex: 0 0 auto;
+            justify-content: flex-end;
         }
     .post-chips {
-            justify-content: flex-start;
+            justify-content: flex-end;
         }
 }
 

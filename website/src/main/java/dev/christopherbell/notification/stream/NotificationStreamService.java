@@ -49,7 +49,7 @@ public class NotificationStreamService {
   /**
    * Registers one SSE subscriber for an authenticated account id.
    *
-   * @return an initialized emitter, or empty when per-account or global capacity is full
+   * @return an initialized emitter, or empty when global capacity is full across other accounts
    */
   public Optional<SseEmitter> subscribe(String accountId) {
     if (accountId == null || accountId.isBlank()) {
@@ -93,15 +93,30 @@ public class NotificationStreamService {
     }
     // Probe outside the lock so stalled TCP writes never block other subscribers.
     probeAndPrune(globalFull ? snapshotAll() : snapshotAccount(accountId));
+    EmitterSlot evicted = null;
+    boolean reserved = false;
     synchronized (lock) {
       List<EmitterSlot> accountSlots = slotsByAccount.getOrDefault(accountId, List.of());
-      if (totalEmitters >= maxGlobal || accountSlots.size() >= maxPerAccount) {
-        return false;
+      if (accountSlots.size() >= maxPerAccount && !accountSlots.isEmpty()) {
+        // Evict the oldest same-account slot when OS send buffers hide closed tabs on navigation.
+        evicted = accountSlots.remove(0);
+        evicted.removed().set(true);
+        totalEmitters = Math.max(0, totalEmitters - 1);
+        if (accountSlots.isEmpty()) {
+          slotsByAccount.remove(accountId);
+        }
       }
-      slotsByAccount.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(slot);
-      totalEmitters += 1;
-      return true;
+      int currentAccountCount = slotsByAccount.getOrDefault(accountId, List.of()).size();
+      if (totalEmitters < maxGlobal && currentAccountCount < maxPerAccount) {
+        slotsByAccount.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(slot);
+        totalEmitters += 1;
+        reserved = true;
+      }
     }
+    if (evicted != null) {
+      completeSafely(evicted.emitter());
+    }
+    return reserved;
   }
 
   private void probeAndPrune(List<EmitterSlot> candidates) {
