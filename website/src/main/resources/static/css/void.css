@@ -335,9 +335,9 @@
 
 .feed-new-pill:hover,
 .feed-new-pill:focus-visible {
-    background: var(--cb-accent-hover);
-    border-color: var(--cb-accent-hover);
-    color: #0f1115;
+    background: var(--cb-accent-fill-hover);
+    border-color: var(--cb-accent-fill-hover);
+    color: #f9fafb;
 }
 
 .feed-list {
