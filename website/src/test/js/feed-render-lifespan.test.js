@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  createFeedItem,
   directGifUrl,
   directImageUrl,
   expiresSoon,
@@ -340,4 +341,88 @@ test('richEmbedMarkupForPost groups multiple direct images', () => {
   assert.match(markup, /data-image-count="2"/);
   assert.match(markup, /data-post-image-src="https:\/\/example.com\/1.jpg"/);
   assert.match(markup, /data-post-image-src="https:\/\/example.com\/2.png"/);
+});
+
+test('postStatusChips omits New and Reply chips while keeping Edited and Expires soon', () => {
+  const recentReply = {
+    level: 1,
+    createdOn: new Date().toISOString(),
+    editedOn: '2026-07-26T12:00:00Z'
+  };
+  const chips = postStatusChips(recentReply, false);
+
+  assert.doesNotMatch(chips, />New</);
+  assert.doesNotMatch(chips, />Reply</);
+  assert.match(chips, />Edited</);
+});
+
+test('createFeedItem omits duplicate Replies and Copy link buttons and keeps core actions', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const makeStub = () => ({
+    className: '',
+    dataset: {},
+    innerHTML: '',
+    isConnected: false,
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    addEventListener() {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  globalThis.document = {
+    createElement: () => makeStub(),
+    addEventListener() {},
+    querySelectorAll: () => [],
+  };
+  globalThis.window = {
+    location: { origin: 'https://christopherbell.dev', href: '' },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+  };
+
+  try {
+    const item = createFeedItem({
+      id: 'p1',
+      username: 'alice',
+      text: 'Hello Void',
+      createdOn: '2026-07-26T12:00:00Z',
+      likesCount: 2,
+      replyCount: 1,
+      liked: false,
+      bookmarked: false
+    }, {
+      sanitize: text => String(text ?? ''),
+      formatWhen: () => '1m',
+      isLoggedIn: () => true,
+      canEdit: () => false,
+      canDelete: () => false,
+      onLike: async () => ({ liked: true, likesCount: 3 }),
+      onBookmark: async () => {},
+      onDelete: async () => {},
+    });
+
+    assert.doesNotMatch(item.innerHTML, /post-replies-toggle/);
+    assert.doesNotMatch(item.innerHTML, /post-copy-btn/);
+    assert.match(item.innerHTML, /post-reply-btn/);
+    assert.match(item.innerHTML, /post-keep-alive-btn/);
+    assert.match(item.innerHTML, /keep-alive-label visually-hidden/);
+    assert.match(item.innerHTML, /post-bookmark-btn[^>]*title="Save"/);
+    assert.doesNotMatch(item.innerHTML, /bookmark-label/);
+    assert.match(item.innerHTML, /post-share-btn/);
+    assert.match(item.innerHTML, /class="post-action-icon"/);
+    assert.doesNotMatch(item.innerHTML, /fa-ellipsis-h|fa-bookmark-o/);
+  } finally {
+    if (previousDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = previousDocument;
+    }
+    if (previousWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previousWindow;
+    }
+  }
 });

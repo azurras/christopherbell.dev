@@ -28,31 +28,26 @@
           <div class="thread-root-body"></div>
         </section>
 
-        <nav id="threadNavigation" class="void-thread-navigation d-none" aria-label="Thread navigation"></nav>
-
-        <div class="void-thread-controls" role="group" aria-label="Thread controls">
-          <button id="jumpNewestReply" type="button" class="void-thread-control">Newest reply</button>
-          <button id="expandAllReplies" type="button" class="void-thread-control">Expand all</button>
-        </div>
-
         <section id="replyComposer" class="void-thread-composer d-none" aria-label="Reply composer">
-          <div class="void-thread-composer-avatar" aria-hidden="true">Y</div>
           <div class="void-thread-composer-main">
             <label class="visually-hidden" for="replyText">Write a reply</label>
             <textarea id="replyText" class="form-control" rows="2" maxlength="280" placeholder="Post your reply"></textarea>
             <div class="void-thread-composer-actions">
               <span id="replyComposerMeta" th:text="${postExpirationEnabled ? 'Replies add 24 hours to the entire thread.' : ''}"></span>
-              <button id="replyBtn" class="btn btn-dark" type="button">Reply</button>
+              <button id="replyBtn" class="btn btn-dark btn-sm" type="button">Reply</button>
             </div>
           </div>
         </section>
+
+        <div id="threadControls" class="void-thread-controls d-none" role="group" aria-label="Thread controls">
+          <button id="expandAllReplies" type="button" class="void-thread-control">Expand collapsed</button>
+        </div>
 
         <section class="void-thread-replies" aria-labelledby="threadRepliesTitle">
           <div class="void-thread-section-header">
             <div>
               <h2 id="threadRepliesTitle">Replies</h2>
             </div>
-            <span class="thread-count-pill" id="threadReplyPill">0 replies</span>
           </div>
           <div id="threadList" class="feed-list thread-feed-list void-thread-list"></div>
         </section>

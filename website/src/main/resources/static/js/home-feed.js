@@ -154,10 +154,7 @@ function updateStreamStatus(pill, state) {
   if (!pill) {
     return;
   }
-  if (state === 'connected') {
-    pill.textContent = 'Live';
-    pill.className = 'stream-status-pill is-live';
-  } else if (state === 'reconnecting') {
+  if (state === 'reconnecting') {
     pill.textContent = 'Reconnecting';
     pill.className = 'stream-status-pill is-reconnecting';
   } else {
@@ -376,9 +373,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     },
   });
   FEED_SHORTCUTS = attachFeedShortcuts({ listSelector: '#feedList', composerSelector: '#postText' });
-  document.getElementById('feedShortcutsHintBtn')?.addEventListener('click', () => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
-  });
   SCROLLER = createInfiniteScroller({
     thresholdPx: 200,
     limit: 20,

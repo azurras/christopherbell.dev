@@ -1,4 +1,4 @@
-import { sanitize, authHeaders, fetchJson, isLoggedIn, formatWhen, closeOnOutside } from './lib/util.js';
+import { sanitize, authHeaders, fetchJson, isLoggedIn, formatWhen, closeOnOutside, loginRedirectUrl } from './lib/util.js';
 import { API } from './lib/api.js';
 import { createFeedItem } from './lib/feed-render.js';
 import { makeRendererContext, canDeleteFor, canEditFor } from './lib/feed-context.js';
@@ -6,8 +6,6 @@ import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
 import { connectEventStream } from './lib/sse.js';
 import {
-  newestReplyInThread,
-  renderThreadNavigation,
   replyIdsWithChildren,
   visibleThreadAfterCollapsedBranches
 } from './lib/thread-navigation.js';
@@ -27,13 +25,6 @@ let threadRefreshTimer = null;
 function getPostId() {
   const postPathMatch = location.pathname.match(/\/p\/(.+)$/);
   return postPathMatch ? decodeURIComponent(postPathMatch[1]) : null;
-}
-
-function setText(id, value) {
-  const element = document.getElementById(id);
-  if (element) {
-    element.textContent = value ?? '-';
-  }
 }
 
 function setStatusPill(label, tone, visible = true) {
@@ -65,7 +56,6 @@ function replyCountLabel(count) {
 
 function renderThreadSummary(post, directReplies) {
   const author = post.username ? `@${post.username}` : '@user';
-  setText('threadReplyPill', replyCountLabel(directReplies.length));
 
   const status = statusFor(post);
   setStatusPill(status.label, status.tone, Boolean(post.expiresOn));
@@ -178,7 +168,17 @@ function renderRoot(post, viewer) {
     root.appendChild(contextStack);
   }
 
-  const focusedPost = createFeedItem(post, rendererContextFor(viewer, () => renderExpiredRootState(root)));
+  const rootCtx = rendererContextFor(viewer, () => renderExpiredRootState(root));
+  rootCtx.onReplyTrigger = () => {
+    const replyText = document.getElementById('replyText');
+    if (replyText && !replyText.classList.contains('d-none')) {
+      replyText.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      replyText.focus();
+      return;
+    }
+    window.location.href = loginRedirectUrl();
+  };
+  const focusedPost = createFeedItem(post, rootCtx);
   focusedPost.dataset.postId = post.id;
   focusedPost.classList.add('void-thread-selected-post');
   root.appendChild(focusedPost);
@@ -196,29 +196,35 @@ function renderRoot(post, viewer) {
 function showReplyComposer(viewer) {
   const composer = document.getElementById('replyComposer');
   const meta = document.getElementById('replyComposerMeta');
+  const replyButton = document.getElementById('replyBtn');
+  const replyText = document.getElementById('replyText');
   if (!composer) {
     return;
   }
 
   composer.classList.remove('d-none');
-  if (meta) {
-    if (!viewer) {
-      meta.textContent = 'Log in to reply.';
-    } else {
-      meta.textContent = currentPost?.expiresOn
-        ? 'Replies add 24 hours to the entire thread.'
-        : '';
+  if (!viewer) {
+    replyText?.classList.add('d-none');
+    replyButton?.classList.add('d-none');
+    if (meta) {
+      meta.textContent = '';
+      const link = document.createElement('a');
+      link.href = loginRedirectUrl();
+      link.className = 'void-reply-signin-link';
+      link.textContent = 'Sign in to reply';
+      meta.appendChild(link);
     }
+    return;
   }
 
-  const replyButton = document.getElementById('replyBtn');
-  const replyText = document.getElementById('replyText');
-  if (!viewer) {
-    replyText?.setAttribute('disabled', 'disabled');
-    replyButton?.setAttribute('disabled', 'disabled');
-  } else {
-    replyText?.removeAttribute('disabled');
-    replyButton?.removeAttribute('disabled');
+  replyText?.classList.remove('d-none');
+  replyButton?.classList.remove('d-none');
+  replyText?.removeAttribute('disabled');
+  replyButton?.removeAttribute('disabled');
+  if (meta) {
+    meta.textContent = currentPost?.expiresOn
+      ? 'Replies add 24 hours to the entire thread.'
+      : '';
   }
 }
 
@@ -287,25 +293,21 @@ function descendantPostsForCurrent(visibleThread, currentId) {
   });
 }
 
-function branchTools(post, childIds, relativeDepth) {
+function branchTools(post, childIds) {
+  if (!childIds.has(post.id)) {
+    return null;
+  }
+  const collapsed = collapsedBranches.has(post.id);
   const row = document.createElement('div');
   row.className = 'void-thread-row-tools';
 
-  const depthLabel = document.createElement('span');
-  depthLabel.className = 'void-thread-depth-label';
-  depthLabel.textContent = `Reply depth ${Math.max(1, relativeDepth)}`;
-  row.appendChild(depthLabel);
-
-  if (childIds.has(post.id)) {
-    const collapsed = collapsedBranches.has(post.id);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'void-thread-collapse';
-    button.dataset.collapseThread = post.id;
-    button.setAttribute('aria-expanded', String(!collapsed));
-    button.textContent = collapsed ? 'Expand branch' : 'Collapse branch';
-    row.appendChild(button);
-  }
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'void-thread-collapse';
+  button.dataset.collapseThread = post.id;
+  button.setAttribute('aria-expanded', String(!collapsed));
+  button.textContent = collapsed ? 'Expand' : 'Collapse';
+  row.appendChild(button);
 
   return row;
 }
@@ -316,10 +318,15 @@ function decorateReplyItem(item, post, childIds, selectedLevel) {
   item.style.setProperty('--thread-depth', String(Math.min(relativeDepth - 1, MAX_REPLY_INDENT)));
 
   const content = item.querySelector('.post-content');
-  if (!content) {
+  const tools = branchTools(post, childIds);
+  if (!content || !tools) {
     return;
   }
-  content.insertBefore(branchTools(post, childIds, relativeDepth), content.firstChild);
+  content.insertBefore(tools, content.firstChild);
+}
+
+function updateThreadControls() {
+  document.getElementById('threadControls')?.classList.toggle('d-none', collapsedBranches.size === 0);
 }
 
 function rerenderThreadReplies() {
@@ -330,27 +337,7 @@ function rerenderThreadReplies() {
   renderThreadSummary(currentPost, directReplies);
 }
 
-function newestReplyForCurrentPost() {
-  if (!currentPostId) {
-    return null;
-  }
-  return newestReplyInThread(descendantPostsForCurrent(currentThread, currentPostId));
-}
-
 function wireThreadControls() {
-  document.getElementById('jumpNewestReply')?.addEventListener('click', () => {
-    const newest = newestReplyForCurrentPost();
-    if (!newest?.id) {
-      return;
-    }
-    if (scrollToPost(newest.id)) {
-      return;
-    }
-    collapsedBranches.clear();
-    rerenderThreadReplies();
-    requestAnimationFrame(() => scrollToPost(newest.id));
-  });
-
   document.getElementById('expandAllReplies')?.addEventListener('click', () => {
     collapsedBranches.clear();
     rerenderThreadReplies();
@@ -389,6 +376,7 @@ function renderThread(items, viewer, currentId) {
       <div class="feed-empty-state thread-empty-state">
         <h2>No replies yet.</h2>
       </div>`;
+    updateThreadControls();
     return directReplies;
   }
   const rendererContext = rendererContextFor(viewer);
@@ -409,16 +397,8 @@ function renderThread(items, viewer, currentId) {
       }
     });
   });
+  updateThreadControls();
   return directReplies;
-}
-
-function renderNavigation(items, currentId) {
-  const nav = document.getElementById('threadNavigation');
-  if (!nav) {
-    return;
-  }
-  nav.innerHTML = renderThreadNavigation(items, currentId);
-  nav.classList.toggle('d-none', !nav.innerHTML.trim());
 }
 
 /** The signed-in account, or null when nobody is signed in or the session has lapsed. */
@@ -447,7 +427,6 @@ async function loadThreadPage(id) {
 
   renderRoot(post, viewer);
   showReplyComposer(viewer);
-  renderNavigation(currentThread, id);
   renderThreadSummary(post, renderThread(currentThread, viewer, id));
 }
 
@@ -467,7 +446,6 @@ async function refreshThreadPreservingState() {
     currentPost = post;
     currentThread = Array.isArray(thread) ? thread : [];
     renderRoot(post, currentUser);
-    renderNavigation(currentThread, currentPostId);
     renderThreadSummary(post, renderThread(currentThread, currentUser, currentPostId));
   } catch {
     // Ignore transient background refresh failures; next event or reload recovers.
@@ -500,6 +478,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   currentPostId = id;
   document.getElementById('replyBtn')?.addEventListener('click', () => submitReply(id));
+  document.getElementById('replyText')?.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      void submitReply(id);
+    }
+  });
   wireThreadControls();
   try {
     await loadThreadPage(id);
