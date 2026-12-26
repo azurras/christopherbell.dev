@@ -221,11 +221,12 @@ canes-box-tracker:
   graph-ql-url: https://gateway.raisingcanes.com/v2/api/v1
   official-search-radius-miles: 25
   official-search-limit: 5
+  official-samples-per-metro: 3
   public-menu-fallback-enabled: false
   minimum-public-menu-price: 10.00
   connect-timeout: 10s
   request-timeout: 20s
-  lease-duration: 2m
+  lease-duration: 5m
   collection:
     cron: "0 0 6 * * MON"
     zone: America/Chicago

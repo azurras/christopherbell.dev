@@ -2,12 +2,14 @@ package dev.christopherbell.canesboxtracker;
 
 import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSource;
+import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
 import dev.christopherbell.libs.http.BoundedResponseBodyHandlers;
 import dev.christopherbell.libs.http.BoundedResponseBodyReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -18,6 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
@@ -105,25 +108,74 @@ public class OfficialCanesBoxPriceClient implements CanesBoxPriceClient {
     if (!hasCoordinates(target) || properties.getGraphQlUrl() == null || properties.getGraphQlUrl().isBlank()) {
       return Optional.empty();
     }
-    var restaurant = findNearestRestaurant(target)
-        .orElseThrow(() -> new IllegalStateException("Official location search did not return an orderable restaurant."));
-    var body = fetchRestaurantMenu(restaurant);
-    var price = findBoxComboPrice(body)
-        .orElseThrow(() -> new IllegalStateException("The Box Combo price was not found in the official menu."));
+    var candidates = findNearbyRestaurants(target);
+    if (candidates.isEmpty()) {
+      throw new IllegalStateException("Official location search did not return an orderable restaurant.");
+    }
+    int sampleLimit = Math.max(1, Math.min(properties.getOfficialSamplesPerMetro(), candidates.size()));
+    var samples = new ArrayList<CanesBoxStoreSample>();
+    var firstBody = "";
+    var primaryStore = (OfficialRestaurant) null;
+    var lastFailure = (Exception) null;
+    for (var restaurant : candidates) {
+      if (samples.size() >= sampleLimit) {
+        break;
+      }
+      try {
+        var body = fetchRestaurantMenu(restaurant);
+        var price = findBoxComboPrice(body)
+            .orElseThrow(() -> new IllegalStateException("The Box Combo price was not found in the official menu."));
+        if (primaryStore == null) {
+          primaryStore = restaurant;
+          firstBody = body;
+        }
+        Double distance = restaurant.distance() == Double.MAX_VALUE ? null : restaurant.distance();
+        samples.add(new CanesBoxStoreSample(
+            restaurant.slug(),
+            restaurant.name(),
+            restaurant.address(),
+            price,
+            distance,
+            officialMenuUrl(restaurant)));
+      } catch (InterruptedException interrupted) {
+        throw interrupted;
+      } catch (IOException | RuntimeException storeFailure) {
+        lastFailure = storeFailure;
+      }
+    }
+    if (samples.isEmpty()) {
+      if (lastFailure instanceof IOException ioFailure) {
+        throw ioFailure;
+      }
+      if (lastFailure instanceof RuntimeException runtimeFailure) {
+        throw runtimeFailure;
+      }
+      throw new IllegalStateException("No sampled store returned a Box Combo price.");
+    }
+    var averagePrice = samples.stream()
+        .map(CanesBoxStoreSample::price)
+        .reduce(BigDecimal.ZERO, BigDecimal::add)
+        .divide(BigDecimal.valueOf(samples.size()), 2, RoundingMode.HALF_UP);
+    var minPrice = samples.stream().map(CanesBoxStoreSample::price).min(BigDecimal::compareTo).orElse(averagePrice);
+    var maxPrice = samples.stream().map(CanesBoxStoreSample::price).max(BigDecimal::compareTo).orElse(averagePrice);
     var result = CanesBoxMetroPrice.success(
         target,
-        price,
+        averagePrice,
         clock.instant(),
         CanesBoxPriceSource.OFFICIAL_API,
-        officialMenuUrl(restaurant));
-    result.setRestaurantRef(restaurant.slug());
-    result.setRestaurantName(restaurant.name());
-    result.setAddress(restaurant.address());
-    applyAuditMetadata(result, body);
+        officialMenuUrl(primaryStore));
+    result.setRestaurantRef(primaryStore.slug());
+    result.setRestaurantName(primaryStore.name());
+    result.setAddress(primaryStore.address());
+    result.setMinPrice(minPrice);
+    result.setMaxPrice(maxPrice);
+    result.setSampleCount(samples.size());
+    result.setStoreSamples(List.copyOf(samples));
+    applyAuditMetadata(result, firstBody);
     return Optional.of(result);
   }
 
-  private Optional<OfficialRestaurant> findNearestRestaurant(
+  private List<OfficialRestaurant> findNearbyRestaurants(
       CanesBoxTrackerProperties.MetroTarget target
   ) throws IOException, InterruptedException {
     var variables = objectMapper.createObjectNode();
@@ -134,19 +186,15 @@ public class OfficialCanesBoxPriceClient implements CanesBoxPriceClient {
     var body = postGraphQl("Restaurants", restaurantsQuery(), variables);
     var restaurants = objectMapper.readTree(body).path("data").path("restaurants");
     if (!restaurants.isArray()) {
-      return Optional.empty();
+      return List.of();
     }
-    OfficialRestaurant closestRestaurant = null;
+    var candidates = new ArrayList<OfficialRestaurant>();
     for (JsonNode restaurant : restaurants) {
-      var candidate = productionRestaurantFrom(restaurant);
-      if (candidate.isEmpty()) {
-        continue;
-      }
-      if (closestRestaurant == null || candidate.get().distance() < closestRestaurant.distance()) {
-        closestRestaurant = candidate.get();
-      }
+      productionRestaurantFrom(restaurant).ifPresent(candidates::add);
     }
-    return Optional.ofNullable(closestRestaurant);
+    candidates.sort(Comparator.comparingDouble(OfficialRestaurant::distance)
+        .thenComparingInt(OfficialRestaurant::id));
+    return candidates;
   }
 
   private Optional<OfficialRestaurant> productionRestaurantFrom(JsonNode restaurant) {

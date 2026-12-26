@@ -23,6 +23,14 @@ class CanesBoxTrackerConfigurationTest {
   }
 
   @Test
+  void defaultConfigurationSamplesThreeStoresPerMetroWithFiveMinuteLease() {
+    var properties = configuredProperties("application.yml");
+
+    assertEquals("3", properties.getProperty("canes-box-tracker.official-samples-per-metro"));
+    assertEquals("5m", properties.getProperty("canes-box-tracker.lease-duration"));
+  }
+
+  @Test
   void testProfileDisablesExternalCollector() {
     var properties = configuredProperties("application.yml");
     properties.putAll(configuredProperties("application-test.yml"));

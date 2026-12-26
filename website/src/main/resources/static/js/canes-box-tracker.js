@@ -1,6 +1,23 @@
 import { API } from './lib/api.js';
 import { renderAlert } from './lib/status-message.js';
 import { fetchJson, sanitize } from './lib/util.js';
+import {
+  buildCanesBoxCsv,
+  canesBoxMarketSummary,
+  compareLocalBoxPrice,
+  computeChartScale,
+  filterWeeksByRange,
+  safeStoreHttpUrl,
+  sortAndFilterMetroRows,
+} from './lib/canes-box-analytics.js';
+
+export {
+  buildCanesBoxCsv,
+  canesBoxMarketSummary,
+  compareLocalBoxPrice,
+  filterWeeksByRange,
+  sortAndFilterMetroRows,
+};
 
 const hasDocument = typeof document !== 'undefined';
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
@@ -22,6 +39,7 @@ const CANES_OFFICIAL_HEADERS = [
   ['platform', 'web'],
   ['app-version', 'prod'],
 ];
+
 const latestPrice = hasDocument ? document.getElementById('canesBoxLatestPrice') : null;
 const latestWeek = hasDocument ? document.getElementById('canesBoxLatestWeek') : null;
 const metroCount = hasDocument ? document.getElementById('canesBoxMetroCount') : null;
@@ -32,13 +50,27 @@ const monthIndexNumber = hasDocument ? document.getElementById('canesBoxMonthInd
 const monthIndexContext = hasDocument ? document.getElementById('canesBoxMonthIndexContext') : null;
 const yearIndexNumber = hasDocument ? document.getElementById('canesBoxYearIndexNumber') : null;
 const yearIndexContext = hasDocument ? document.getElementById('canesBoxYearIndexContext') : null;
+const marketSummaryEl = hasDocument ? document.getElementById('canesBoxMarketSummary') : null;
 const alertBox = hasDocument ? document.getElementById('canesBoxAlert') : null;
 const chart = hasDocument ? document.getElementById('canesBoxChart') : null;
+const chartTooltip = hasDocument ? document.getElementById('canesBoxChartTooltip') : null;
+const rangeGroup = hasDocument ? document.querySelector('.canes-box-range-pills') : null;
+const localPriceInput = hasDocument ? document.getElementById('canesLocalPriceInput') : null;
+const localPriceClear = hasDocument ? document.getElementById('canesLocalPriceClear') : null;
+const localPriceResult = hasDocument ? document.getElementById('canesLocalPriceResult') : null;
+const compareSelect = hasDocument ? document.getElementById('canesBoxCompareSelect') : null;
 const metroTrendPanel = hasDocument ? document.getElementById('canesBoxMetroTrendPanel') : null;
+const metroSearchInput = hasDocument ? document.getElementById('canesBoxMetroSearch') : null;
+const metroSortSelect = hasDocument ? document.getElementById('canesBoxMetroSort') : null;
+const exportCsvBtn = hasDocument ? document.getElementById('canesBoxExportCsvBtn') : null;
 const metroRows = hasDocument ? document.getElementById('canesBoxMetroRows') : null;
 
 let currentHistory = { latest: null, weeks: [] };
 let selectedMetroName = '';
+let compareMetroName = '';
+let activeRange = 'all';
+let tableQuery = '';
+let tableSort = 'metro';
 
 /** Format a USD price or return a readable empty state. */
 export function formatUsd(amountInDollars) {
@@ -46,6 +78,17 @@ export function formatUsd(amountInDollars) {
     return 'No data';
   }
   return `$${Number(amountInDollars).toFixed(2)}`;
+}
+
+function formatSignedUsd(delta) {
+  if (delta == null || Number.isNaN(Number(delta))) {
+    return '-';
+  }
+  const value = Number(delta);
+  if (Math.abs(value) < 0.005) {
+    return '$0.00';
+  }
+  return `${value > 0 ? '+' : '-'}$${Math.abs(value).toFixed(2)}`;
 }
 
 /** Calculate percent movement between the latest two priced weekly averages. */
@@ -175,7 +218,7 @@ export function formatCollectedDate(collectedOn) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-/** Build normalized SVG chart points for weekly price history. */
+/** Build normalized symmetric SVG chart points for weekly price history. */
 export function canesBoxChartPoints(weeks, width = 720, height = 260, padding = 34) {
   const pricedWeeks = (weeks || []).filter(week => week.averagePrice != null);
   if (pricedWeeks.length === 0) {
@@ -194,24 +237,97 @@ export function canesBoxChartPoints(weeks, width = 720, height = 260, padding = 
   });
 }
 
-/** Render the weekly price chart as inline SVG. */
-export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo price') {
-  const width = 720;
-  const height = 260;
-  const points = canesBoxChartPoints(weeks, width, height);
-  if (points.length === 0) {
+function linePathFor(points, scale) {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${scale.xForDate(point.weekStartDate).toFixed(1)} ${scale.yForPrice(point.averagePrice).toFixed(1)}`)
+    .join(' ');
+}
+
+function shortWeekLabel(weekStartDate) {
+  const text = String(weekStartDate || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text.slice(5) : text;
+}
+
+/** Render an interactive inline SVG chart with axes, gridlines, area fill, and optional overlays. */
+export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo price', {
+  overlayWeeks = [],
+  overlayLabel = 'National avg',
+  compareWeeks = [],
+  compareLabel = '',
+  primaryLabel = '',
+  readoutTarget = 'national',
+} = {}) {
+  const primary = (weeks || []).filter(week => week?.averagePrice != null && week?.weekStartDate);
+  const overlay = (overlayWeeks || []).filter(week => week?.averagePrice != null && week?.weekStartDate);
+  const compare = (compareWeeks || []).filter(week => week?.averagePrice != null && week?.weekStartDate);
+  if (!primary.length) {
     return '<p class="canes-box-empty">No weekly prices have been collected yet.</p>';
   }
-  const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-  const dots = points.map(point => `
-    <g>
-      <circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="5"></circle>
-      <text x="${point.x.toFixed(1)}" y="${Math.max(18, point.y - 12).toFixed(1)}">${sanitize(formatUsd(point.averagePrice))}</text>
+  const scale = computeChartScale([primary, overlay, compare]);
+  if (!scale) {
+    return '<p class="canes-box-empty">No weekly prices have been collected yet.</p>';
+  }
+  const baselineY = scale.padTop + scale.plotH;
+  const gridLines = scale.ticks.map(tick => `
+    <g class="canes-box-chart-grid">
+      <line x1="${scale.padLeft}" y1="${tick.y.toFixed(1)}" x2="${scale.width - scale.padRight}" y2="${tick.y.toFixed(1)}"></line>
+      <text x="${scale.padLeft - 8}" y="${(tick.y + 4).toFixed(1)}">${sanitize(formatUsd(tick.value))}</text>
     </g>`).join('');
-  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${sanitize(label)}">
-    <line class="canes-box-chart-axis" x1="34" y1="226" x2="686" y2="226"></line>
-    <path class="canes-box-chart-line" d="${path}"></path>
+  const xLabels = scale.xLabels.map(item => `
+    <text class="canes-box-chart-xlabel" x="${item.x.toFixed(1)}" y="${scale.height - 12}">${sanitize(shortWeekLabel(item.date))}</text>`).join('');
+
+  const primaryPath = linePathFor(primary, scale);
+  const firstX = scale.xForDate(primary[0].weekStartDate).toFixed(1);
+  const lastX = scale.xForDate(primary[primary.length - 1].weekStartDate).toFixed(1);
+  const areaPath = primary.length > 1
+    ? `${primaryPath} L ${lastX} ${baselineY.toFixed(1)} L ${firstX} ${baselineY.toFixed(1)} Z`
+    : '';
+
+  const overlayPath = overlay.length > 1
+    ? `<path class="canes-box-chart-baseline" d="${linePathFor(overlay, scale)}"></path>`
+    : '';
+  const comparePath = compare.length > 1
+    ? `<path class="canes-box-chart-compare" d="${linePathFor(compare, scale)}"></path>`
+    : '';
+
+  const dots = primary.map((point, index) => {
+    const cx = scale.xForDate(point.weekStartDate).toFixed(1);
+    const cy = scale.yForPrice(point.averagePrice).toFixed(1);
+    const prev = index > 0 ? Number(primary[index - 1].averagePrice) : null;
+    const curr = Number(point.averagePrice);
+    const delta = prev !== null ? `${formatSignedUsd(curr - prev)} WoW` : 'First week';
+    const metros = point.successfulMetroCount != null && point.totalMetroCount != null
+      ? ` · ${point.successfulMetroCount}/${point.totalMetroCount} metros`
+      : '';
+    const detail = `${point.weekStartDate}: ${formatUsd(curr)} (${delta}${metros})`;
+    return `
+      <g class="canes-box-chart-point" tabindex="0" role="button" aria-label="${sanitize(detail)}" data-readout-target="${sanitize(readoutTarget)}" data-detail="${sanitize(detail)}">
+        <circle class="canes-box-chart-hit" cx="${cx}" cy="${cy}" r="14"></circle>
+        <circle class="canes-box-chart-dot" cx="${cx}" cy="${cy}" r="4.5"></circle>
+      </g>`;
+  }).join('');
+
+  const legendItems = [];
+  if (primaryLabel || overlay.length || compare.length) {
+    legendItems.push(`<span class="canes-box-legend-item"><span class="canes-box-legend-swatch is-primary"></span>${sanitize(primaryLabel || 'Index')}</span>`);
+  }
+  if (overlay.length > 1) {
+    legendItems.push(`<span class="canes-box-legend-item"><span class="canes-box-legend-swatch is-baseline"></span>${sanitize(overlayLabel)}</span>`);
+  }
+  if (compare.length > 1 && compareLabel) {
+    legendItems.push(`<span class="canes-box-legend-item"><span class="canes-box-legend-swatch is-compare"></span>${sanitize(compareLabel)}</span>`);
+  }
+  const legendMarkup = legendItems.length ? `<div class="canes-box-chart-legend">${legendItems.join('')}</div>` : '';
+
+  return `${legendMarkup}<svg viewBox="0 0 ${scale.width} ${scale.height}" role="img" aria-label="${sanitize(label)}">
+    ${gridLines}
+    <line class="canes-box-chart-axis" x1="${scale.padLeft}" y1="${baselineY.toFixed(1)}" x2="${scale.width - scale.padRight}" y2="${baselineY.toFixed(1)}"></line>
+    ${areaPath ? `<path class="canes-box-chart-area" d="${areaPath}"></path>` : ''}
+    ${overlayPath}
+    ${comparePath}
+    ${primary.length > 1 ? `<path class="canes-box-chart-line" d="${primaryPath}"></path>` : ''}
     <g class="canes-box-chart-points">${dots}</g>
+    ${xLabels}
   </svg>`;
 }
 
@@ -275,6 +391,45 @@ function renderLatest(latest) {
   if (excludedCount) {
     excludedCount.textContent = latest?.excludedMetroCount ?? '-';
   }
+}
+
+function renderMarketSummary(latest, weeks) {
+  if (!marketSummaryEl) {
+    return;
+  }
+  const summary = canesBoxMarketSummary(latest, weeks);
+  const cheapBtn = summary.cheapest
+    ? `<button type="button" class="canes-box-metro-button" data-jump-metro="${sanitize(summary.cheapest.metroName)}">${sanitize(summary.cheapest.metroName)}</button><span class="canes-box-kpi-sub">${sanitize(formatUsd(summary.cheapest.price))}</span>`
+    : '<span class="canes-box-kpi-sub">No data</span>';
+  const highBtn = summary.priciest
+    ? `<button type="button" class="canes-box-metro-button" data-jump-metro="${sanitize(summary.priciest.metroName)}">${sanitize(summary.priciest.metroName)}</button><span class="canes-box-kpi-sub">${sanitize(formatUsd(summary.priciest.price))}</span>`
+    : '<span class="canes-box-kpi-sub">No data</span>';
+  const rangeText = summary.allTimeLow && summary.allTimeHigh
+    ? `${formatUsd(summary.allTimeLow.price)}–${formatUsd(summary.allTimeHigh.price)}`
+    : '-';
+  const streakText = summary.streak
+    ? `${summary.streak.weeks}w ${summary.streak.direction}`
+    : '-';
+  marketSummaryEl.innerHTML = `
+    <div class="canes-box-kpi-card">
+      <p class="profile-label">Cheapest</p>
+      ${cheapBtn}
+    </div>
+    <div class="canes-box-kpi-card">
+      <p class="profile-label">Priciest</p>
+      ${highBtn}
+    </div>
+    <div class="canes-box-kpi-card">
+      <p class="profile-label">Spread / Median</p>
+      <strong>${sanitize(summary.spread != null ? formatUsd(summary.spread) : '-')}</strong>
+      <span class="canes-box-kpi-sub">Median ${sanitize(summary.median != null ? formatUsd(summary.median) : '-')}</span>
+    </div>
+    <div class="canes-box-kpi-card">
+      <p class="profile-label">All-time range</p>
+      <strong>${sanitize(rangeText)}</strong>
+      <span class="canes-box-kpi-sub">Streak: ${sanitize(streakText)} · ${sanitize(summary.totalSamples)} samples</span>
+    </div>
+  `;
 }
 
 function renderIndex(weeks) {
@@ -359,17 +514,50 @@ function canesBoxOfficialCurlMarkup(row) {
     return '';
   }
   return `
-    <section class="canes-box-official-curl" aria-label="Official API verification request">
-      <div class="canes-box-official-curl-header">
-        <div>
-          <p class="profile-label">Official API</p>
-          <h3>Verify with official API</h3>
+    <details class="canes-box-curl-details">
+      <summary>Verify with official API</summary>
+      <section class="canes-box-official-curl" aria-label="Official API verification request">
+        <div class="canes-box-official-curl-header">
+          <div>
+            <p class="profile-label">Official API</p>
+            <h3>Verify with official API</h3>
+          </div>
+          <button type="button" class="btn btn-outline-secondary btn-sm canes-box-copy-curl">Copy curl</button>
         </div>
-        <button type="button" class="btn btn-outline-secondary btn-sm canes-box-copy-curl">Copy curl</button>
-      </div>
-      <p>Fetch the official menu for the selected tracked store and check the Box Combo cost.</p>
-      <pre><code>${sanitize(curl)}</code></pre>
-    </section>
+        <p>Fetch the official menu for the selected tracked store and check the Box Combo cost.</p>
+        <pre><code>${sanitize(curl)}</code></pre>
+      </section>
+    </details>
+  `;
+}
+
+function canesBoxStoreSamplesMarkup(latest) {
+  const samples = Array.isArray(latest?.storeSamples) ? latest.storeSamples : [];
+  if (!samples.length) {
+    return '';
+  }
+  const rows = samples.map(sample => {
+    const safeUrl = safeStoreHttpUrl(sample.sourceUrl);
+    const nameHtml = safeUrl
+      ? `<a href="${sanitize(safeUrl)}" target="_blank" rel="noopener noreferrer">${sanitize(sample.restaurantName || sample.restaurantRef || 'Store')}</a>`
+      : sanitize(sample.restaurantName || sample.restaurantRef || 'Store');
+    const dist = sample.distanceMiles != null && Number.isFinite(Number(sample.distanceMiles))
+      ? `${Number(sample.distanceMiles).toFixed(1)} mi`
+      : '';
+    return `
+      <li class="canes-box-sample-item">
+        <div>
+          <strong>${nameHtml}</strong>
+          <span class="canes-box-kpi-sub">${sanitize([sample.address, dist].filter(Boolean).join(' · '))}</span>
+        </div>
+        <span class="canes-box-sample-price">${sanitize(formatUsd(sample.price))}</span>
+      </li>`;
+  }).join('');
+  return `
+    <div class="canes-box-samples">
+      <p class="profile-label">Sampled stores (${sanitize(samples.length)})</p>
+      <ul class="canes-box-sample-list">${rows}</ul>
+    </div>
   `;
 }
 
@@ -401,7 +589,10 @@ export function canesBoxMetroTrend(weeks, metroName) {
 }
 
 /** Render a focused metro trend panel from already-loaded history. */
-export function canesBoxMetroTrendMarkup(trend) {
+export function canesBoxMetroTrendMarkup(trend, {
+  nationalWeeks = [],
+  compareTrend = null,
+} = {}) {
   if (!trend?.metroName) {
     return '<p class="canes-box-empty">Select a metro from the latest samples to see its weekly trend.</p>';
   }
@@ -411,7 +602,17 @@ export function canesBoxMetroTrendMarkup(trend) {
   const monthTrend = trend.periodTrends?.monthOverMonth;
   const yearTrend = trend.periodTrends?.yearOverYear;
   const latest = trend.latest;
-  const chartMarkup = canesBoxChartMarkup(trend.weeks, `Weekly ${trend.metroName} Box Combo price`);
+  const sampleRange = Number(latest?.sampleCount || 0) > 1 && latest?.minPrice != null && latest?.maxPrice != null
+    ? ` (${latest.sampleCount} stores: ${formatUsd(latest.minPrice)}–${formatUsd(latest.maxPrice)})`
+    : '';
+  const chartMarkup = canesBoxChartMarkup(trend.weeks, `Weekly ${trend.metroName} Box Combo price`, {
+    primaryLabel: trend.metroName,
+    overlayWeeks: nationalWeeks,
+    overlayLabel: 'National avg',
+    compareWeeks: compareTrend?.weeks || [],
+    compareLabel: compareTrend?.metroName || '',
+    readoutTarget: 'metro',
+  });
   return `
     <div class="canes-box-metro-trend-summary">
       <div>
@@ -435,8 +636,10 @@ export function canesBoxMetroTrendMarkup(trend) {
         <strong class="${trendClass(yearTrend)}">${sanitize(yearTrend ? formatIndexTrend(yearTrend) : 'No YoY yet')}</strong>
       </div>
     </div>
-    <p class="canes-box-metro-trend-store">${sanitize(latest?.restaurantName || latest?.address || latest?.restaurantRef || '')}</p>
+    <p class="canes-box-metro-trend-store">${sanitize((latest?.restaurantName || latest?.address || latest?.restaurantRef || '') + sampleRange)}</p>
+    <div id="canesBoxMetroChartReadout" class="canes-box-chart-readout" aria-live="polite">Hover or focus a point for weekly details.</div>
     <div class="canes-box-chart canes-box-metro-chart">${chartMarkup}</div>
+    ${canesBoxStoreSamplesMarkup(latest)}
     ${canesBoxOfficialCurlMarkup(latest)}
   `;
 }
@@ -450,49 +653,184 @@ function trendClass(trend) {
 }
 
 /** Build latest per-metro table rows for the public tracker page. */
-export function canesBoxMetroRowsMarkup(latest, selectedMetro = '') {
-  const rows = latest?.metroPrices || [];
-  if (rows.length === 0) {
-    return '<tr><td colspan="5">No metro samples have been collected yet.</td></tr>';
+export function canesBoxMetroRowsMarkup(latest, selectedMetro = '', {
+  query = '',
+  sort = 'metro',
+} = {}) {
+  const sourceRows = latest?.metroPrices || [];
+  if (sourceRows.length === 0) {
+    return '<tr><td colspan="6">No metro samples have been collected yet.</td></tr>';
   }
-  return rows.map(row => `
+  const avg = latest?.averagePrice != null ? Number(latest.averagePrice) : null;
+  const rows = sortAndFilterMetroRows(sourceRows, { query, sort, averagePrice: avg });
+  if (rows.length === 0) {
+    return '<tr><td colspan="6">No metros matched your filter.</td></tr>';
+  }
+  const numericPrices = sourceRows
+    .filter(row => row?.price != null && !Number.isNaN(Number(row.price)))
+    .map(row => Number(row.price));
+  const minP = numericPrices.length ? Math.min(...numericPrices) : 0;
+  const maxP = numericPrices.length ? Math.max(...numericPrices) : 0;
+  const span = maxP - minP || 1;
+
+  return rows.map(row => {
+    const priceNum = row.price != null && !Number.isNaN(Number(row.price)) ? Number(row.price) : null;
+    const delta = avg !== null && priceNum !== null ? priceNum - avg : null;
+    const deltaClass = delta == null || Math.abs(delta) < 0.005
+      ? 'canes-box-index-neutral'
+      : delta > 0 ? 'canes-box-index-higher' : 'canes-box-index-lower';
+    const pct = priceNum !== null ? Math.max(8, Math.round(((priceNum - minP) / span) * 100)) : 0;
+    const sampleSub = Number(row.sampleCount || 0) > 1 && row.minPrice != null && row.maxPrice != null
+      ? `<span class="canes-box-sample-sub">${sanitize(row.sampleCount)} stores · ${sanitize(formatUsd(row.minPrice))}–${sanitize(formatUsd(row.maxPrice))}</span>`
+      : '';
+    return `
     <tr class="${normalizeMetroName(row.metroName) === normalizeMetroName(selectedMetro) ? 'canes-box-metro-row-selected' : ''}">
       <td>
         <button type="button" class="canes-box-metro-button" data-metro="${sanitize(row.metroName)}">
           ${sanitize(row.metroName)}
         </button>
+        ${sampleSub}
       </td>
       <td>${sanitize(row.restaurantName || row.address || row.restaurantRef)}</td>
-      <td>${sanitize(formatUsd(row.price))}</td>
+      <td>
+        <span class="canes-box-price-cell">
+          <span>${sanitize(formatUsd(row.price))}</span>
+          ${priceNum !== null ? `<span class="canes-box-rank-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
+        </span>
+      </td>
+      <td class="${deltaClass}">${sanitize(delta != null ? formatSignedUsd(delta) : '-')}</td>
       <td>${sanitize(row.sourceName || '-')}</td>
       <td>${sanitize(formatCollectedDate(row.collectedOn || row.sourceFetchedOn))}</td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function syncMetroUrlParam(metroName) {
+  if (!hasDocument || typeof window === 'undefined' || !window.history?.replaceState) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  if (metroName) {
+    url.searchParams.set('metro', metroName);
+  } else {
+    url.searchParams.delete('metro');
+  }
+  window.history.replaceState(null, '', url.toString());
+}
+
+function populateCompareOptions(latest) {
+  if (!compareSelect) {
+    return;
+  }
+  const metros = (latest?.metroPrices || [])
+    .map(row => row?.metroName)
+    .filter(name => name && normalizeMetroName(name) !== normalizeMetroName(selectedMetroName))
+    .sort((a, b) => a.localeCompare(b));
+  const options = ['<option value="">None</option>']
+    .concat(metros.map(name => `<option value="${sanitize(name)}"${normalizeMetroName(name) === normalizeMetroName(compareMetroName) ? ' selected' : ''}>${sanitize(name)}</option>`));
+  compareSelect.innerHTML = options.join('');
+}
+
+function renderLocalComparison() {
+  if (!localPriceResult || !localPriceInput) {
+    return;
+  }
+  const raw = localPriceInput.value;
+  if (!String(raw || '').trim()) {
+    localPriceResult.textContent = 'Enter your local pre-tax Box Combo price to compare against the latest index.';
+    return;
+  }
+  const comparison = compareLocalBoxPrice(raw, currentHistory.latest);
+  if (!comparison) {
+    localPriceResult.textContent = 'Enter a valid dollar amount (for example 13.49).';
+    return;
+  }
+  const parts = [`Your price: ${formatUsd(comparison.price)}.`];
+  if (comparison.deltaAvg != null) {
+    const pct = comparison.deltaAvgPct != null ? ` (${comparison.deltaAvgPct > 0 ? '+' : ''}${comparison.deltaAvgPct.toFixed(1)}%)` : '';
+    parts.push(`${formatSignedUsd(comparison.deltaAvg)}${pct} vs. national average.`);
+  }
+  if (comparison.rank != null && comparison.totalMetros > 0) {
+    parts.push(`Ranks #${comparison.rank} cheapest of ${comparison.totalMetros} metros.`);
+  }
+  if (comparison.deltaCheapest != null && comparison.deltaPriciest != null) {
+    parts.push(`${formatSignedUsd(comparison.deltaCheapest)} vs. cheapest · ${formatSignedUsd(comparison.deltaPriciest)} vs. priciest.`);
+  }
+  localPriceResult.textContent = parts.join(' ');
+}
+
+function renderNationalChart() {
+  if (!chart) {
+    return;
+  }
+  const visibleWeeks = filterWeeksByRange(currentHistory.weeks || [], activeRange);
+  chart.innerHTML = canesBoxChartMarkup(visibleWeeks, 'Weekly average Box Combo price', {
+    primaryLabel: 'National avg',
+    readoutTarget: 'national',
+  });
 }
 
 function renderMetroTrend() {
   if (!metroTrendPanel) {
     return;
   }
-  metroTrendPanel.innerHTML = canesBoxMetroTrendMarkup(canesBoxMetroTrend(currentHistory.weeks || [], selectedMetroName));
+  const allWeeks = currentHistory.weeks || [];
+  const visibleWeeks = filterWeeksByRange(allWeeks, activeRange);
+  const trend = canesBoxMetroTrend(visibleWeeks, selectedMetroName);
+  const compareTrend = compareMetroName && normalizeMetroName(compareMetroName) !== normalizeMetroName(selectedMetroName)
+    ? canesBoxMetroTrend(visibleWeeks, compareMetroName)
+    : null;
+  metroTrendPanel.innerHTML = canesBoxMetroTrendMarkup(trend, {
+    nationalWeeks: visibleWeeks,
+    compareTrend,
+  });
+  populateCompareOptions(currentHistory.latest);
 }
 
 function renderMetroRows(latest) {
   if (!metroRows) {
     return;
   }
-  metroRows.innerHTML = canesBoxMetroRowsMarkup(latest, selectedMetroName);
+  metroRows.innerHTML = canesBoxMetroRowsMarkup(latest, selectedMetroName, {
+    query: tableQuery,
+    sort: tableSort,
+  });
+}
+
+function selectMetro(name, { updateUrl = true } = {}) {
+  selectedMetroName = name || '';
+  if (normalizeMetroName(compareMetroName) === normalizeMetroName(selectedMetroName)) {
+    compareMetroName = '';
+  }
+  if (updateUrl) {
+    syncMetroUrlParam(selectedMetroName);
+  }
+  renderMetroTrend();
+  renderMetroRows(currentHistory.latest);
 }
 
 function renderHistory(history) {
   currentHistory = history || { latest: null, weeks: [] };
-  renderIndex(history?.weeks || []);
-  renderLatest(history?.latest);
-  if (chart) {
-    chart.innerHTML = canesBoxChartMarkup(history?.weeks || []);
+  const weeks = currentHistory.weeks || [];
+  renderIndex(weeks);
+  renderLatest(currentHistory.latest);
+  renderMarketSummary(currentHistory.latest, weeks);
+  if (!selectedMetroName) {
+    const requested = hasDocument && typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('metro')
+      : '';
+    const rows = currentHistory.latest?.metroPrices || [];
+    const matched = requested
+      ? rows.find(row => normalizeMetroName(row.metroName) === normalizeMetroName(requested))
+      : null;
+    const firstVerified = rows.find(isVerifiedMetroPrice) || rows[0] || null;
+    selectedMetroName = matched?.metroName || firstVerified?.metroName || '';
   }
+  renderNationalChart();
   renderMetroTrend();
-  renderMetroRows(history?.latest);
+  renderMetroRows(currentHistory.latest);
+  renderLocalComparison();
 }
 
 async function loadHistory() {
@@ -505,16 +843,91 @@ async function loadHistory() {
   }
 }
 
+function updateChartReadout(event) {
+  const point = event.target.closest?.('.canes-box-chart-point');
+  if (!point) {
+    return;
+  }
+  const detail = point.getAttribute('data-detail');
+  if (!detail) {
+    return;
+  }
+  const target = point.getAttribute('data-readout-target') === 'metro'
+    ? document.getElementById('canesBoxMetroChartReadout')
+    : chartTooltip;
+  if (target) {
+    target.textContent = detail;
+  }
+}
+
+function exportCsv() {
+  if (!hasDocument) {
+    return;
+  }
+  const csv = buildCanesBoxCsv(currentHistory);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'canes-box-index.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 if (hasDocument) {
   loadHistory();
   metroRows?.addEventListener('click', event => {
     const button = event.target.closest?.('.canes-box-metro-button');
+    if (button) {
+      selectMetro(button.dataset.metro || '');
+    }
+  });
+  marketSummaryEl?.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-jump-metro]');
+    if (button) {
+      selectMetro(button.dataset.jumpMetro || '');
+      metroTrendPanel?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+  rangeGroup?.addEventListener('click', event => {
+    const button = event.target.closest?.('.canes-box-range-btn');
     if (!button) {
       return;
     }
-    selectedMetroName = button.dataset.metro || '';
+    activeRange = button.dataset.range || 'all';
+    rangeGroup.querySelectorAll('.canes-box-range-btn').forEach(pill => {
+      const selected = pill === button;
+      pill.classList.toggle('is-active', selected);
+      pill.setAttribute('aria-pressed', String(selected));
+    });
+    renderNationalChart();
     renderMetroTrend();
+  });
+  compareSelect?.addEventListener('change', () => {
+    compareMetroName = compareSelect.value || '';
+    renderMetroTrend();
+  });
+  metroSearchInput?.addEventListener('input', () => {
+    tableQuery = metroSearchInput.value || '';
     renderMetroRows(currentHistory.latest);
   });
+  metroSortSelect?.addEventListener('change', () => {
+    tableSort = metroSortSelect.value || 'metro';
+    renderMetroRows(currentHistory.latest);
+  });
+  localPriceInput?.addEventListener('input', renderLocalComparison);
+  localPriceClear?.addEventListener('click', () => {
+    if (localPriceInput) {
+      localPriceInput.value = '';
+    }
+    renderLocalComparison();
+  });
+  exportCsvBtn?.addEventListener('click', exportCsv);
+  chart?.addEventListener('mouseover', updateChartReadout);
+  chart?.addEventListener('focusin', updateChartReadout);
+  metroTrendPanel?.addEventListener('mouseover', updateChartReadout);
+  metroTrendPanel?.addEventListener('focusin', updateChartReadout);
   bindCanesBoxCurlCopyControl({ panel: metroTrendPanel });
 }

@@ -173,6 +173,7 @@ class OfficialCanesBoxPriceClientTest {
       var properties = new CanesBoxTrackerProperties();
       properties.setGraphQlUrl("http://localhost:" + server.getAddress().getPort() + "/graphql");
       properties.setItemName("The Box Combo");
+      properties.setOfficialSamplesPerMetro(1);
       var target = new CanesBoxTrackerProperties.MetroTarget();
       target.setMetroName("Austin-Round Rock");
       target.setCity("Austin");
@@ -195,6 +196,109 @@ class OfficialCanesBoxPriceClientTest {
       assertEquals("20 Astor Place, Austin, TX 78701", result.getAddress());
       assertEquals("https://order.raisingcanes.com/location/raising-canes-879/menu", result.getSourceUrl());
       assertNotNull(result.getRawResponseHash());
+      assertEquals(1, result.getSampleCount());
+      assertEquals(new BigDecimal("14.99"), result.getMinPrice());
+      assertEquals(new BigDecimal("14.99"), result.getMaxPrice());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void fetchBoxComboPriceAveragesMultipleStoresInMetroAndRecordsStoreSamples() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress(0), 0);
+    server.createContext("/graphql", exchange -> {
+      var requestBody = new String(exchange.getRequestBody().readAllBytes());
+      String body;
+      if (requestBody.contains("\"operationName\":\"Restaurants\"")) {
+        body = """
+            {
+              "data": {
+                "restaurants": [
+                  {
+                    "id": 201800,
+                    "slug": "raising-canes-800",
+                    "extRef": "0800",
+                    "name": "Raising Cane's #800",
+                    "streetAddress": "100 First St",
+                    "city": "Austin",
+                    "state": "TX",
+                    "zip": "78701",
+                    "distance": 1.2,
+                    "supportsOnlineOrdering": true
+                  },
+                  {
+                    "id": 201801,
+                    "slug": "raising-canes-801",
+                    "extRef": "0801",
+                    "name": "Raising Cane's #801",
+                    "streetAddress": "200 Second St",
+                    "city": "Austin",
+                    "state": "TX",
+                    "zip": "78702",
+                    "distance": 2.4,
+                    "supportsOnlineOrdering": true
+                  },
+                  {
+                    "id": 201802,
+                    "slug": "raising-canes-802",
+                    "extRef": "0802",
+                    "name": "Raising Cane's #802",
+                    "streetAddress": "300 Third St",
+                    "city": "Austin",
+                    "state": "TX",
+                    "zip": "78703",
+                    "distance": 4.1,
+                    "supportsOnlineOrdering": true
+                  }
+                ]
+              }
+            }
+            """;
+      } else if (requestBody.contains("\"id\":201800")) {
+        body = """
+            {"data":{"restaurant":{"id":201800,"slug":"raising-canes-800","menu":{"categories":[{"products":[{"name":"The Box Combo","cost":1299}]}]}}}}
+            """;
+      } else if (requestBody.contains("\"id\":201801")) {
+        body = "{\"errors\":[{\"message\":\"store unavailable\"}]}";
+      } else if (requestBody.contains("\"id\":201802")) {
+        body = """
+            {"data":{"restaurant":{"id":201802,"slug":"raising-canes-802","menu":{"categories":[{"products":[{"name":"The Box Combo","cost":1350}]}]}}}}
+            """;
+      } else {
+        body = "{\"errors\":[{\"message\":\"unexpected\"}]}";
+      }
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, body.getBytes().length);
+      exchange.getResponseBody().write(body.getBytes());
+      exchange.close();
+    });
+    server.start();
+    try {
+      var properties = new CanesBoxTrackerProperties();
+      properties.setGraphQlUrl("http://localhost:" + server.getAddress().getPort() + "/graphql");
+      properties.setItemName("The Box Combo");
+      properties.setOfficialSamplesPerMetro(3);
+      var target = new CanesBoxTrackerProperties.MetroTarget();
+      target.setMetroName("Austin-Round Rock");
+      target.setCity("Austin");
+      target.setState("TX");
+      target.setLatitude(30.2672);
+      target.setLongitude(-97.7431);
+      var client = new OfficialCanesBoxPriceClient(new ObjectMapper(), properties, Clock.systemUTC());
+
+      var result = client.fetchBoxComboPrice(target);
+
+      assertEquals("SUCCESS", result.getStatus());
+      // (12.99 + 13.50) / 2 = 13.245 -> 13.25 HALF_UP
+      assertEquals(new BigDecimal("13.25"), result.getPrice());
+      assertEquals(new BigDecimal("12.99"), result.getMinPrice());
+      assertEquals(new BigDecimal("13.50"), result.getMaxPrice());
+      assertEquals(2, result.getSampleCount());
+      assertEquals(2, result.getStoreSamples().size());
+      assertEquals("raising-canes-800", result.getRestaurantRef());
+      assertEquals("raising-canes-800", result.getStoreSamples().get(0).restaurantRef());
+      assertEquals("raising-canes-802", result.getStoreSamples().get(1).restaurantRef());
     } finally {
       server.stop(0);
     }

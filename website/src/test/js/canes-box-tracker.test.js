@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildCanesBoxCsv,
   canesBoxChartMarkup,
   canesBoxChartPoints,
   canesBoxIndexTrend,
+  canesBoxMarketSummary,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
   canesBoxMetroTrend,
@@ -12,10 +14,13 @@ import {
   canesBoxMetroTrendMarkup,
   canesBoxOfficialApiCurl,
   bindCanesBoxCurlCopyControl,
+  compareLocalBoxPrice,
+  filterWeeksByRange,
   formatCollectedDate,
   formatQualityStatus,
   formatIndexTrend,
-  formatUsd
+  formatUsd,
+  sortAndFilterMetroRows,
 } from '../../main/resources/static/js/canes-box-tracker.js';
 
 test('formatUsd renders prices and empty state labels', () => {
@@ -299,6 +304,127 @@ test('canesBoxMetroTrendMarkup renders metro-only trend content', () => {
   assert.match(markup, /Weekly Austin Box Combo price/);
   assert.match(markup, /Verify with official API/);
   assert.match(markup, /raising-canes-140/);
+});
+
+test('filterWeeksByRange filters trailing windows accurately', () => {
+  const weeks = [
+    { weekStartDate: '2025-01-06', averagePrice: 11.5 },
+    { weekStartDate: '2026-01-05', averagePrice: 12.0 },
+    { weekStartDate: '2026-04-06', averagePrice: 12.5 },
+    { weekStartDate: '2026-06-08', averagePrice: 13.0 },
+  ];
+  assert.deepEqual(filterWeeksByRange(weeks, '3m').map(w => w.weekStartDate), ['2026-04-06', '2026-06-08']);
+  assert.deepEqual(filterWeeksByRange(weeks, '6m').map(w => w.weekStartDate), ['2026-01-05', '2026-04-06', '2026-06-08']);
+  assert.equal(filterWeeksByRange(weeks, 'all').length, 4);
+});
+
+test('canesBoxMarketSummary computes cheapest, priciest, spread, median, ATH, ATL, streak, and samples', () => {
+  const latest = {
+    averagePrice: 13.0,
+    metroPrices: [
+      { metroName: 'Houston', price: 11.99, status: 'SUCCESS', sampleCount: 3 },
+      { metroName: 'Austin', price: 13.00, status: 'SUCCESS', sampleCount: 2 },
+      { metroName: 'NYC', price: 15.99, status: 'SUCCESS', sampleCount: 1 },
+    ],
+  };
+  const weeks = [
+    { weekStartDate: '2026-05-04', averagePrice: 12.0 },
+    { weekStartDate: '2026-05-11', averagePrice: 12.5 },
+    { weekStartDate: '2026-05-18', averagePrice: 13.0 },
+  ];
+  const summary = canesBoxMarketSummary(latest, weeks);
+  assert.equal(summary.cheapest.metroName, 'Houston');
+  assert.equal(summary.priciest.metroName, 'NYC');
+  assert.equal(summary.spread, 4.0);
+  assert.equal(summary.median, 13.0);
+  assert.equal(summary.totalSamples, 6);
+  assert.equal(summary.allTimeLow.price, 12.0);
+  assert.equal(summary.allTimeHigh.price, 13.0);
+  assert.deepEqual(summary.streak, { direction: 'higher', weeks: 2 });
+});
+
+test('compareLocalBoxPrice computes rank and deltas cleanly', () => {
+  const latest = {
+    averagePrice: 13.0,
+    metroPrices: [
+      { metroName: 'Houston', price: 11.5, status: 'SUCCESS' },
+      { metroName: 'Austin', price: 13.0, status: 'SUCCESS' },
+      { metroName: 'NYC', price: 15.5, status: 'SUCCESS' },
+    ],
+  };
+  const result = compareLocalBoxPrice('12.50', latest);
+  assert.equal(result.price, 12.5);
+  assert.equal(result.rank, 2);
+  assert.equal(result.totalMetros, 3);
+  assert.equal(result.deltaAvg, -0.5);
+  assert.equal(compareLocalBoxPrice('abc', latest), null);
+});
+
+test('sortAndFilterMetroRows filters by query and sorts by price and vs-avg', () => {
+  const rows = [
+    { metroName: 'Austin', restaurantName: 'Main', price: 13.0 },
+    { metroName: 'Houston', restaurantName: 'West', price: 11.5 },
+    { metroName: 'NYC', restaurantName: 'Times Sq', price: 15.5 },
+  ];
+  assert.deepEqual(sortAndFilterMetroRows(rows, { query: 'times' }).map(r => r.metroName), ['NYC']);
+  assert.deepEqual(sortAndFilterMetroRows(rows, { sort: 'price-asc' }).map(r => r.metroName), ['Houston', 'Austin', 'NYC']);
+  assert.deepEqual(sortAndFilterMetroRows(rows, { sort: 'price-desc' }).map(r => r.metroName), ['NYC', 'Austin', 'Houston']);
+  assert.deepEqual(sortAndFilterMetroRows(rows, { sort: 'vs-avg', averagePrice: 13.0 }).map(r => r.metroName), ['NYC', 'Austin', 'Houston']);
+});
+
+test('buildCanesBoxCsv escapes quotes and neutralizes spreadsheet formula prefixes', () => {
+  const csv = buildCanesBoxCsv({
+    weeks: [{
+      weekStartDate: '2026-06-08',
+      metroPrices: [{
+        metroName: '=EVIL()',
+        restaurantName: 'Store, "One"',
+        price: 13.25,
+        minPrice: 12.99,
+        maxPrice: 13.50,
+        sampleCount: 2,
+        sourceName: 'OFFICIAL_API',
+        collectedOn: '2026-06-08T12:00:00Z',
+      }],
+    }],
+  });
+  const lines = csv.split('\n');
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /'=EVIL\(\)/);
+  assert.match(lines[1], /"Store, ""One"""/);
+});
+
+test('canesBoxMetroTrendMarkup renders per-store breakdown and collapsible curl safely', () => {
+  const markup = canesBoxMetroTrendMarkup({
+    metroName: 'Austin',
+    latest: {
+      weekStartDate: '2026-06-08',
+      price: 13.25,
+      minPrice: 12.99,
+      maxPrice: 13.50,
+      sampleCount: 2,
+      restaurantName: 'Raising Cane\'s #800',
+      restaurantRef: 'raising-canes-800',
+      storeSamples: [
+        { restaurantRef: 'raising-canes-800', restaurantName: 'Store 800', address: '100 First', price: 12.99, distanceMiles: 1.2, sourceUrl: 'https://order.raisingcanes.com/location/raising-canes-800/menu' },
+        { restaurantRef: 'raising-canes-801', restaurantName: 'Store 801', address: '200 Second', price: 13.50, distanceMiles: 2.5, sourceUrl: 'javascript:alert(1)' },
+      ],
+    },
+    periodTrends: {},
+    weeks: [
+      { weekStartDate: '2026-06-01', averagePrice: 12.99, price: 12.99 },
+      { weekStartDate: '2026-06-08', averagePrice: 13.25, price: 13.25 },
+    ],
+  }, {
+    nationalWeeks: [
+      { weekStartDate: '2026-06-01', averagePrice: 12.50 },
+      { weekStartDate: '2026-06-08', averagePrice: 12.75 },
+    ],
+  });
+  assert.match(markup, /Sampled stores \(2\)/);
+  assert.match(markup, /<details class="canes-box-curl-details">/);
+  assert.match(markup, /canes-box-chart-baseline/);
+  assert.doesNotMatch(markup, /javascript:alert/);
 });
 
 function fakeCurlCopyPanel(button) {
