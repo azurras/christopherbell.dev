@@ -171,10 +171,7 @@ function updateMessagesStreamStatus(pill, state) {
   if (!pill) {
     return;
   }
-  if (state === 'connected') {
-    pill.textContent = 'Live';
-    pill.className = 'stream-status-pill is-live';
-  } else if (state === 'reconnecting') {
+  if (state === 'reconnecting') {
     pill.textContent = 'Reconnecting';
     pill.className = 'stream-status-pill is-reconnecting';
   } else {

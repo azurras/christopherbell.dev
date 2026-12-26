@@ -1,7 +1,5 @@
 @import url("/webjars/bootstrap/5.3.8/css/bootstrap.min.css");
 
-@import url("https://maxcdn.bootstrapcdn.com/font-awesome/4.4.0/css/font-awesome.min.css");
-
 :root {
     color-scheme: dark;
     --cb-bg: #0f1115;
@@ -521,6 +519,12 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 .notification-btn:focus-visible {
     background-color: var(--cb-surface-subtle);
     border-color: var(--cb-ink-muted);
+}
+
+.nav-bell-icon {
+    width: 1rem;
+    height: 1rem;
+    display: block;
 }
 
 .notification-badge {

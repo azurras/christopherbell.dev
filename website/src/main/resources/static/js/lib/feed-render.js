@@ -735,9 +735,10 @@ export function createFeedItem(post, ctx) {
   // Make the whole item (except action bar and existing links/buttons) navigate to the post
   item.addEventListener('click', (e) => {
     const target = e.target;
-    // Ignore clicks on bottom actions, menus, composers or any anchor/button
+    // Ignore clicks on bottom actions, menus, composers, inline editors, or any anchor/button
     if (target.closest('.post-actions') || target.closest('.post-menu') ||
-        target.closest('.reply-composer') || target.closest('a') || target.closest('button')) {
+        target.closest('.reply-composer') || target.closest('.post-edit-form') ||
+        target.closest('.post-delete-confirm') || target.closest('a') || target.closest('button')) {
       return;
     }
     window.location.href = `/p/${encodeURIComponent(post.id)}`;
@@ -923,36 +924,197 @@ export function createFeedItem(post, ctx) {
         alert(error.message || 'Could not share this post.');
       }
     });
+    const closeInlinePanels = () => {
+      item.querySelector('.post-edit-form')?.remove();
+      item.querySelector('.post-delete-confirm')?.remove();
+      item.querySelector('.post-text-wrap')?.classList.remove('d-none');
+      item.querySelector('.post-expand-btn')?.classList.remove('d-none');
+    };
     const del = item.querySelector('.post-delete-btn');
-    del?.addEventListener('click', async (e) => {
+    del?.addEventListener('click', (e) => {
       e.stopPropagation();
       menu.classList.add('d-none');
-      if (!confirm('Delete this post?')) {
+      if (item.querySelector('.post-delete-confirm')) {
         return;
       }
-      try {
-        await ctx.onDelete(post.id);
-        item.remove();
-      } catch (err) {
-        alert(err.message);
-      }
+      closeInlinePanels();
+      const bar = document.createElement('div');
+      bar.className = 'post-delete-confirm';
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'Confirm post deletion');
+
+      const promptLabel = document.createElement('span');
+      promptLabel.className = 'post-delete-confirm-label';
+      promptLabel.textContent = 'Delete this post?';
+
+      const errorEl = document.createElement('span');
+      errorEl.className = 'post-edit-error d-none';
+      errorEl.setAttribute('role', 'alert');
+
+      const btnGroup = document.createElement('div');
+      btnGroup.className = 'd-flex gap-2';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-sm btn-outline-secondary post-delete-cancel';
+      cancelBtn.textContent = 'Cancel';
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'btn btn-sm btn-outline-danger post-delete-confirm-btn';
+      confirmBtn.textContent = 'Delete';
+
+      cancelBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        bar.remove();
+      });
+      confirmBtn.addEventListener('click', async (evt) => {
+        evt.stopPropagation();
+        errorEl.classList.add('d-none');
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        try {
+          await ctx.onDelete(post.id);
+          item.remove();
+        } catch (err) {
+          errorEl.textContent = err?.message || 'Could not delete post.';
+          errorEl.classList.remove('d-none');
+          confirmBtn.disabled = false;
+          cancelBtn.disabled = false;
+        }
+      });
+
+      btnGroup.append(cancelBtn, confirmBtn);
+      bar.append(promptLabel, errorEl, btnGroup);
+      const actions = item.querySelector('.post-actions');
+      actions?.parentElement?.insertBefore(bar, actions);
     });
     const edit = item.querySelector('.post-edit-btn');
-    edit?.addEventListener('click', async (e) => {
+    edit?.addEventListener('click', (e) => {
       e.stopPropagation();
       menu.classList.add('d-none');
-      const nextText = window.prompt('Edit post', post.text || '');
-      if (nextText === null || nextText.trim() === post.text) {
+      if (item.querySelector('.post-edit-form')) {
         return;
       }
-      try {
+      closeInlinePanels();
+      const textWrap = item.querySelector('.post-text-wrap');
+      const expandButton = item.querySelector('.post-expand-btn');
+      textWrap?.classList.add('d-none');
+      expandButton?.classList.add('d-none');
+
+      const form = document.createElement('div');
+      form.className = 'post-edit-form';
+
+      const textarea = document.createElement('textarea');
+      textarea.className = 'form-control post-edit-text';
+      textarea.rows = 3;
+      textarea.maxLength = 280;
+      textarea.setAttribute('aria-label', 'Edit post text');
+      textarea.value = post.text || '';
+
+      const errorEl = document.createElement('p');
+      errorEl.className = 'post-edit-error d-none';
+      errorEl.setAttribute('role', 'alert');
+
+      const footer = document.createElement('div');
+      footer.className = 'post-edit-actions';
+
+      const counter = document.createElement('small');
+      counter.className = 'composer-count';
+      counter.textContent = `${textarea.value.length} / 280`;
+
+      const btnGroup = document.createElement('div');
+      btnGroup.className = 'd-flex gap-2';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-sm btn-outline-secondary post-edit-cancel';
+      cancelBtn.textContent = 'Cancel';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn-sm btn-dark post-edit-save';
+      saveBtn.textContent = 'Save';
+
+      const closeEditor = () => {
+        form.remove();
+        textWrap?.classList.remove('d-none');
+        expandButton?.classList.remove('d-none');
+      };
+
+      const saveEdit = async () => {
+        const nextText = textarea.value.trim();
+        if (!nextText) {
+          errorEl.textContent = 'Post text cannot be empty.';
+          errorEl.classList.remove('d-none');
+          return;
+        }
+        if (nextText === (post.text || '')) {
+          closeEditor();
+          return;
+        }
+        errorEl.classList.add('d-none');
+        saveBtn.disabled = true;
+        cancelBtn.disabled = true;
         edit.disabled = true;
-        await ctx.onEdit(post.id, nextText.trim());
-        window.location.reload();
-      } catch (err) {
-        edit.disabled = false;
-        alert(err.message);
-      }
+        try {
+          const updated = await ctx.onEdit(post.id, nextText);
+          post.text = updated?.text ?? nextText;
+          post.editedOn = updated?.editedOn ?? post.editedOn ?? new Date().toISOString();
+          const bodyEl = item.querySelector('.post-text');
+          if (bodyEl) {
+            appendTextWithMentionLinks(bodyEl, post.text);
+          }
+          const chipsEl = item.querySelector('.post-chips');
+          if (chipsEl) {
+            chipsEl.innerHTML = postStatusChips(post, !!post.liked);
+          }
+          if (textWrap && post.text.length <= COLLAPSE_AT) {
+            textWrap.classList.remove('is-collapsed');
+            expandButton?.remove();
+          }
+          form.remove();
+          textWrap?.classList.remove('d-none');
+          if (post.text.length > COLLAPSE_AT) {
+            expandButton?.classList.remove('d-none');
+          }
+        } catch (err) {
+          errorEl.textContent = err?.message || 'Could not update post.';
+          errorEl.classList.remove('d-none');
+        } finally {
+          saveBtn.disabled = false;
+          cancelBtn.disabled = false;
+          edit.disabled = false;
+        }
+      };
+
+      textarea.addEventListener('input', () => {
+        counter.textContent = `${textarea.value.length} / 280`;
+      });
+      textarea.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Escape') {
+          evt.preventDefault();
+          evt.stopPropagation();
+          closeEditor();
+        } else if ((evt.metaKey || evt.ctrlKey) && evt.key === 'Enter') {
+          evt.preventDefault();
+          void saveEdit();
+        }
+      });
+      cancelBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        closeEditor();
+      });
+      saveBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        void saveEdit();
+      });
+
+      btnGroup.append(cancelBtn, saveBtn);
+      footer.append(counter, btnGroup);
+      form.append(textarea, errorEl, footer);
+      textWrap?.parentElement?.insertBefore(form, textWrap.nextSibling);
+      setTimeout(() => textarea.focus(), 0);
     });
     const hideThreadBtn = item.querySelector('.post-hide-thread-btn');
     hideThreadBtn?.addEventListener('click', async (e) => {
