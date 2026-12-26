@@ -16,3 +16,34 @@ test('URL punctuation trimming removes every trailing sentence delimiter', () =>
     'https://example.com/path');
   assert.equal(util.trimUrlPunctuation(null), '');
 });
+
+test('appendTextWithMentionLinks allows valid http(s) URLs and keeps credentialed URLs as text', () => {
+  const previousDocument = globalThis.document;
+  const appended = [];
+  const container = {
+    textContent: '',
+    appendChild(node) {
+      appended.push(node);
+    },
+  };
+  globalThis.document = {
+    createTextNode: text => ({ type: 'text', textContent: text }),
+    createElement: tag => ({ type: tag, href: '', className: '', target: '', rel: '', textContent: '' }),
+  };
+
+  try {
+    util.appendTextWithMentionLinks(container, 'See https://example.com/ok and https://user:pass@example.com/no');
+    const links = appended.filter(node => node.type === 'a');
+    const texts = appended.filter(node => node.type === 'text').map(node => node.textContent).join('');
+
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, 'https://example.com/ok');
+    assert.match(texts, /https:\/\/user:pass@example\.com\/no/);
+  } finally {
+    if (previousDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = previousDocument;
+    }
+  }
+});

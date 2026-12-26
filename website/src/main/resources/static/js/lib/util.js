@@ -220,7 +220,13 @@ export function appendTextWithMentionLinks(container, text) {
       link.className = 'mention-link';
       link.textContent = `@${linkMatch.username}`;
     } else {
-      link.href = linkMatch.url;
+      const safeHref = safeHttpUrl(linkMatch.url);
+      if (!safeHref) {
+        container.appendChild(document.createTextNode(linkMatch.url));
+        lastIndex = linkMatch.end;
+        continue;
+      }
+      link.href = safeHref;
       link.className = 'text-link';
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -232,6 +238,19 @@ export function appendTextWithMentionLinks(container, text) {
 
   if (lastIndex < value.length) {
     container.appendChild(document.createTextNode(value.slice(lastIndex)));
+  }
+}
+
+function safeHttpUrl(raw) {
+  try {
+    const parsed = new URL(String(raw ?? ''));
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      && !parsed.username
+      && !parsed.password
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
   }
 }
 

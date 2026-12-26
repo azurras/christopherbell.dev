@@ -96,7 +96,6 @@
     gap: 1rem;
     width: 100%;
     border: 1px solid var(--cb-border);
-    border-left: 4px solid transparent;
     border-radius: var(--cb-radius-sm);
     background: var(--cb-surface);
     color: var(--cb-ink);
@@ -106,13 +105,12 @@
 
 .notification-center-item:hover,
 .notification-center-item:focus-visible {
-    border-left-color: var(--cb-accent);
+    border-color: var(--cb-border-strong);
     background: var(--cb-surface-subtle);
 }
 
 .notification-center-item.unread {
     border-color: var(--cb-accent-border);
-    border-left-color: var(--cb-accent);
     background: var(--cb-accent-soft);
 }
 
@@ -171,8 +169,12 @@
 }
 
 .void-messages-container {
-    width: min(100% - 1.5rem, 1180px);
+    width: min(100% - 1.5rem, 1120px);
     margin: 0 auto;
+}
+
+.void-notifications-page .void-messages-container {
+    max-width: 760px;
 }
 
 .void-messages-header {
@@ -180,20 +182,19 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
-    border: 1px solid var(--cb-border);
-    border-radius: var(--cb-radius-md);
-    background: var(--cb-surface);
+    border: 0;
+    background: transparent;
     box-shadow: none;
     margin-bottom: 1rem;
-    padding: clamp(1rem, 2.5vw, 1.35rem);
+    padding: 0.25rem 0;
 }
 
 .void-messages-header h1 {
     color: var(--cb-ink);
-    font-size: clamp(1.75rem, 3.5vw, 2.35rem);
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.1;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
     margin: 0;
 }
 
@@ -212,10 +213,10 @@
 }
 
 .messages-panel {
-    border: 1px solid rgba(23, 32, 42, 0.12);
-    border-radius: 0.5rem;
-    background: rgba(22, 26, 32, 0.96);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--cb-border);
+    border-radius: var(--cb-radius-md);
+    background: var(--cb-surface);
+    box-shadow: none;
     padding: 1rem;
     min-width: 0;
 }
@@ -233,7 +234,8 @@
 
 .messages-panel-header h2 {
     color: var(--cb-ink);
-    font-weight: 900;
+    font-size: 1rem;
+    font-weight: 700;
     margin-bottom: 0;
     overflow-wrap: anywhere;
 }
@@ -278,9 +280,9 @@
     right: 0;
     left: 0;
     border: 1px solid var(--cb-border);
-    border-radius: 0.5rem;
+    border-radius: var(--cb-radius-sm);
     background: var(--cb-surface);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
     padding: 0.35rem;
 }
 
@@ -335,10 +337,9 @@
     align-items: center;
     width: 100%;
     border: 1px solid var(--cb-border);
-    border-left: 5px solid transparent;
-    border-radius: 0.5rem;
+    border-radius: var(--cb-radius-sm);
     background: var(--cb-surface-subtle);
-    padding: 0.75rem;
+    padding: 0.7rem;
     text-align: left;
     min-width: 0;
 }
@@ -346,18 +347,18 @@
 .conversation-row:hover,
 .conversation-row:focus-visible,
 .conversation-row.active {
-    border-left-color: var(--cb-accent);
+    border-color: var(--cb-accent-border);
     background: var(--cb-surface);
 }
 
 .conversation-row.is-unread {
-    border-left-color: var(--cb-danger);
-    background: var(--cb-danger-soft);
+    border-color: var(--cb-accent-border);
+    background: var(--cb-accent-soft);
 }
 
 .conversation-row.is-unread .conversation-main strong,
 .conversation-row.is-unread .conversation-main small {
-    font-weight: 900;
+    font-weight: 700;
 }
 
 .conversation-avatar {
@@ -429,7 +430,7 @@
 }
 
 .message-bubble-row.is-mine .message-bubble {
-    border-color: rgba(37, 58, 92, 0.22);
+    border-color: var(--cb-accent-border);
     background: var(--cb-accent-soft);
 }
 
@@ -532,7 +533,7 @@
 .void-messages-page .message-suggestions {
     border-color: var(--cb-border);
     background: var(--cb-surface);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
 }
 
 .void-messages-page .message-suggestion-option {
@@ -562,13 +563,12 @@
 .void-messages-page .conversation-row:hover,
 .void-messages-page .conversation-row:focus-visible,
 .void-messages-page .conversation-row.active {
-    border-left-color: var(--cb-accent);
+    border-color: var(--cb-accent-border);
     background: var(--cb-surface-subtle);
 }
 
 .void-messages-page .conversation-row.is-unread {
     border-color: var(--cb-accent-border);
-    border-left-color: var(--cb-accent);
     background: var(--cb-accent-soft);
     box-shadow: none;
 }
@@ -576,7 +576,7 @@
 .void-messages-page .conversation-row.is-unread:hover,
 .void-messages-page .conversation-row.is-unread:focus-visible,
 .void-messages-page .conversation-row.is-unread.active {
-    border-left-color: var(--cb-accent-hover);
+    border-color: var(--cb-accent);
     background: var(--cb-accent-soft);
 }
 

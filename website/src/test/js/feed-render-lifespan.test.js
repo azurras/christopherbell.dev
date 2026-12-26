@@ -426,3 +426,18 @@ test('createFeedItem omits duplicate Replies and Copy link buttons and keeps cor
     }
   }
 });
+
+test('main.css removes Font Awesome CDN import and nav.js renders inline SVG bell', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const mainCss = await readFile(new URL('../../main/resources/static/css/main.css', import.meta.url), 'utf8');
+  const navJs = await readFile(new URL('../../main/resources/static/js/components/nav.js', import.meta.url), 'utf8');
+  const feedRenderJs = await readFile(new URL('../../main/resources/static/js/lib/feed-render.js', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(mainCss, /maxcdn\.bootstrapcdn\.com|font-awesome/i);
+  assert.match(navJs, /class="nav-bell-icon"/);
+  assert.doesNotMatch(navJs, /fa-bell-o/);
+  assert.doesNotMatch(feedRenderJs, /window\.prompt\('Edit post'/);
+  assert.doesNotMatch(feedRenderJs, /confirm\('Delete this post\?'\)/);
+  assert.match(feedRenderJs, /post-edit-form/);
+  assert.match(feedRenderJs, /post-delete-confirm/);
+});
