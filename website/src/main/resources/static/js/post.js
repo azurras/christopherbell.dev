@@ -4,6 +4,7 @@ import { createFeedItem } from './lib/feed-render.js';
 import { makeRendererContext, canDeleteFor, canEditFor } from './lib/feed-context.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
+import { clearDraft, readDraft, saveDraft } from './lib/draft-storage.js';
 import { connectEventStream } from './lib/sse.js';
 import {
   replyIdsWithChildren,
@@ -25,6 +26,12 @@ let threadRefreshTimer = null;
 function getPostId() {
   const postPathMatch = location.pathname.match(/\/p\/(.+)$/);
   return postPathMatch ? decodeURIComponent(postPathMatch[1]) : null;
+}
+
+/** Build a post-scoped sessionStorage draft key, or an empty string for blank ids. */
+export function replyDraftKeyFor(postId) {
+  const trimmedPostId = typeof postId === 'string' ? postId.trim() : '';
+  return trimmedPostId ? `void:draft:reply:${trimmedPostId}` : '';
 }
 
 function setStatusPill(label, tone, visible = true) {
@@ -221,6 +228,13 @@ function showReplyComposer(viewer) {
   replyButton?.classList.remove('d-none');
   replyText?.removeAttribute('disabled');
   replyButton?.removeAttribute('disabled');
+  const replyDraftKey = replyDraftKeyFor(currentPostId);
+  if (replyDraftKey && replyText && !replyText.value) {
+    const savedDraft = readDraft(replyDraftKey);
+    if (savedDraft) {
+      replyText.value = savedDraft;
+    }
+  }
   if (meta) {
     meta.textContent = currentPost?.expiresOn
       ? 'Replies add 24 hours to the entire thread.'
@@ -247,6 +261,7 @@ async function submitReply(parentId) {
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ text, parentId })
     });
+    clearDraft(replyDraftKeyFor(parentId));
     window.location.reload();
   } catch (error) {
     if (alert) {
@@ -477,8 +492,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
   currentPostId = id;
+  const replyText = document.getElementById('replyText');
+  const replyDraftKey = replyDraftKeyFor(id);
+  replyText?.addEventListener('input', () => {
+    if (replyDraftKey) {
+      saveDraft(replyDraftKey, replyText.value || '');
+    }
+  });
   document.getElementById('replyBtn')?.addEventListener('click', () => submitReply(id));
-  document.getElementById('replyText')?.addEventListener('keydown', event => {
+  replyText?.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
       event.preventDefault();
       void submitReply(id);
