@@ -1043,6 +1043,9 @@ export function createFeedItem(post, ctx) {
       };
 
       const saveEdit = async () => {
+        if (saveBtn.disabled) {
+          return;
+        }
         const nextText = textarea.value.trim();
         if (!nextText) {
           errorEl.textContent = 'Post text cannot be empty.';
@@ -1059,8 +1062,11 @@ export function createFeedItem(post, ctx) {
         edit.disabled = true;
         try {
           const updated = await ctx.onEdit(post.id, nextText);
-          post.text = updated?.text ?? nextText;
-          post.editedOn = updated?.editedOn ?? post.editedOn ?? new Date().toISOString();
+          if (!updated || typeof updated.text !== 'string') {
+            throw new Error('Could not update post.');
+          }
+          post.text = updated.text;
+          post.editedOn = updated.editedOn ?? post.editedOn ?? new Date().toISOString();
           const bodyEl = item.querySelector('.post-text');
           if (bodyEl) {
             appendTextWithMentionLinks(bodyEl, post.text);
