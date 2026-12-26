@@ -731,7 +731,7 @@ class CanesBoxTrackerServiceTest {
 
   private static class StubCanesBoxPriceClient implements CanesBoxPriceClient {
     private final List<CanesBoxMetroPrice> prices;
-    private int index;
+    private final AtomicInteger index = new AtomicInteger();
 
     StubCanesBoxPriceClient(List<CanesBoxMetroPrice> prices) {
       this.prices = prices;
@@ -739,7 +739,10 @@ class CanesBoxTrackerServiceTest {
 
     @Override
     public CanesBoxMetroPrice fetchBoxComboPrice(CanesBoxTrackerProperties.MetroTarget target) {
-      return prices.get(index++);
+      return prices.stream()
+          .filter(price -> target.getMetroName().equals(price.getMetroName()))
+          .findFirst()
+          .orElseGet(() -> prices.get(index.getAndIncrement()));
     }
   }
 }
