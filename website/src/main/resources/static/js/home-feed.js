@@ -26,7 +26,23 @@ let ACTIVE_FILTER = 'all';
 let ACTIVE_SORT = 'newest';
 let feedLoadErrorMessage = null;
 let streamConnected = false;
+let pendingNewPosts = 0;
 let FEED_SHORTCUTS = null;
+
+/** Format the sticky Void new-posts pill label. */
+export function formatNewPostsLabel(count) {
+  const safeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  if (safeCount === 0) {
+    return 'New posts';
+  }
+  return safeCount === 1 ? '1 new post' : `${safeCount} new posts`;
+}
+
+/** Increment the pending banner count when an off-screen SSE post arrives. */
+export function nextPendingBannerCount(current, outcome) {
+  const safeCurrent = Number.isFinite(current) && current > 0 ? Math.floor(current) : 0;
+  return outcome?.showBanner ? safeCurrent + 1 : safeCurrent;
+}
 
 export function mergeFeedPageItems(existingItems, pageItems) {
   const existing = Array.isArray(existingItems) ? existingItems : [];
@@ -279,6 +295,7 @@ function optimisticPost(text) {
 async function reloadFeed() {
   FEED_ITEMS = [];
   LATEST_TS = null;
+  pendingNewPosts = 0;
   showSkeleton();
   SCROLLER?.loadInitial();
 }
@@ -328,6 +345,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showBtn = document.getElementById('showNewPostsBtn');
   if (showBtn) {
     showBtn.addEventListener('click', async () => {
+      pendingNewPosts = 0;
       if (banner) {
         banner.classList.add('d-none');
       }
@@ -427,6 +445,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       LATEST_TS = outcome.latestTs;
     }
     if (outcome.showBanner && banner) {
+      pendingNewPosts = nextPendingBannerCount(pendingNewPosts, outcome);
+      if (showBtn) {
+        showBtn.textContent = formatNewPostsLabel(pendingNewPosts);
+      }
       banner.classList.remove('d-none');
     }
   };
@@ -464,6 +486,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       const topTs = top.createdOn || top.lastUpdatedOn;
       if (LATEST_TS && new Date(topTs) > new Date(LATEST_TS)) {
         if (banner) {
+          if (showBtn) {
+            showBtn.textContent = formatNewPostsLabel(pendingNewPosts);
+          }
           banner.classList.remove('d-none');
         }
       }
