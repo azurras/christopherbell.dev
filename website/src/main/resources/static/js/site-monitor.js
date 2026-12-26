@@ -105,6 +105,9 @@ if (typeof document !== 'undefined') {
         return;
       }
     }
+    if (requestInFlight) {
+      return;
+    }
     void runWorkspaceRequest(() => fetchJson(action === 'delete' ? API.siteMonitor.site(siteId)
       : API.siteMonitor.action(siteId, action), { method: action === 'delete' ? 'DELETE' : 'POST' }),
     action === 'delete' ? 'Removing website…' : 'Checking configured pages. This can take up to 45 seconds…');

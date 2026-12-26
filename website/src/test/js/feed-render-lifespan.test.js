@@ -93,6 +93,23 @@ test('sharePost treats native share cancellation as a quiet outcome', async () =
   assert.equal(await sharePost('post-123', browser), 'cancelled');
 });
 
+test('sharePost falls back to promptFn when share and clipboard APIs are unavailable', async () => {
+  const calls = [];
+  const browser = { location: { origin: 'https://christopherbell.dev' }, navigator: {} };
+  const result = await sharePost('post-456', browser, async (opts) => {
+    calls.push(opts);
+    return opts.defaultValue;
+  });
+
+  assert.equal(result, 'prompted');
+  assert.deepEqual(calls, [{
+    title: 'Copy post link',
+    message: 'Copy this URL:',
+    defaultValue: 'https://christopherbell.dev/p/post-456',
+    confirmLabel: 'Done',
+  }]);
+});
+
 test('edited posts expose a clear status chip', () => {
   assert.match(postStatusChips({ editedOn: '2026-07-26T12:00:00Z' }, false), />Edited</);
   assert.doesNotMatch(postStatusChips({}, false), />Edited</);

@@ -171,3 +171,28 @@ test('promptDialog returns raw value on submit, null on cancel, and explicit but
   doc.getElementById('uiPromptCancelBtn').dispatch('click');
   assert.equal(await cancelPromise, null);
 });
+
+test('concurrent confirmDialog and promptDialog calls leave the active dialog intact', async () => {
+  const doc = createFakeDocument();
+  const firstConfirm = confirmDialog({ title: 'First', message: 'Keep me', doc });
+  const activeDialog = doc.getElementById('uiConfirmDialog');
+  const initialChildren = [...activeDialog.children];
+
+  assert.equal(await confirmDialog({ title: 'Second', message: 'Do not clobber', doc }), false);
+  assert.deepEqual(activeDialog.children, initialChildren);
+  assert.equal(activeDialog.children[0].textContent, 'First');
+
+  doc.getElementById('uiConfirmOkBtn').dispatch('click');
+  assert.equal(await firstConfirm, true);
+
+  const firstPrompt = promptDialog({ title: 'First prompt', defaultValue: 'alpha', doc });
+  const activePrompt = doc.getElementById('uiPromptDialog');
+  const promptChildren = [...activePrompt.children];
+
+  assert.equal(await promptDialog({ title: 'Second prompt', defaultValue: 'beta', doc }), null);
+  assert.deepEqual(activePrompt.children, promptChildren);
+  assert.equal(doc.getElementById('uiPromptInput').value, 'alpha');
+
+  doc.getElementById('uiPromptCancelBtn').dispatch('click');
+  assert.equal(await firstPrompt, null);
+});

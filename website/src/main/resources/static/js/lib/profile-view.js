@@ -60,6 +60,24 @@ export function filterProfilePosts(posts, tab = 'posts') {
   return items;
 }
 
+/** Compute updated Saved tab state after toggling a post's bookmark. */
+export function nextSavedStateAfterBookmarkChange({ items, nextCursor, postId, saved }) {
+  if (saved) {
+    return { items: null, nextCursor: null, shouldReload: false };
+  }
+  if (!Array.isArray(items)) {
+    return { items, nextCursor: nextCursor || null, shouldReload: false };
+  }
+  const hadNextCursor = Boolean(nextCursor);
+  const filtered = items.filter(item => item?.id !== postId);
+  const updatedCursor = postId === nextCursor ? (filtered.at(-1)?.id || null) : (nextCursor || null);
+  return {
+    items: filtered,
+    nextCursor: updatedCursor,
+    shouldReload: filtered.length === 0 && hadNextCursor,
+  };
+}
+
 /** Derive 1-2 uppercase avatar initials from account detail or username. */
 export function profileInitials(detail) {
   const fullName = [detail?.firstName, detail?.lastName].filter(Boolean).join(' ').trim();

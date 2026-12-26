@@ -75,7 +75,7 @@ export function showToast(message, {
 
 let activeDialogCount = 0;
 
-function runModalDialog(dialog, { doc, onSetup, resolveOnCancel }) {
+function runModalDialog(dialog, { doc, onSetup, afterOpen = null, resolveOnCancel }) {
   return new Promise((resolve) => {
     if (activeDialogCount > 0 || dialog.open) {
       resolve(resolveOnCancel);
@@ -104,9 +104,19 @@ function runModalDialog(dialog, { doc, onSetup, resolveOnCancel }) {
       finish(resolveOnCancel);
     };
     const onBackdropClick = (event) => {
-      if (event.target === dialog) {
-        finish(resolveOnCancel);
+      if (event.target !== dialog) {
+        return;
       }
+      if (typeof dialog.getBoundingClientRect === 'function'
+          && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+        const rect = dialog.getBoundingClientRect();
+        const inside = event.clientX >= rect.left && event.clientX <= rect.right
+          && event.clientY >= rect.top && event.clientY <= rect.bottom;
+        if (inside) {
+          return;
+        }
+      }
+      finish(resolveOnCancel);
     };
 
     const extraCleanups = onSetup(finish) || [];
@@ -120,10 +130,15 @@ function runModalDialog(dialog, { doc, onSetup, resolveOnCancel }) {
 
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('click', onBackdropClick);
-    if (typeof dialog.showModal === 'function') {
-      dialog.showModal();
-    } else {
-      dialog.setAttribute('open', '');
+    try {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      afterOpen?.();
+    } catch {
+      finish(resolveOnCancel);
     }
   });
 }
@@ -148,7 +163,7 @@ export function confirmDialog({
   danger = false,
   doc = typeof document === 'object' ? document : null,
 } = {}) {
-  if (!hasDom(doc)) {
+  if (!hasDom(doc) || activeDialogCount > 0 || doc.getElementById('uiConfirmDialog')?.open) {
     return Promise.resolve(false);
   }
   const dialog = getOrCreateDialog(doc, 'uiConfirmDialog');
@@ -209,7 +224,7 @@ export function promptDialog({
   maxLength = 500,
   doc = typeof document === 'object' ? document : null,
 } = {}) {
-  if (!hasDom(doc)) {
+  if (!hasDom(doc) || activeDialogCount > 0 || doc.getElementById('uiPromptDialog')?.open) {
     return Promise.resolve(null);
   }
   const dialog = getOrCreateDialog(doc, 'uiPromptDialog');
@@ -271,12 +286,14 @@ export function promptDialog({
       };
       cancelBtn.addEventListener('click', onCancelClick);
       form.addEventListener('submit', onSubmit);
-      input.focus?.();
-      input.select?.();
       return [
         () => cancelBtn.removeEventListener('click', onCancelClick),
         () => form.removeEventListener('submit', onSubmit),
       ];
+    },
+    afterOpen: () => {
+      input.focus?.();
+      input.select?.();
     },
   });
 }
