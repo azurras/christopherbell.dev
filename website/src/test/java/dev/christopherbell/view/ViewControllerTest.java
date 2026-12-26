@@ -159,6 +159,10 @@ public class ViewControllerTest {
         .andExpect(content().string(not(containsString("href=\"/command-center\""))))
         .andExpect(content().string(not(containsString("href=\"/shared\""))))
         .andExpect(content().string(not(containsString("href=\"/music\""))))
+        .andExpect(content().string(not(containsString("Small tools"))))
+        .andExpect(content().string(not(containsString("home-tool-description"))))
+        .andExpect(content().string(not(containsString("when nobody can decide"))))
+        .andExpect(content().string(not(containsString("fight alongside other players"))))
         .andExpect(content().string(not(containsString("/js/home.js"))));
   }
 
@@ -422,7 +426,26 @@ public class ViewControllerTest {
     mockMvc
         .perform(get("/canes-box-tracker/"))
         .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"canesBoxChart\"")));
+        .andExpect(content().string(containsString("id=\"canesBoxChart\"")))
+        .andExpect(content().string(containsString("content=\"https://www.christopherbell.dev/canes-box-tracker\"")));
+  }
+
+  @Test
+  @DisplayName("Raising Canes Box Index renders sanitized dynamic Open Graph metadata for ?metro=")
+  public void getCanesBoxTrackerPageWithMetro_rendersDynamicSanitizedPreviewTags() throws Exception {
+    mockMvc
+        .perform(get("/canes-box-tracker").param("metro", "Dallas-Fort Worth & More"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("<title>Dallas-Fort Worth &amp; More | Raising Canes Box Index</title>")))
+        .andExpect(content().string(containsString("property=\"og:title\" content=\"CB | Dallas-Fort Worth &amp; More Box Combo Index\"")))
+        .andExpect(content().string(containsString("property=\"og:url\" content=\"https://www.christopherbell.dev/canes-box-tracker?metro=Dallas-Fort%20Worth%20%26%20More\"")));
+
+    String longEvil = "Austin\r\n<script>{x}</script>" + "A".repeat(100);
+    mockMvc
+        .perform(get("/canes-box-tracker").param("metro", longEvil))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString("<script>{x}</script>"))))
+        .andExpect(content().string(containsString("&lt;script&gt;{x}&lt;/script&gt;")));
   }
 
   @Test

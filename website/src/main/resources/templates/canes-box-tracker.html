@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="author" content="Christopher Bell" />
-  <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Raising Canes Box Index', 'Weekly average Box Combo prices across major Raising Canes metros.', 'https://www.christopherbell.dev/canes-box-tracker', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
-  <title>Raising Canes Box Index</title>
+  <th:block th:replace="~{fragments/social-preview :: socialPreview(${previewTitle != null ? previewTitle : 'CB | Raising Canes Box Index'}, ${previewDescription != null ? previewDescription : 'Weekly average Box Combo prices across major Raising Canes metros.'}, ${previewUrl != null ? previewUrl : 'https://www.christopherbell.dev/canes-box-tracker'}, 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Raising Canes Box Index preview')}"></th:block>
+  <title th:text="${pageTitle != null ? pageTitle : 'Raising Canes Box Index'}">Raising Canes Box Index</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/tools.css" th:href="@{/css/tools.css}"/>
 </head>
@@ -64,16 +64,36 @@
                 <strong id="canesBoxExcludedCount">-</strong>
               </div>
             </div>
-            <div class="canes-box-range-pills" role="group" aria-label="Chart time range">
-              <button type="button" class="canes-box-range-btn" data-range="3m" aria-pressed="false">3M</button>
-              <button type="button" class="canes-box-range-btn" data-range="6m" aria-pressed="false">6M</button>
-              <button type="button" class="canes-box-range-btn" data-range="1y" aria-pressed="false">1Y</button>
-              <button type="button" class="canes-box-range-btn is-active" data-range="all" aria-pressed="true">All</button>
+            <div class="canes-box-toolbar-controls">
+              <div class="canes-box-range-pills" role="group" aria-label="Chart time range">
+                <button type="button" class="canes-box-range-btn" data-range="3m" aria-pressed="false">3M</button>
+                <button type="button" class="canes-box-range-btn" data-range="6m" aria-pressed="false">6M</button>
+                <button type="button" class="canes-box-range-btn" data-range="1y" aria-pressed="false">1Y</button>
+                <button type="button" class="canes-box-range-btn is-active" data-range="all" aria-pressed="true">All</button>
+              </div>
+              <div class="canes-box-mode-pills" role="group" aria-label="Chart value mode">
+                <button type="button" class="canes-box-mode-btn is-active" data-mode="usd" aria-pressed="true">$</button>
+                <button type="button" class="canes-box-mode-btn" data-mode="pct" aria-pressed="false">% Change</button>
+                <button type="button" id="canesBoxCpiToggle" class="canes-box-cpi-btn d-none" aria-pressed="false">vs. US Food CPI</button>
+              </div>
             </div>
           </div>
           <div id="canesBoxAlert" class="alert alert-danger d-none mt-3" role="alert"></div>
           <div id="canesBoxChartTooltip" class="canes-box-chart-readout" aria-live="polite">Hover or focus a point on the chart for weekly details.</div>
           <div id="canesBoxChart" class="canes-box-chart" aria-label="Weekly average Box Combo price chart"></div>
+        </section>
+
+        <section id="canesBoxInsights" class="canes-box-panel" aria-label="Price moves and intra-metro store gaps">
+          <div class="canes-box-insights-grid">
+            <div>
+              <p class="profile-label">Recent price moves</p>
+              <div id="canesBoxMovers"></div>
+            </div>
+            <div>
+              <p class="profile-label">Biggest intra-metro gaps</p>
+              <div id="canesBoxSpreads"></div>
+            </div>
+          </div>
         </section>
 
         <section class="canes-box-panel" aria-labelledby="canesLocalCalcTitle">
@@ -102,12 +122,15 @@
             <div>
               <h2 id="canesBoxMetroTrendTitle">Metro Trend</h2>
             </div>
-            <label class="canes-box-compare-label" for="canesBoxCompareSelect">
-              <span>Compare with</span>
-              <select id="canesBoxCompareSelect" class="form-select form-select-sm">
-                <option value="">None</option>
-              </select>
-            </label>
+            <div class="canes-box-trend-controls">
+              <label class="canes-box-compare-label" for="canesBoxCompareSelect">
+                <span>Compare with</span>
+                <select id="canesBoxCompareSelect" class="form-select form-select-sm">
+                  <option value="">None</option>
+                </select>
+              </label>
+              <button id="canesBoxShareBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Copy link</button>
+            </div>
           </div>
           <div id="canesBoxMetroTrendPanel">
             <p class="canes-box-empty">Select a metro from the latest samples to see its weekly trend.</p>

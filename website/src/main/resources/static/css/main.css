@@ -682,20 +682,12 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 }
 
 .home-tools-heading h1 {
-    margin: 0 0 0.5rem;
+    margin: 0;
     font-size: clamp(1.75rem, 3.2vw, 2.25rem);
     line-height: 1.15;
     letter-spacing: -0.025em;
     font-weight: 700;
     color: var(--cb-ink);
-}
-
-.home-tools-heading p:last-child {
-    max-width: 40rem;
-    margin: 0;
-    color: var(--cb-ink-secondary);
-    font-size: 1rem;
-    line-height: 1.5;
 }
 
 .home-tools-grid {
@@ -746,12 +738,6 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 
 .home-tool-card:hover .home-tool-name {
     color: var(--cb-accent);
-}
-
-.home-tool-description {
-    color: var(--cb-ink-secondary);
-    font-size: 0.9rem;
-    line-height: 1.45;
 }
 
 @media (max-width: 639.98px) {

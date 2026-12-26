@@ -3,12 +3,15 @@ import test from 'node:test';
 
 import {
   buildCanesBoxCsv,
+  buildUsFoodCpiSeries,
   canesBoxChartMarkup,
   canesBoxChartPoints,
   canesBoxIndexTrend,
+  canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
+  canesBoxPriceMovers,
   canesBoxMetroTrend,
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrendMarkup,
@@ -16,12 +19,16 @@ import {
   canesBoxZipResultMarkup,
   bindCanesBoxCurlCopyControl,
   compareLocalBoxPrice,
+  computeChartScale,
   filterWeeksByRange,
+  formatChartDateLabel,
   formatCollectedDate,
   formatQualityStatus,
   formatIndexTrend,
   formatUsd,
+  isVerifiedMetroPrice,
   preferredZipComparisonPrice,
+  rebaseWeeksToPercentChange,
   sortAndFilterMetroRows,
 } from '../../main/resources/static/js/canes-box-tracker.js';
 
@@ -447,6 +454,98 @@ test('canesBoxZipResultMarkup renders safe store links and empty state and picks
   assert.doesNotMatch(populated, /javascript:alert/);
   assert.equal(preferredZipComparisonPrice({ stores: [{ price: 12.99 }], averagePrice: 13.25 }), '12.99');
   assert.equal(preferredZipComparisonPrice({ stores: [], averagePrice: 13.25 }), '13.25');
+});
+
+test('isVerifiedMetroPrice rejects provisional, failed, and non-finite values', () => {
+  assert.equal(isVerifiedMetroPrice({ status: 'SUCCESS', price: 12.99, qualityStatus: 'VERIFIED' }), true);
+  assert.equal(isVerifiedMetroPrice({ status: 'SUCCESS', price: 12.99, qualityStatus: '  ' }), true);
+  assert.equal(isVerifiedMetroPrice({ status: 'SUCCESS', price: 12.99, qualityStatus: 'PROVISIONAL' }), false);
+  assert.equal(isVerifiedMetroPrice({ status: 'SUCCESS', price: Number.NaN, qualityStatus: 'VERIFIED' }), false);
+  assert.equal(isVerifiedMetroPrice({ status: 'FAILED', price: 12.99, qualityStatus: 'VERIFIED' }), false);
+});
+
+test('canesBoxPriceMovers and canesBoxIntraMetroSpreads rank changes and store gaps accurately', () => {
+  const weeks = [
+    {
+      weekStartDate: '2026-05-25',
+      metroPrices: [
+        { metroName: 'Houston', price: 11.5, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+        { metroName: 'Austin', price: 13.0, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+        { metroName: 'Dallas', price: 12.0, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      ],
+    },
+    {
+      weekStartDate: '2026-06-22',
+      metroPrices: [
+        { metroName: 'Houston', price: 12.0, minPrice: 11.2, maxPrice: 12.5, sampleCount: 3, status: 'SUCCESS', qualityStatus: 'VERIFIED', storeSamples: [
+          { restaurantName: 'Low', price: 11.2 }, { restaurantName: 'High', price: 12.5 },
+        ] },
+        { metroName: 'Austin', price: 12.75, minPrice: 12.5, maxPrice: 13.0, sampleCount: 2, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+        { metroName: 'Dallas', price: 12.0, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      ],
+    },
+  ];
+  const movers = canesBoxPriceMovers(weeks);
+  assert.equal(movers.movers.length, 2);
+  assert.equal(movers.hikes[0].metroName, 'Houston');
+  assert.equal(movers.drops[0].metroName, 'Austin');
+  const spreads = canesBoxIntraMetroSpreads(weeks[1]);
+  assert.equal(spreads.length, 2);
+  assert.equal(spreads[0].metroName, 'Houston');
+  assert.equal(spreads[0].spread, 1.3);
+  assert.equal(spreads[0].cheapestStore.restaurantName, 'Low');
+});
+
+test('computeChartScale spaces dates proportionally by UTC ms, formats years, and supports negative pct', () => {
+  const scale = computeChartScale([[
+    { weekStartDate: '2025-06-23', averagePrice: -2.0 },
+    { weekStartDate: '2026-05-18', averagePrice: 0.0 },
+    { weekStartDate: '2026-06-22', averagePrice: 3.0 },
+  ]], { valueMode: 'pct' });
+  assert.equal(scale.spansYears, true);
+  assert.ok(scale.min < 0);
+  const gap1 = scale.xForDate('2026-05-18') - scale.xForDate('2025-06-23');
+  const gap2 = scale.xForDate('2026-06-22') - scale.xForDate('2026-05-18');
+  assert.ok(gap1 > gap2 * 5);
+  assert.equal(formatChartDateLabel('2025-06-23', true), "Jun '25");
+  assert.equal(formatChartDateLabel('2026-06-22', false), 'Jun 22');
+});
+
+test('rebaseWeeksToPercentChange, buildUsFoodCpiSeries, and pct chart markup work cleanly', () => {
+  const raw = [
+    { weekStartDate: '2025-06-23', averagePrice: 12.00 },
+    { weekStartDate: '2026-06-22', averagePrice: 12.60 },
+  ];
+  const pct = rebaseWeeksToPercentChange(raw);
+  assert.equal(pct[0].averagePrice, 0);
+  assert.equal(pct[1].averagePrice, 5);
+  const cpi = buildUsFoodCpiSeries(raw);
+  assert.equal(cpi.length, 2);
+  assert.equal(cpi[0].averagePrice, 0);
+  assert.ok(cpi[1].averagePrice > 0);
+  const markup = canesBoxChartMarkup(pct, 'Index', { cpiWeeks: cpi, valueMode: 'pct' });
+  assert.match(markup, /canes-box-chart-cpi/);
+  assert.match(markup, /CUSR0000SEFV/);
+  assert.match(markup, /\+5\.0%/);
+});
+
+test('canesBoxMetroTrendMarkup preserves full-history MoM and YoY cards via summaryTrend', () => {
+  const fullTrend = {
+    metroName: 'Austin',
+    latest: { weekStartDate: '2026-06-22', price: 13.0, restaurantRef: 'rc-1' },
+    periodTrends: {
+      monthOverMonth: { percent: 2.0, direction: 'higher' },
+      yearOverYear: { percent: 8.5, direction: 'higher' },
+    },
+    weeks: [
+      { weekStartDate: '2025-06-23', averagePrice: 11.98 },
+      { weekStartDate: '2026-06-22', averagePrice: 13.0 },
+    ],
+  };
+  const filteredTrend = { ...fullTrend, periodTrends: {}, weeks: [fullTrend.weeks[1]] };
+  const markup = canesBoxMetroTrendMarkup(filteredTrend, { summaryTrend: fullTrend });
+  assert.match(markup, /\+8\.5%/);
+  assert.doesNotMatch(markup, /No YoY yet/);
 });
 
 function fakeCurlCopyPanel(button) {

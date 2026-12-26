@@ -283,7 +283,8 @@ export function appendTextWithMentionLinks(container, text) {
   }
 }
 
-function safeHttpUrl(raw) {
+/** Return a normalized http(s) URL without embedded credentials, or null. */
+export function safeHttpUrl(raw) {
   try {
     const parsed = new URL(String(raw ?? ''));
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
