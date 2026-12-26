@@ -1,6 +1,7 @@
 import { activeImageUrl, imageFallbackMarkup } from './image-lightbox.js';
 import { lazyIframeMarkup } from './lazy-media.js';
 import { appendTextWithMentionLinks, loginRedirectUrl, trimUrlPunctuation } from './util.js';
+import { promptDialog, showToast } from './ui-feedback.js';
 
 const LIFESPAN_TICK_MS = 1000;
 const EXPIRY_ANIMATION_MS = 560;
@@ -448,8 +449,8 @@ function postPermalink(postId, origin = window.location.origin) {
   return `${origin}/p/${encodeURIComponent(postId)}`;
 }
 
-/** Shares a canonical post link, falling back to clipboard or a copy prompt. */
-export async function sharePost(postId, browser = window) {
+/** Shares a canonical post link, falling back to clipboard or a copy prompt dialog. */
+export async function sharePost(postId, browser = window, promptFn = promptDialog) {
   const url = postPermalink(postId, browser.location.origin);
   const navigatorApi = browser.navigator || {};
   if (typeof navigatorApi.share === 'function') {
@@ -467,7 +468,12 @@ export async function sharePost(postId, browser = window) {
     await navigatorApi.clipboard.writeText(url);
     return 'copied';
   }
-  browser.prompt?.('Copy post link', url);
+  await promptFn({
+    title: 'Copy post link',
+    message: 'Copy this URL:',
+    defaultValue: url,
+    confirmLabel: 'Done',
+  });
   return 'prompted';
 }
 
@@ -779,7 +785,7 @@ export function createFeedItem(post, ctx) {
         }
       } catch (err) {
         post.liked = wasLiked;
-        alert(err.message);
+        showToast(err.message || 'Could not update like.', { variant: 'error' });
       }
     });
   }
@@ -811,7 +817,7 @@ export function createFeedItem(post, ctx) {
         }
       } catch (err) {
         applyBookmarkUi(previous);
-        alert(err.message || 'Could not update bookmark.');
+        showToast(err.message || 'Could not update bookmark.', { variant: 'error' });
       } finally {
         bookmarkBtn.disabled = false;
       }
@@ -889,7 +895,7 @@ export function createFeedItem(post, ctx) {
         replyBox.parentElement?.insertBefore(toast, replyBox.nextSibling);
         setTimeout(() => toast.remove(), 2000);
       } catch (err) {
-        alert(err.message);
+        showToast(err.message || 'Could not post reply.', { variant: 'error' });
       } finally {
         replySubmit.disabled = false;
       }
@@ -921,7 +927,7 @@ export function createFeedItem(post, ctx) {
           setTimeout(() => { shareBtn.textContent = 'Share'; }, 1200);
         }
       } catch (error) {
-        alert(error.message || 'Could not share this post.');
+        showToast(error.message || 'Could not share this post.', { variant: 'error' });
       }
     });
     const closeInlinePanels = () => {
@@ -1135,7 +1141,7 @@ export function createFeedItem(post, ctx) {
         item.remove();
       } catch (err) {
         hideThreadBtn.disabled = false;
-        alert(err.message);
+        showToast(err.message || 'Could not hide thread.', { variant: 'error' });
       }
     });
   }

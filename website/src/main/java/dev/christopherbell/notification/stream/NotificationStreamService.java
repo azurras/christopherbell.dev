@@ -114,9 +114,20 @@ public class NotificationStreamService {
       }
     }
     if (evicted != null) {
+      sendEvictedSafely(evicted.emitter());
       completeSafely(evicted.emitter());
     }
     return reserved;
+  }
+
+  private static void sendEvictedSafely(SseEmitter emitter) {
+    try {
+      emitter.send(SseEmitter.event()
+          .name(NotificationStreamEvent.TYPE_EVICTED)
+          .data(NotificationStreamEvent.evicted(), MediaType.APPLICATION_JSON));
+    } catch (IOException | IllegalStateException ignored) {
+      // Evicted emitter is already closed or unwritable.
+    }
   }
 
   private void probeAndPrune(List<EmitterSlot> candidates) {

@@ -4,6 +4,7 @@ import {
   filterProfilePosts,
   formatJoinedDate,
   formatWebsiteLabel,
+  nextSavedStateAfterBookmarkChange,
   normalizeSafeWebsiteUrl,
   profileInitials,
 } from '../../main/resources/static/js/lib/profile-view.js';
@@ -43,4 +44,43 @@ test('profileInitials prefers full name and falls back to username or ?', () => 
   assert.equal(profileInitials({ firstName: 'Chris', lastName: 'Bell', username: 'cb' }), 'CB');
   assert.equal(profileInitials({ username: 'alice' }), 'A');
   assert.equal(profileInitials({}), '?');
+});
+
+test('nextSavedStateAfterBookmarkChange preserves pagination and triggers reload when page 1 empties', () => {
+  assert.deepEqual(
+    nextSavedStateAfterBookmarkChange({
+      items: [{ id: 'p1' }],
+      nextCursor: 'p1',
+      postId: 'p1',
+      saved: false,
+    }),
+    { items: [], nextCursor: null, shouldReload: true },
+  );
+  assert.deepEqual(
+    nextSavedStateAfterBookmarkChange({
+      items: [{ id: 'p1' }, { id: 'p2' }],
+      nextCursor: 'p2',
+      postId: 'p2',
+      saved: false,
+    }),
+    { items: [{ id: 'p1' }], nextCursor: 'p1', shouldReload: false },
+  );
+  assert.deepEqual(
+    nextSavedStateAfterBookmarkChange({
+      items: [{ id: 'p1' }],
+      nextCursor: null,
+      postId: 'p1',
+      saved: false,
+    }),
+    { items: [], nextCursor: null, shouldReload: false },
+  );
+  assert.deepEqual(
+    nextSavedStateAfterBookmarkChange({
+      items: [{ id: 'p1' }],
+      nextCursor: 'p1',
+      postId: 'p2',
+      saved: true,
+    }),
+    { items: null, nextCursor: null, shouldReload: false },
+  );
 });

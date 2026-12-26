@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="christopherbell.dev">
+  <rect width="64" height="64" rx="14" fill="#0f1115"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#4fd1c5" stroke-width="2.5" stroke-opacity="0.75"/>
+  <text x="32" y="40" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="24" font-weight="800" letter-spacing="-1" fill="#4fd1c5">CB</text>
+</svg>

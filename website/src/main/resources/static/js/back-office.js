@@ -2,6 +2,7 @@
  * Back Office access guard + admin dashboard.
  */
 import { API } from './lib/api.js';
+import { confirmDialog, promptDialog } from './lib/ui-feedback.js';
 import { loadDiskFeatures } from './lib/disk-features.js';
 import { canesBoxIndexResultMarkup } from './lib/back-office-canes-box-index.js';
 import { renderAlert } from './lib/status-message.js';
@@ -739,9 +740,18 @@ const handleSharedRecycleAction = createSharedRecycleActionHandler({
   refresh: refreshSharedAdministration,
   clearAlert,
   showAlert,
-  confirmReplace: () => window.confirm('Replace the current item at the original path?'),
-  promptPurge: id => window.prompt(
-      `Type PURGE ${id} to permanently delete this recycled item.`),
+  confirmReplace: () => confirmDialog({
+    title: 'Replace item',
+    message: 'Replace the current item at the original path?',
+    confirmLabel: 'Replace',
+    danger: true,
+  }),
+  promptPurge: id => promptDialog({
+    title: 'Permanent purge',
+    message: `Type PURGE ${id} to permanently delete this recycled item.`,
+    confirmLabel: 'Purge',
+    maxLength: 120,
+  }),
 });
 
 function wflCountsMarkup() {
@@ -831,7 +841,12 @@ async function importRestaurants(button) {
       ])}
       <p>${(preview?.representativeChanges || []).map(sanitize).join('<br>') || 'No changed records.'}</p>
     `);
-    if (!window.confirm('Apply this exact OpenStreetMap import preview?')) {
+    const applyConfirmed = await confirmDialog({
+      title: 'Apply import preview',
+      message: 'Apply this exact OpenStreetMap import preview?',
+      confirmLabel: 'Apply import',
+    });
+    if (!applyConfirmed) {
       return;
     }
     renderOperationResult(wflOperationStatus, 'Applying the reviewed import…');
@@ -873,7 +888,13 @@ async function dedupeRestaurants(button) {
       duplicatePreviewCursor = '';
       return;
     }
-    if (!window.confirm('Delete the previewed duplicate records?')) {
+    const deleteConfirmed = await confirmDialog({
+      title: 'Delete duplicates',
+      message: 'Delete the previewed duplicate records?',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!deleteConfirmed) {
       duplicatePreviewCursor = String(preview?.nextCursor || '');
       button.textContent = duplicatePreviewCursor
         ? 'Preview Next Duplicate Page'
@@ -930,8 +951,17 @@ async function reviewCanesBoxMetro(button) {
     return;
   }
   button.disabled = true;
-  const note = window.prompt(`${action === 'approve' ? 'Approve' : 'Reject'} ${metroName}: review note`) || '';
   try {
+    const rawNote = await promptDialog({
+      title: `${action === 'approve' ? 'Approve' : 'Reject'} ${metroName}`,
+      message: 'Review note (optional)',
+      confirmLabel: action === 'approve' ? 'Approve' : 'Reject',
+      maxLength: 500,
+    });
+    if (rawNote === null) {
+      return;
+    }
+    const note = rawNote;
     const url = action === 'approve'
       ? API.canesBoxTracker.approveMetro(weekStartDate, metroName)
       : API.canesBoxTracker.rejectMetro(weekStartDate, metroName);
@@ -1083,7 +1113,12 @@ async function handleReportAction(target) {
     return;
   }
 
-  const reason = moderationReasonValue(window.prompt('Reason for this report decision:'));
+  const reason = moderationReasonValue(await promptDialog({
+    title: 'Report decision',
+    message: 'Reason for this report decision:',
+    confirmLabel: 'Save',
+    maxLength: 500,
+  }));
   if (!reason) {
     target.value = '';
     showAlert('A moderation reason of 500 characters or fewer is required.');
@@ -1108,7 +1143,12 @@ async function handleUserAction(target) {
     return;
   }
 
-  const reason = moderationReasonValue(window.prompt('Reason for this account change:'));
+  const reason = moderationReasonValue(await promptDialog({
+    title: 'Account change',
+    message: 'Reason for this account change:',
+    confirmLabel: 'Save',
+    maxLength: 500,
+  }));
   if (!reason) {
     target.value = '';
     showAlert('A moderation reason of 500 characters or fewer is required.');

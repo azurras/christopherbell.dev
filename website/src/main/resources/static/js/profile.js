@@ -4,11 +4,13 @@ import { createFeedItem } from './lib/feed-render.js';
 import { canEditFor, makeRendererContext } from './lib/feed-context.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
+import { showToast } from './lib/ui-feedback.js';
 import { profileActivityStats } from './lib/profile-stats.js';
 import {
   filterProfilePosts,
   formatJoinedDate,
   formatWebsiteLabel,
+  nextSavedStateAfterBookmarkChange,
   normalizeSafeWebsiteUrl,
   profileInitials,
 } from './lib/profile-view.js';
@@ -261,6 +263,8 @@ async function loadSavedPage({ reset = false } = {}) {
   } catch (err) {
     if (reset && container && activeTab === 'saved') {
       renderFeedEmpty(container, err.message || 'Could not load saved posts.');
+    } else if (!reset) {
+      showToast(err.message || 'Could not load more saved posts.', { variant: 'error' });
     }
     return;
   } finally {
@@ -293,18 +297,21 @@ function renderPosts(posts, emptyHeading) {
     canEdit: post => canEditFor({ id: currentAccount?.id })(post),
     currentUserName: ownUsername,
     onBookmarkChange: (postId, saved) => {
-      if (!saved && Array.isArray(savedPosts)) {
-        savedPosts = savedPosts.filter(item => item?.id !== postId);
-        if (postId === savedNextCursor) {
-          savedNextCursor = savedPosts.at(-1)?.id || null;
-        }
-        if (activeTab === 'saved') {
-          renderPosts(savedPosts, 'No saved posts yet.');
-          syncLoadMoreButton();
-        }
-      } else if (saved) {
-        savedPosts = null;
-        savedNextCursor = null;
+      const next = nextSavedStateAfterBookmarkChange({
+        items: savedPosts,
+        nextCursor: savedNextCursor,
+        postId,
+        saved,
+      });
+      savedPosts = next.items;
+      savedNextCursor = next.nextCursor;
+      if (next.shouldReload && activeTab === 'saved' && !loadingSaved) {
+        void loadSavedPage({ reset: true });
+        return;
+      }
+      if (!saved && Array.isArray(savedPosts) && activeTab === 'saved') {
+        renderPosts(savedPosts, 'No saved posts yet.');
+        syncLoadMoreButton();
       }
     },
   });

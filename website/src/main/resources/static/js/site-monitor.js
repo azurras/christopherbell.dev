@@ -1,4 +1,5 @@
 import { API } from './lib/api.js';
+import { confirmDialog } from './lib/ui-feedback.js';
 import { fetchJson, isLoggedIn, sanitize } from './lib/util.js';
 
 /** Split configured paths without silently truncating a customer's selected coverage. */
@@ -77,16 +78,34 @@ if (typeof document !== 'undefined') {
     void runWorkspaceRequest(() => fetchJson(API.siteMonitor.sites, { method: 'POST',
       body: JSON.stringify({ label: 'Demonstration website', demo: true }) }), 'Adding demonstration…');
   });
-  sitesList?.addEventListener('click', event => {
+  sitesList?.addEventListener('click', async event => {
     const button = event.target.closest('button[data-monitor-action]');
     if (!button || requestInFlight) {
       return;
     }
     const { monitorAction: action, site: siteId } = button.dataset;
-    if (action === 'delete' && !window.confirm('Remove this website and all its reports?')) {
-      return;
+    if (action === 'delete') {
+      const confirmed = await confirmDialog({
+        title: 'Remove website',
+        message: 'Remove this website and all its reports?',
+        confirmLabel: 'Remove',
+        danger: true,
+      });
+      if (!confirmed) {
+        return;
+      }
     }
-    if (action === 'baseline' && !window.confirm('Accept a new baseline only if these pages represent the intended website. Continue?')) {
+    if (action === 'baseline') {
+      const confirmed = await confirmDialog({
+        title: 'Replace baseline',
+        message: 'Accept a new baseline only if these pages represent the intended website. Continue?',
+        confirmLabel: 'Accept baseline',
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    if (requestInFlight) {
       return;
     }
     void runWorkspaceRequest(() => fetchJson(action === 'delete' ? API.siteMonitor.site(siteId)

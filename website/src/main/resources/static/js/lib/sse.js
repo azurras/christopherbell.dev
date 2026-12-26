@@ -128,6 +128,19 @@ export function connectEventStream(url, {
       });
     }
 
+    nextSource.addEventListener('stream-evicted', () => {
+      if (!active || source !== nextSource) {
+        return;
+      }
+      active = false;
+      clearScheduledReconnect();
+      closeCurrentSource();
+      if (typeof windowRef?.removeEventListener === 'function') {
+        windowRef.removeEventListener('pagehide', close);
+      }
+      onStateChange('evicted');
+    });
+
     nextSource.addEventListener('error', () => {
       if (!active || source !== nextSource) {
         return;

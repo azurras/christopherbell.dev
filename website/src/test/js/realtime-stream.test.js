@@ -90,6 +90,38 @@ test('connectEventStream parses JSON, ignores malformed payloads, reconnects, an
   assert.equal(states.at(-1), 'closed');
 });
 
+test('connectEventStream closes cleanly without reconnecting on stream-evicted', () => {
+  FakeEventSource.instances = [];
+  const states = [];
+  const scheduled = [];
+  const windowListeners = new Map();
+  const fakeWindow = {
+    addEventListener: (name, fn) => windowListeners.set(name, fn),
+    removeEventListener: (name) => windowListeners.delete(name),
+  };
+
+  connectEventStream('/api/notifications/2026-07-29/stream', {
+    onStateChange: (state) => states.push(state),
+    EventSourceImpl: FakeEventSource,
+    windowRef: fakeWindow,
+    setTimer: (fn, ms) => {
+      scheduled.push({ fn, ms });
+      return scheduled.length;
+    },
+    clearTimer: () => {},
+  });
+
+  const first = FakeEventSource.instances[0];
+  first.emit('open');
+  first.emit('stream-evicted', { data: JSON.stringify({ type: 'stream-evicted' }) });
+  first.emit('error');
+
+  assert.equal(first.closed, true);
+  assert.equal(scheduled.length, 0);
+  assert.equal(windowListeners.has('pagehide'), false);
+  assert.equal(states.at(-1), 'evicted');
+});
+
 test('applyPostStreamEvent handles prepend, optimistic replacement, banner, update, like, and delete', () => {
   const existing = [{
     id: 'optimistic-1',
