@@ -188,6 +188,15 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchers_allowGetCanesZipLookupAndRejectPost() throws Exception {
+    var matchers = publicMatchers();
+    var path = "/api/canes-box-tracker/2026-06-04/nearby/zip/78701";
+
+    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))));
+  }
+
+  @Test
   @DisplayName("Notifications page shell is public")
   void publicMatchers_whenNotificationsPageRequested_matchesWithoutAuthentication() throws Exception {
     var path = "/notifications";

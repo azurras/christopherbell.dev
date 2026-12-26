@@ -1,9 +1,14 @@
 package dev.christopherbell.canesboxtracker;
 
+import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
+import dev.christopherbell.canesboxtracker.model.CanesBoxZipLookupResult;
 import dev.christopherbell.configuration.security.ControllerSliceMethodSecurityTestConfig;
 import dev.christopherbell.libs.api.controller.ControllerExceptionHandler;
+import dev.christopherbell.libs.api.exception.InvalidRequestException;
+import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
+import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
 import dev.christopherbell.permission.PermissionService;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,6 +38,42 @@ class CanesBoxTrackerControllerTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean(name = "permissionService") private PermissionService permissionService;
   @MockitoBean private CanesBoxTrackerService service;
+  @MockitoBean private CanesBoxZipLookupService zipLookupService;
+
+  @Test
+  void publicNearbyZipLookupReturnsStoresAndMapsErrors() throws Exception {
+    var result = new CanesBoxZipLookupResult(
+        "78701",
+        30.27,
+        -97.74,
+        new BigDecimal("12.99"),
+        new BigDecimal("12.99"),
+        new BigDecimal("12.99"),
+        1,
+        Instant.parse("2026-12-26T16:00:00Z"),
+        false,
+        List.of(new CanesBoxStoreSample(
+            "store-1", "Raising Cane's #1", "100 Main St", new BigDecimal("12.99"), 1.5,
+            "https://order.raisingcanes.com/location/store-1/menu")));
+    when(zipLookupService.lookupByZip("78701")).thenReturn(result);
+    when(zipLookupService.lookupByZip("bad")).thenThrow(new InvalidRequestException("invalid zip"));
+    when(zipLookupService.lookupByZip("99999")).thenThrow(new ResourceNotFoundException("not found"));
+    when(zipLookupService.lookupByZip("78702"))
+        .thenThrow(new ServiceUnavailableException("down", new RuntimeException("boom")));
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/nearby/zip/78701"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.payload.zipCode").value("78701"))
+        .andExpect(jsonPath("$.payload.sampleCount").value(1))
+        .andExpect(jsonPath("$.payload.stores[0].restaurantRef").value("store-1"));
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/nearby/zip/bad"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/nearby/zip/99999"))
+        .andExpect(status().isNotFound());
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/nearby/zip/78702"))
+        .andExpect(status().isServiceUnavailable());
+  }
 
   @Test
   void publicHistoryReturnsWeeklyPriceHistory() throws Exception {

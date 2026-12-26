@@ -4,7 +4,10 @@ import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxManualPriceRequest;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceReviewRequest;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
+import dev.christopherbell.canesboxtracker.model.CanesBoxZipLookupResult;
 import dev.christopherbell.libs.api.APIVersion;
+import dev.christopherbell.libs.api.exception.InvalidRequestException;
+import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.model.Response;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class CanesBoxTrackerController {
   private final CanesBoxTrackerService service;
+  private final CanesBoxZipLookupService zipLookupService;
 
   /**
    * Gets stored weekly Box Combo price history.
@@ -35,6 +39,21 @@ public class CanesBoxTrackerController {
     return new ResponseEntity<>(
         Response.<CanesBoxTrackerHistory>builder()
             .payload(service.getHistory())
+            .success(true)
+            .build(),
+        HttpStatus.OK);
+  }
+
+  /**
+   * Looks up live Box Combo prices at the nearest Raising Cane's stores for a US ZIP code.
+   */
+  @GetMapping(value = "/nearby/zip/{zipCode}", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<Response<CanesBoxZipLookupResult>> getNearbyByZip(
+      @PathVariable("zipCode") String zipCode
+  ) throws InvalidRequestException, ResourceNotFoundException {
+    return new ResponseEntity<>(
+        Response.<CanesBoxZipLookupResult>builder()
+            .payload(zipLookupService.lookupByZip(zipCode))
             .success(true)
             .build(),
         HttpStatus.OK);

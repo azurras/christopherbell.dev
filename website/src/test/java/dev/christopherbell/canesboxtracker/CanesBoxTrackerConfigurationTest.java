@@ -28,6 +28,9 @@ class CanesBoxTrackerConfigurationTest {
 
     assertEquals("3", properties.getProperty("canes-box-tracker.official-samples-per-metro"));
     assertEquals("5m", properties.getProperty("canes-box-tracker.lease-duration"));
+    assertEquals("4", properties.getProperty("canes-box-tracker.collection-concurrency"));
+    assertEquals("15m", properties.getProperty("canes-box-tracker.zip-lookup-cache-ttl"));
+    assertEquals("500", properties.getProperty("canes-box-tracker.zip-lookup-cache-max-entries"));
   }
 
   @Test

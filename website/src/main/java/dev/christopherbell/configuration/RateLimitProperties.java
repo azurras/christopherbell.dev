@@ -68,6 +68,12 @@ public class RateLimitProperties {
         List.of("POST"),
         List.of("/api/vehicles" + APIVersion.V20260509 + "/vin/decode")));
     rules.add(new Rule(
+        "canes-zip-lookup",
+        20,
+        Duration.ofMinutes(1),
+        List.of("GET"),
+        List.of("/api/canes-box-tracker" + APIVersion.V20260604 + "/nearby/zip/**")));
+    rules.add(new Rule(
         "shared-upload",
         240,
         Duration.ofMinutes(1),

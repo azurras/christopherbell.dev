@@ -102,15 +102,59 @@ public class OfficialCanesBoxPriceClient implements CanesBoxPriceClient {
         : message;
   }
 
+  /**
+   * Fetches live Box Combo prices for the nearest orderable stores around coordinates.
+   */
+  @Override
+  public List<CanesBoxStoreSample> fetchNearbyBoxComboPrices(double latitude, double longitude)
+      throws IOException, InterruptedException {
+    if (properties.getGraphQlUrl() == null || properties.getGraphQlUrl().isBlank()) {
+      throw new IllegalStateException("Official Cane's GraphQL API URL is not configured.");
+    }
+    var sampled = sampleNearbyStores(latitude, longitude);
+    return sampled.isEmpty() ? List.of() : sampled.samples();
+  }
+
   private Optional<CanesBoxMetroPrice> fetchGraphQlMenuPrice(
       CanesBoxTrackerProperties.MetroTarget target
   ) throws IOException, InterruptedException {
     if (!hasCoordinates(target) || properties.getGraphQlUrl() == null || properties.getGraphQlUrl().isBlank()) {
       return Optional.empty();
     }
-    var candidates = findNearbyRestaurants(target);
-    if (candidates.isEmpty()) {
+    var sampled = sampleNearbyStores(target.getLatitude(), target.getLongitude());
+    if (sampled.isEmpty()) {
       throw new IllegalStateException("Official location search did not return an orderable restaurant.");
+    }
+    var samples = sampled.samples();
+    var primaryStore = sampled.primaryStore();
+    var averagePrice = samples.stream()
+        .map(CanesBoxStoreSample::price)
+        .reduce(BigDecimal.ZERO, BigDecimal::add)
+        .divide(BigDecimal.valueOf(samples.size()), 2, RoundingMode.HALF_UP);
+    var minPrice = samples.stream().map(CanesBoxStoreSample::price).min(BigDecimal::compareTo).orElse(averagePrice);
+    var maxPrice = samples.stream().map(CanesBoxStoreSample::price).max(BigDecimal::compareTo).orElse(averagePrice);
+    var result = CanesBoxMetroPrice.success(
+        target,
+        averagePrice,
+        clock.instant(),
+        CanesBoxPriceSource.OFFICIAL_API,
+        officialMenuUrl(primaryStore));
+    result.setRestaurantRef(primaryStore.slug());
+    result.setRestaurantName(primaryStore.name());
+    result.setAddress(primaryStore.address());
+    result.setMinPrice(minPrice);
+    result.setMaxPrice(maxPrice);
+    result.setSampleCount(samples.size());
+    result.setStoreSamples(List.copyOf(samples));
+    applyAuditMetadata(result, sampled.firstBody());
+    return Optional.of(result);
+  }
+
+  private NearbySampleResult sampleNearbyStores(double latitude, double longitude)
+      throws IOException, InterruptedException {
+    var candidates = findNearbyRestaurants(latitude, longitude);
+    if (candidates.isEmpty()) {
+      return new NearbySampleResult(List.of(), null, "");
     }
     int sampleLimit = Math.max(1, Math.min(properties.getOfficialSamplesPerMetro(), candidates.size()));
     var samples = new ArrayList<CanesBoxStoreSample>();
@@ -152,35 +196,14 @@ public class OfficialCanesBoxPriceClient implements CanesBoxPriceClient {
       }
       throw new IllegalStateException("No sampled store returned a Box Combo price.");
     }
-    var averagePrice = samples.stream()
-        .map(CanesBoxStoreSample::price)
-        .reduce(BigDecimal.ZERO, BigDecimal::add)
-        .divide(BigDecimal.valueOf(samples.size()), 2, RoundingMode.HALF_UP);
-    var minPrice = samples.stream().map(CanesBoxStoreSample::price).min(BigDecimal::compareTo).orElse(averagePrice);
-    var maxPrice = samples.stream().map(CanesBoxStoreSample::price).max(BigDecimal::compareTo).orElse(averagePrice);
-    var result = CanesBoxMetroPrice.success(
-        target,
-        averagePrice,
-        clock.instant(),
-        CanesBoxPriceSource.OFFICIAL_API,
-        officialMenuUrl(primaryStore));
-    result.setRestaurantRef(primaryStore.slug());
-    result.setRestaurantName(primaryStore.name());
-    result.setAddress(primaryStore.address());
-    result.setMinPrice(minPrice);
-    result.setMaxPrice(maxPrice);
-    result.setSampleCount(samples.size());
-    result.setStoreSamples(List.copyOf(samples));
-    applyAuditMetadata(result, firstBody);
-    return Optional.of(result);
+    return new NearbySampleResult(List.copyOf(samples), primaryStore, firstBody);
   }
 
-  private List<OfficialRestaurant> findNearbyRestaurants(
-      CanesBoxTrackerProperties.MetroTarget target
-  ) throws IOException, InterruptedException {
+  private List<OfficialRestaurant> findNearbyRestaurants(double latitude, double longitude)
+      throws IOException, InterruptedException {
     var variables = objectMapper.createObjectNode();
-    variables.put("latitude", target.getLatitude());
-    variables.put("longitude", target.getLongitude());
+    variables.put("latitude", latitude);
+    variables.put("longitude", longitude);
     variables.put("radius", properties.getOfficialSearchRadiusMiles());
     variables.put("limit", properties.getOfficialSearchLimit());
     var body = postGraphQl("Restaurants", restaurantsQuery(), variables);
@@ -577,5 +600,15 @@ public class OfficialCanesBoxPriceClient implements CanesBoxPriceClient {
   }
 
   private record OfficialRestaurant(int id, String slug, String name, String address, double distance) {
+  }
+
+  private record NearbySampleResult(
+      List<CanesBoxStoreSample> samples,
+      OfficialRestaurant primaryStore,
+      String firstBody
+  ) {
+    boolean isEmpty() {
+      return samples.isEmpty();
+    }
   }
 }

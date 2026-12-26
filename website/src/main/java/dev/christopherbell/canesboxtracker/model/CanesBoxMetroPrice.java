@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -102,7 +103,7 @@ public class CanesBoxMetroPrice {
   /** Creates a detached copy with a response-safe failure reason. */
   public CanesBoxMetroPrice copyWithFailureReason(String publicFailureReason) {
     List<CanesBoxStoreSample> copiedSamples =
-        storeSamples == null ? null : List.copyOf(storeSamples);
+        storeSamples == null ? null : storeSamples.stream().filter(Objects::nonNull).toList();
     return new CanesBoxMetroPrice(
         metroName, city, state, restaurantRef, restaurantName, address, sourceUrl, price,
         minPrice, maxPrice, sampleCount, copiedSamples,

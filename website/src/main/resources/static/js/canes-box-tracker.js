@@ -58,6 +58,11 @@ const rangeGroup = hasDocument ? document.querySelector('.canes-box-range-pills'
 const localPriceInput = hasDocument ? document.getElementById('canesLocalPriceInput') : null;
 const localPriceClear = hasDocument ? document.getElementById('canesLocalPriceClear') : null;
 const localPriceResult = hasDocument ? document.getElementById('canesLocalPriceResult') : null;
+const zipForm = hasDocument ? document.getElementById('canesZipForm') : null;
+const zipInput = hasDocument ? document.getElementById('canesZipInput') : null;
+const zipLookupBtn = hasDocument ? document.getElementById('canesZipLookupBtn') : null;
+const zipStatus = hasDocument ? document.getElementById('canesZipStatus') : null;
+const zipStores = hasDocument ? document.getElementById('canesZipStores') : null;
 const compareSelect = hasDocument ? document.getElementById('canesBoxCompareSelect') : null;
 const metroTrendPanel = hasDocument ? document.getElementById('canesBoxMetroTrendPanel') : null;
 const metroSearchInput = hasDocument ? document.getElementById('canesBoxMetroSearch') : null;
@@ -732,6 +737,106 @@ function populateCompareOptions(latest) {
   compareSelect.innerHTML = options.join('');
 }
 
+/** Render live nearby Raising Cane's store prices returned for a ZIP code. */
+export function canesBoxZipResultMarkup(result) {
+  const stores = Array.isArray(result?.stores) ? result.stores : [];
+  if (!stores.length) {
+    return '<p class="canes-box-empty">No orderable Raising Cane\'s stores were found near this ZIP code.</p>';
+  }
+  const cacheLabel = result?.cached ? ' · Cached' : '';
+  const summary = result?.averagePrice != null
+    ? `Avg ${formatUsd(result.averagePrice)} across ${stores.length} ${stores.length === 1 ? 'store' : 'stores'}${cacheLabel}`
+    : `${stores.length} ${stores.length === 1 ? 'store' : 'stores'}${cacheLabel}`;
+  const items = stores.map(store => {
+    const safeUrl = safeStoreHttpUrl(store.sourceUrl);
+    const nameHtml = safeUrl
+      ? `<a href="${sanitize(safeUrl)}" target="_blank" rel="noopener noreferrer">${sanitize(store.restaurantName || store.restaurantRef || 'Store')}</a>`
+      : sanitize(store.restaurantName || store.restaurantRef || 'Store');
+    const dist = store.distanceMiles != null && Number.isFinite(Number(store.distanceMiles))
+      ? `${Number(store.distanceMiles).toFixed(1)} mi`
+      : '';
+    return `
+      <li class="canes-box-sample-item">
+        <div>
+          <strong>${nameHtml}</strong>
+          <span class="canes-box-kpi-sub">${sanitize([store.address, dist].filter(Boolean).join(' · '))}</span>
+        </div>
+        <span class="canes-box-sample-price">${sanitize(formatUsd(store.price))}</span>
+      </li>`;
+  }).join('');
+  return `
+    <div class="canes-box-samples canes-box-zip-results">
+      <p class="profile-label">ZIP ${sanitize(result?.zipCode || '')} · ${sanitize(summary)}</p>
+      <ul class="canes-box-sample-list">${items}</ul>
+    </div>
+  `;
+}
+
+/** Pick the nearest returned store price (or average) for calculator auto-fill. */
+export function preferredZipComparisonPrice(result) {
+  const firstPrice = result?.stores?.[0]?.price;
+  if (firstPrice != null && Number.isFinite(Number(firstPrice))) {
+    return Number(firstPrice).toFixed(2);
+  }
+  if (result?.averagePrice != null && Number.isFinite(Number(result.averagePrice))) {
+    return Number(result.averagePrice).toFixed(2);
+  }
+  return '';
+}
+
+function zipLookupErrorMessage(error) {
+  if (error?.status === 400) {
+    return 'Enter a valid 5-digit US ZIP code (or ZIP+4).';
+  }
+  if (error?.status === 404) {
+    return 'No coordinates were found for that ZIP code.';
+  }
+  if (error?.status === 429) {
+    return 'Too many ZIP lookups. Please wait a minute and try again.';
+  }
+  if (error?.status === 503) {
+    return 'Live Raising Cane\'s lookup is temporarily unavailable.';
+  }
+  return error?.message || 'Live ZIP lookup failed.';
+}
+
+async function handleZipLookup(event) {
+  event.preventDefault();
+  if (!zipInput || !zipStatus || !zipStores) {
+    return;
+  }
+  const raw = String(zipInput.value || '').trim();
+  if (!/^\d{5}(-\d{4})?$/.test(raw)) {
+    zipStatus.textContent = 'Enter a valid 5-digit US ZIP code (or ZIP+4).';
+    zipStores.innerHTML = '';
+    return;
+  }
+  zipStatus.textContent = 'Checking nearby Raising Cane\'s prices...';
+  zipStores.innerHTML = '';
+  if (zipLookupBtn) {
+    zipLookupBtn.disabled = true;
+  }
+  try {
+    const result = await fetchJson(API.canesBoxTracker.nearbyByZip(raw));
+    zipStores.innerHTML = canesBoxZipResultMarkup(result);
+    const fillPrice = preferredZipComparisonPrice(result);
+    if (fillPrice && localPriceInput) {
+      localPriceInput.value = fillPrice;
+      renderLocalComparison();
+      zipStatus.textContent = `Loaded live prices near ${result.zipCode}. Compared with nearest store (${formatUsd(fillPrice)}).`;
+    } else {
+      zipStatus.textContent = `Checked ${result.zipCode}.`;
+    }
+  } catch (error) {
+    zipStatus.textContent = zipLookupErrorMessage(error);
+    zipStores.innerHTML = '';
+  } finally {
+    if (zipLookupBtn) {
+      zipLookupBtn.disabled = false;
+    }
+  }
+}
+
 function renderLocalComparison() {
   if (!localPriceResult || !localPriceInput) {
     return;
@@ -924,6 +1029,7 @@ if (hasDocument) {
     }
     renderLocalComparison();
   });
+  zipForm?.addEventListener('submit', handleZipLookup);
   exportCsvBtn?.addEventListener('click', exportCsv);
   chart?.addEventListener('mouseover', updateChartReadout);
   chart?.addEventListener('focusin', updateChartReadout);

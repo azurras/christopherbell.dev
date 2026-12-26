@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
@@ -709,6 +710,68 @@ class OfficialCanesBoxPriceClientTest {
 
       assertEquals("FAILED", result.getStatus());
       assertTrue(result.getFailureReason().contains("timed out"));
+    }
+  }
+
+  @Test
+  void fetchNearbyBoxComboPricesSortsByDistanceThenIdAndCapsAtSampleLimit() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress(0), 0);
+    server.createContext("/graphql", exchange -> {
+      var requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+      if (requestBody.contains("\"operationName\":\"Restaurants\"")) {
+        respond(exchange, 200, """
+            {"data":{"restaurants":[
+              {"id":202,"slug":"s-202","extRef":"202","name":"Store 202","streetAddress":"2 Oak","city":"Austin","state":"TX","zip":"78701","distance":1.5,"supportsOnlineOrdering":true},
+              {"id":101,"slug":"s-101","extRef":"101","name":"Store 101","streetAddress":"1 Main","city":"Austin","state":"TX","zip":"78701","distance":1.5,"supportsOnlineOrdering":true},
+              {"id":303,"slug":"s-303","extRef":"303","name":"Store 303","streetAddress":"3 Elm","city":"Austin","state":"TX","zip":"78701","distance":2.0,"supportsOnlineOrdering":true}
+            ]}}
+            """);
+        return;
+      }
+      if (requestBody.contains("\"id\":101")) {
+        respond(exchange, 200, "{\"products\":[{\"name\":\"The Box Combo\",\"cost\":1299}]}");
+      } else if (requestBody.contains("\"id\":202")) {
+        respond(exchange, 200, "{\"products\":[{\"name\":\"The Box Combo\",\"cost\":1349}]}");
+      } else {
+        respond(exchange, 200, "{\"products\":[{\"name\":\"The Box Combo\",\"cost\":1399}]}");
+      }
+    });
+    server.start();
+    try {
+      var properties = propertiesFor(server);
+      properties.setOfficialSamplesPerMetro(2);
+      var client = new OfficialCanesBoxPriceClient(new ObjectMapper(), properties, Clock.systemUTC());
+
+      var stores = client.fetchNearbyBoxComboPrices(30.2672, -97.7431);
+
+      assertEquals(List.of("s-101", "s-202"),
+          stores.stream().map(s -> s.restaurantRef()).toList());
+      assertEquals(new BigDecimal("12.99"), stores.get(0).price());
+      assertEquals(new BigDecimal("13.49"), stores.get(1).price());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void fetchNearbyBoxComboPricesReturnsEmptyWhenNoStoresFoundAndThrowsWhenUrlBlank() throws Exception {
+    var server = HttpServer.create(new InetSocketAddress(0), 0);
+    server.createContext("/graphql", exchange ->
+        respond(exchange, 200, "{\"data\":{\"restaurants\":[]}}"));
+    server.start();
+    try {
+      var properties = propertiesFor(server);
+      var client = new OfficialCanesBoxPriceClient(new ObjectMapper(), properties, Clock.systemUTC());
+
+      assertTrue(client.fetchNearbyBoxComboPrices(30.2672, -97.7431).isEmpty());
+
+      var blankProps = new CanesBoxTrackerProperties();
+      blankProps.setGraphQlUrl("");
+      var blankClient = new OfficialCanesBoxPriceClient(new ObjectMapper(), blankProps, Clock.systemUTC());
+      org.junit.jupiter.api.Assertions.assertThrows(
+          IllegalStateException.class, () -> blankClient.fetchNearbyBoxComboPrices(30.2672, -97.7431));
+    } finally {
+      server.stop(0);
     }
   }
 

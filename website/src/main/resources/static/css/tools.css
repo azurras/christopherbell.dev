@@ -521,6 +521,29 @@
     margin: 0.65rem 0 0;
 }
 
+.canes-box-zip-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+}
+
+.canes-box-zip-input {
+    max-width: 14rem;
+}
+
+.canes-box-zip-status {
+    color: var(--cb-ink-muted);
+    font-size: 0.84rem;
+    margin: 0.5rem 0 0;
+    min-height: 1.2rem;
+}
+
+.canes-box-zip-results {
+    margin-top: 0.65rem;
+}
+
 .canes-box-trend-header,
 .canes-box-table-header {
     flex-wrap: wrap;
