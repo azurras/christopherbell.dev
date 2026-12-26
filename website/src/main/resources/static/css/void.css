@@ -322,7 +322,7 @@
     color: #ffffff;
     background: var(--cb-accent-fill);
     border-radius: 0.5rem;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
     padding: 0.65rem 0.85rem;
     margin-bottom: 0.85rem;
     font-weight: 800;
@@ -476,7 +476,7 @@
     background: var(--cb-surface);
     border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
     padding: 0.35rem;
 }
 
@@ -1088,7 +1088,7 @@
 .void-shell-page .post-menu {
     background: var(--cb-surface);
     border-color: var(--cb-border);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
 }
 
 .void-shell-page .post-menu button {
@@ -1635,10 +1635,15 @@
             align-items: flex-start;
             flex-direction: column;
         }
-    .feed-toolbar,
-    .post-header {
+    .feed-toolbar {
             align-items: stretch;
             flex-direction: column;
+        }
+    .post-header {
+            flex-direction: row;
+            align-items: flex-start;
+            flex-wrap: nowrap;
+            gap: 0.5rem;
         }
     .feed-sort-label {
             width: 100%;
@@ -1672,15 +1677,17 @@
             height: 40px;
         }
     .post-author {
-            flex: 0 1 auto;
-            width: 100%;
+            flex: 1 1 auto;
+            min-width: 0;
+            width: auto;
         }
     .post-meta {
-            width: 100%;
-            justify-content: flex-start;
+            width: auto;
+            flex: 0 0 auto;
+            justify-content: flex-end;
         }
     .post-chips {
-            justify-content: flex-start;
+            justify-content: flex-end;
         }
 }
 
@@ -1733,7 +1740,7 @@
     border-radius: 0.55rem;
     background: var(--cb-surface);
     overflow: hidden;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
 }
 
 .composer-autocomplete-item {
@@ -1788,7 +1795,7 @@
     background: var(--cb-surface);
     color: var(--cb-ink);
     padding: 1rem 1.15rem;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
 }
 
 .shortcuts-modal-header {

@@ -26,6 +26,8 @@ const displayValue = (value) => value || '-';
 let currentAccount = null;
 let currentPosts = [];
 let savedPosts = null;
+let savedNextCursor = null;
+let loadingSaved = false;
 let activeTab = 'posts';
 let federationStatus = null;
 
@@ -214,6 +216,62 @@ function renderFeedEmpty(container, heading) {
   container.replaceChildren(wrapper);
 }
 
+function syncLoadMoreButton() {
+  const wrap = document.getElementById('profileLoadMoreWrap');
+  const btn = document.getElementById('profileLoadMoreBtn');
+  const show = activeTab === 'saved' && Boolean(savedNextCursor);
+  wrap?.classList.toggle('d-none', !show);
+  if (btn) {
+    btn.disabled = loadingSaved;
+  }
+}
+
+async function loadSavedPage({ reset = false } = {}) {
+  if (loadingSaved) {
+    return;
+  }
+  const container = document.getElementById('postsList');
+  loadingSaved = true;
+  syncLoadMoreButton();
+  if (reset && container && activeTab === 'saved') {
+    renderFeedEmpty(container, 'Loading saved posts…');
+  }
+  try {
+    const cursor = reset ? '' : (savedNextCursor || '');
+    const page = await fetchJson(API.posts.bookmarks(cursor, 20), {
+      headers: authHeaders(),
+      redirectOnUnauthorized: true,
+    });
+    const incoming = Array.isArray(page?.items) ? page.items : [];
+    const base = reset || !Array.isArray(savedPosts) ? [] : savedPosts;
+    const seen = new Set(base.map(item => item?.id).filter(Boolean));
+    savedPosts = [...base];
+    for (const item of incoming) {
+      if (item?.id && seen.has(item.id)) {
+        continue;
+      }
+      if (item?.id) {
+        seen.add(item.id);
+      }
+      savedPosts.push(item);
+    }
+    savedNextCursor = typeof page?.nextCursor === 'string' && page.nextCursor
+      ? page.nextCursor
+      : null;
+  } catch (err) {
+    if (reset && container && activeTab === 'saved') {
+      renderFeedEmpty(container, err.message || 'Could not load saved posts.');
+    }
+    return;
+  } finally {
+    loadingSaved = false;
+    syncLoadMoreButton();
+  }
+  if (activeTab === 'saved') {
+    renderPosts(savedPosts, 'No saved posts yet.');
+  }
+}
+
 function renderPosts(posts, emptyHeading) {
   const container = document.getElementById('postsList');
   if (!container) {
@@ -231,9 +289,24 @@ function renderPosts(posts, emptyHeading) {
     sanitize,
     formatWhen,
     isLoggedIn,
-    canDelete: post => !currentAccount?.id || post.accountId === currentAccount.id,
+    canDelete: post => Boolean(currentAccount?.id) && post.accountId === currentAccount.id,
     canEdit: post => canEditFor({ id: currentAccount?.id })(post),
     currentUserName: ownUsername,
+    onBookmarkChange: (postId, saved) => {
+      if (!saved && Array.isArray(savedPosts)) {
+        savedPosts = savedPosts.filter(item => item?.id !== postId);
+        if (postId === savedNextCursor) {
+          savedNextCursor = savedPosts.at(-1)?.id || null;
+        }
+        if (activeTab === 'saved') {
+          renderPosts(savedPosts, 'No saved posts yet.');
+          syncLoadMoreButton();
+        }
+      } else if (saved) {
+        savedPosts = null;
+        savedNextCursor = null;
+      }
+    },
   });
   const fetchRootCached = async (rootId) => {
     if (!ROOT_CACHE[rootId]) {
@@ -258,6 +331,7 @@ async function renderActiveTab() {
     tab.classList.toggle('is-active', selected);
     tab.setAttribute('aria-selected', String(selected));
   });
+  syncLoadMoreButton();
   if (activeTab === 'account') {
     feedPanel?.classList.add('d-none');
     accountPanel?.classList.remove('d-none');
@@ -270,26 +344,11 @@ async function renderActiveTab() {
   } else if (activeTab === 'replies') {
     renderPosts(filterProfilePosts(currentPosts, 'replies'), 'No replies yet.');
   } else if (activeTab === 'saved') {
-    const container = document.getElementById('postsList');
     if (savedPosts === null) {
-      if (container) {
-        renderFeedEmpty(container, 'Loading saved posts…');
-      }
-      try {
-        const page = await fetchJson(API.posts.bookmarks('', 20), {
-          headers: authHeaders(),
-          redirectOnUnauthorized: true,
-        });
-        savedPosts = Array.isArray(page?.items) ? page.items : [];
-      } catch (err) {
-        if (container) {
-          renderFeedEmpty(container, err.message || 'Could not load saved posts.');
-        }
-        return;
-      }
-    }
-    if (activeTab === 'saved') {
+      await loadSavedPage({ reset: true });
+    } else {
       renderPosts(savedPosts, 'No saved posts yet.');
+      syncLoadMoreButton();
     }
   }
 }
@@ -300,6 +359,9 @@ function wireTabs() {
       activeTab = tab.dataset.profileTab || 'posts';
       void renderActiveTab();
     });
+  });
+  document.getElementById('profileLoadMoreBtn')?.addEventListener('click', () => {
+    void loadSavedPage({ reset: false });
   });
 }
 
