@@ -1,29 +1,70 @@
+import { safeHttpUrl } from './util.js';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Reference index anchors for BLS Food Away From Home CPI (CUSR0000SEFV, 1982-84=100).
+ * Used only as a transparent normalized % change benchmark without runtime external calls.
+ */
+const US_FOOD_CPI_ANCHORS = [
+  ['2023-01-01', 347.9],
+  ['2023-04-01', 351.8],
+  ['2023-07-01', 355.0],
+  ['2023-10-01', 358.2],
+  ['2024-01-01', 362.0],
+  ['2024-04-01', 366.2],
+  ['2024-07-01', 369.5],
+  ['2024-10-01', 372.4],
+  ['2025-01-01', 375.9],
+  ['2025-04-01', 379.5],
+  ['2025-07-01', 383.1],
+  ['2025-10-01', 386.6],
+  ['2026-01-01', 390.1],
+  ['2026-04-01', 393.7],
+];
+const CPI_ANNUAL_CONTINUATION_RATE = 0.038;
 
 /** Validate an http(s) URL without embedded credentials. */
 export function safeStoreHttpUrl(raw) {
-  const value = String(raw ?? '').trim();
-  if (!value) {
-    return null;
+  return safeHttpUrl(raw);
+}
+
+/** Return true when a metro row has a finite collected price eligible for verified stats. */
+export function isVerifiedMetroPrice(metroPrice) {
+  if (!metroPrice || metroPrice.price == null || metroPrice.status !== 'SUCCESS') {
+    return false;
   }
-  try {
-    const parsed = new URL(value);
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
-      && !parsed.username
-      && !parsed.password
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
+  if (!Number.isFinite(Number(metroPrice.price))) {
+    return false;
   }
+  const quality = String(metroPrice.qualityStatus ?? '').trim();
+  return !quality || quality === 'VERIFIED';
 }
 
 function parseIsoDay(isoDate) {
   const parts = String(isoDate || '').split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+  if (parts.length !== 3 || parts.some(part => !Number.isFinite(part))) {
     return null;
   }
   return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+}
+
+function normalizeName(name) {
+  return String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+/** Format an ISO date label concisely, adding the short year when a chart crosses calendar years. */
+export function formatChartDateLabel(isoDate, spansYears = false) {
+  const parts = String(isoDate || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some(part => !Number.isFinite(part))) {
+    return String(isoDate || '');
+  }
+  const month = MONTH_NAMES[parts[1] - 1] || String(parts[1]);
+  if (spansYears) {
+    return `${month} '${String(parts[0]).slice(-2)}`;
+  }
+  return `${month} ${parts[2]}`;
 }
 
 /** Filter weekly snapshots to the selected trailing time range. */
@@ -82,7 +123,7 @@ function streakFromPricedWeeks(pricedWeeks) {
 /** Compute market KPIs, all-time bounds, streak, and store sample totals. */
 export function canesBoxMarketSummary(latest, weeks) {
   const pricedMetros = (latest?.metroPrices || [])
-    .filter(row => row && row.price != null && !Number.isNaN(Number(row.price)) && row.status === 'SUCCESS')
+    .filter(isVerifiedMetroPrice)
     .map(row => ({ ...row, numericPrice: Number(row.price) }))
     .sort((left, right) => left.numericPrice - right.numericPrice
       || String(left.metroName || '').localeCompare(String(right.metroName || '')));
@@ -93,14 +134,14 @@ export function canesBoxMarketSummary(latest, weeks) {
   const median = medianOf(pricedMetros.map(row => row.numericPrice));
   const totalSamples = (latest?.metroPrices || []).reduce((sum, row) => {
     const count = Number(row?.sampleCount || 0);
-    if (count > 0) {
+    if (count > 0 && isVerifiedMetroPrice(row)) {
       return sum + count;
     }
-    return row && row.price != null && row.status === 'SUCCESS' ? sum + 1 : sum;
+    return isVerifiedMetroPrice(row) ? sum + 1 : sum;
   }, 0);
 
   const pricedWeeks = (weeks || [])
-    .filter(week => week && week.averagePrice != null && !Number.isNaN(Number(week.averagePrice)));
+    .filter(week => week && week.averagePrice != null && Number.isFinite(Number(week.averagePrice)));
   let allTimeLow = null;
   let allTimeHigh = null;
   for (const week of pricedWeeks) {
@@ -124,6 +165,165 @@ export function canesBoxMarketSummary(latest, weeks) {
   };
 }
 
+/** Identify recent verified metro price hikes and drops over a trailing window. */
+export function canesBoxPriceMovers(weeks, { lookbackWeeks = 4, limit = 5 } = {}) {
+  const dated = (weeks || [])
+    .filter(week => week?.weekStartDate && parseIsoDay(week.weekStartDate) !== null)
+    .sort((a, b) => parseIsoDay(a.weekStartDate) - parseIsoDay(b.weekStartDate));
+  if (dated.length < 2) {
+    return { windowLabel: '', movers: [], hikes: [], drops: [] };
+  }
+  const latestWeek = dated.at(-1);
+  const latestMs = parseIsoDay(latestWeek.weekStartDate);
+  const targetMs = latestMs - (Math.max(1, lookbackWeeks) * 7 * DAY_MS);
+  const priorCandidates = dated.slice(0, -1);
+  const baselineWeek = priorCandidates
+    .map(week => ({ week, distance: Math.abs(parseIsoDay(week.weekStartDate) - targetMs) }))
+    .sort((a, b) => a.distance - b.distance || parseIsoDay(b.week.weekStartDate) - parseIsoDay(a.week.weekStartDate))[0].week;
+
+  const baseByMetro = new Map();
+  for (const row of baselineWeek.metroPrices || []) {
+    if (isVerifiedMetroPrice(row)) {
+      baseByMetro.set(normalizeName(row.metroName), Number(row.price));
+    }
+  }
+  const movers = [];
+  for (const row of latestWeek.metroPrices || []) {
+    if (!isVerifiedMetroPrice(row)) {
+      continue;
+    }
+    const previousPrice = baseByMetro.get(normalizeName(row.metroName));
+    if (previousPrice == null || previousPrice <= 0) {
+      continue;
+    }
+    const currentPrice = Number(row.price);
+    const delta = Math.round((currentPrice - previousPrice) * 100) / 100;
+    if (Math.abs(delta) < 0.005) {
+      continue;
+    }
+    const percent = Math.round(((currentPrice - previousPrice) / previousPrice) * 1000) / 10;
+    movers.push({
+      metroName: row.metroName,
+      currentPrice,
+      previousPrice,
+      delta,
+      percent,
+      fromWeek: baselineWeek.weekStartDate,
+      toWeek: latestWeek.weekStartDate,
+    });
+  }
+  movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.metroName.localeCompare(b.metroName));
+  const maxItems = Math.max(1, limit);
+  return {
+    windowLabel: `${baselineWeek.weekStartDate} to ${latestWeek.weekStartDate}`,
+    movers: movers.slice(0, maxItems),
+    hikes: movers.filter(item => item.delta > 0).slice(0, maxItems),
+    drops: movers.filter(item => item.delta < 0).slice(0, maxItems),
+  };
+}
+
+/** Rank verified metros with the widest intra-metro store price spreads. */
+export function canesBoxIntraMetroSpreads(latest, { limit = 5 } = {}) {
+  const rows = [];
+  for (const row of latest?.metroPrices || []) {
+    if (!isVerifiedMetroPrice(row)) {
+      continue;
+    }
+    const samples = Array.isArray(row.storeSamples) ? row.storeSamples.filter(s => s && Number.isFinite(Number(s.price))) : [];
+    const sampleCount = Math.max(Number(row.sampleCount || 0), samples.length);
+    const minPrice = row.minPrice != null && Number.isFinite(Number(row.minPrice))
+      ? Number(row.minPrice)
+      : samples.length ? Math.min(...samples.map(s => Number(s.price))) : null;
+    const maxPrice = row.maxPrice != null && Number.isFinite(Number(row.maxPrice))
+      ? Number(row.maxPrice)
+      : samples.length ? Math.max(...samples.map(s => Number(s.price))) : null;
+    if (sampleCount < 2 || minPrice === null || maxPrice === null || maxPrice - minPrice < 0.005) {
+      continue;
+    }
+    const sortedSamples = [...samples].sort((a, b) => Number(a.price) - Number(b.price));
+    rows.push({
+      metroName: row.metroName,
+      sampleCount,
+      minPrice,
+      maxPrice,
+      spread: Math.round((maxPrice - minPrice) * 100) / 100,
+      cheapestStore: sortedSamples[0] || null,
+      priciestStore: sortedSamples.at(-1) || null,
+    });
+  }
+  rows.sort((a, b) => b.spread - a.spread || a.metroName.localeCompare(b.metroName));
+  return rows.slice(0, Math.max(1, limit));
+}
+
+/** Rebase priced weeks to percent change from the first priced week (0.0%). */
+export function rebaseWeeksToPercentChange(weeks, baseWeekOverride = null) {
+  const priced = (weeks || [])
+    .filter(week => week?.weekStartDate && week?.averagePrice != null && Number.isFinite(Number(week.averagePrice)))
+    .sort((a, b) => (parseIsoDay(a.weekStartDate) ?? 0) - (parseIsoDay(b.weekStartDate) ?? 0));
+  if (!priced.length) {
+    return [];
+  }
+  const basePrice = baseWeekOverride != null && Number.isFinite(Number(baseWeekOverride)) && Number(baseWeekOverride) > 0
+    ? Number(baseWeekOverride)
+    : Number(priced[0].averagePrice);
+  if (!basePrice || basePrice <= 0) {
+    return [];
+  }
+  return priced.map(week => {
+    const rawPrice = Number(week.averagePrice);
+    const pct = ((rawPrice - basePrice) / basePrice) * 100;
+    return {
+      ...week,
+      rawPrice,
+      basePrice,
+      averagePrice: Math.round(pct * 100) / 100,
+    };
+  });
+}
+
+function interpolateCpiValue(targetMs) {
+  const anchors = US_FOOD_CPI_ANCHORS.map(([date, val]) => ({ ms: parseIsoDay(date), val }));
+  if (targetMs <= anchors[0].ms) {
+    return anchors[0].val;
+  }
+  const last = anchors.at(-1);
+  if (targetMs >= last.ms) {
+    const years = (targetMs - last.ms) / (365.25 * DAY_MS);
+    return last.val * Math.pow(1 + CPI_ANNUAL_CONTINUATION_RATE, years);
+  }
+  for (let i = 1; i < anchors.length; i += 1) {
+    const prev = anchors[i - 1];
+    const curr = anchors[i];
+    if (targetMs <= curr.ms) {
+      const ratio = (targetMs - prev.ms) / (curr.ms - prev.ms || 1);
+      return prev.val + (curr.val - prev.val) * ratio;
+    }
+  }
+  return last.val;
+}
+
+/** Build a 0.0%-rebased BLS US Food Away From Home CPI reference series matching visible weeks. */
+export function buildUsFoodCpiSeries(weeks) {
+  const priced = (weeks || [])
+    .filter(week => week?.weekStartDate && parseIsoDay(week.weekStartDate) !== null && week?.averagePrice != null)
+    .sort((a, b) => parseIsoDay(a.weekStartDate) - parseIsoDay(b.weekStartDate));
+  if (priced.length < 2) {
+    return [];
+  }
+  const baseCpi = interpolateCpiValue(parseIsoDay(priced[0].weekStartDate));
+  if (!baseCpi || baseCpi <= 0) {
+    return [];
+  }
+  return priced.map(week => {
+    const cpiVal = interpolateCpiValue(parseIsoDay(week.weekStartDate));
+    const pct = ((cpiVal - baseCpi) / baseCpi) * 100;
+    return {
+      weekStartDate: week.weekStartDate,
+      averagePrice: Math.round(pct * 100) / 100,
+    };
+  });
+}
+
 /** Compare a visitor's local Box Combo price against the latest verified metros. */
 export function compareLocalBoxPrice(rawInput, latest) {
   const cleaned = String(rawInput ?? '').replace(/[$,\s]/g, '').trim();
@@ -136,7 +336,7 @@ export function compareLocalBoxPrice(rawInput, latest) {
   }
   const avg = latest?.averagePrice != null ? Number(latest.averagePrice) : null;
   const pricedMetros = (latest?.metroPrices || [])
-    .filter(row => row && row.price != null && row.status === 'SUCCESS' && !Number.isNaN(Number(row.price)))
+    .filter(isVerifiedMetroPrice)
     .map(row => Number(row.price))
     .sort((a, b) => a - b);
   if (!pricedMetros.length) {
@@ -270,7 +470,7 @@ export function buildCanesBoxCsv(history) {
   return lines.join('\n');
 }
 
-/** Compute shared chart geometry and tick values across primary and overlay series. */
+/** Compute time-scaled chart geometry and tick values across primary and overlay series. */
 export function computeChartScale(seriesList, {
   width = 720,
   height = 260,
@@ -278,15 +478,16 @@ export function computeChartScale(seriesList, {
   padRight = 24,
   padTop = 26,
   padBottom = 42,
+  valueMode = 'usd',
 } = {}) {
   const allPrices = [];
   const allDates = [];
   for (const series of seriesList || []) {
     for (const point of series || []) {
-      if (point?.averagePrice != null && !Number.isNaN(Number(point.averagePrice))) {
+      if (point?.averagePrice != null && Number.isFinite(Number(point.averagePrice))) {
         allPrices.push(Number(point.averagePrice));
       }
-      if (point?.weekStartDate) {
+      if (point?.weekStartDate && parseIsoDay(point.weekStartDate) !== null) {
         allDates.push(point.weekStartDate);
       }
     }
@@ -297,29 +498,59 @@ export function computeChartScale(seriesList, {
   }
   const rawMin = Math.min(...allPrices);
   const rawMax = Math.max(...allPrices);
-  const margin = Math.max(0.25, (rawMax - rawMin) * 0.14);
-  const min = Math.max(0, Math.floor((rawMin - margin) * 4) / 4);
-  const max = Math.ceil((rawMax + margin) * 4) / 4;
+  let min;
+  let max;
+  if (valueMode === 'pct') {
+    const margin = Math.max(0.5, (rawMax - rawMin) * 0.16);
+    min = Math.floor((rawMin - margin) * 2) / 2;
+    max = Math.ceil((rawMax + margin) * 2) / 2;
+  } else {
+    const margin = Math.max(0.25, (rawMax - rawMin) * 0.14);
+    min = rawMin < 0 ? Math.floor((rawMin - margin) * 4) / 4 : Math.max(0, Math.floor((rawMin - margin) * 4) / 4);
+    max = Math.ceil((rawMax + margin) * 4) / 4;
+  }
   const span = max - min || 1;
   const plotW = Math.max(1, width - padLeft - padRight);
   const plotH = Math.max(1, height - padTop - padBottom);
-  const dateIndex = new Map(uniqueDates.map((date, idx) => [date, idx]));
+  const dateMs = uniqueDates.map(date => parseIsoDay(date));
+  const minMs = Math.min(...dateMs);
+  const maxMs = Math.max(...dateMs);
+  const msSpan = maxMs - minMs;
+  const spansYears = uniqueDates[0].slice(0, 4) !== uniqueDates.at(-1).slice(0, 4);
 
-  const xForDate = (date) => (
-    uniqueDates.length === 1
-      ? padLeft + plotW / 2
-      : padLeft + ((dateIndex.get(date) ?? 0) * plotW) / (uniqueDates.length - 1)
-  );
+  const xForDate = (date) => {
+    const ms = parseIsoDay(date);
+    if (ms === null || msSpan <= 0) {
+      return padLeft + plotW / 2;
+    }
+    return padLeft + ((ms - minMs) * plotW) / msSpan;
+  };
   const yForPrice = (price) => padTop + plotH - ((Number(price) - min) * plotH) / span;
   const ticks = [min, min + span / 3, min + (span * 2) / 3, max].map(value => ({
     value,
     y: yForPrice(value),
   }));
-  const maxLabels = 6;
-  const step = Math.max(1, Math.ceil(uniqueDates.length / maxLabels));
-  const xLabels = uniqueDates
-    .filter((_, idx) => idx === 0 || idx === uniqueDates.length - 1 || idx % step === 0)
-    .map(date => ({ date, x: xForDate(date) }));
+
+  const minLabelGapPx = 64;
+  const xLabels = [];
+  for (let i = 0; i < uniqueDates.length; i += 1) {
+    const date = uniqueDates[i];
+    const x = xForDate(date);
+    const isLast = i === uniqueDates.length - 1;
+    if (xLabels.length === 0) {
+      xLabels.push({ date, x, label: formatChartDateLabel(date, spansYears) });
+    } else if (isLast) {
+      const prev = xLabels.at(-1);
+      if (x - prev.x < minLabelGapPx && xLabels.length > 1) {
+        xLabels.pop();
+      }
+      if (xLabels.length === 0 || x - xLabels.at(-1).x >= 36) {
+        xLabels.push({ date, x, label: formatChartDateLabel(date, spansYears) });
+      }
+    } else if (x - xLabels.at(-1).x >= minLabelGapPx) {
+      xLabels.push({ date, x, label: formatChartDateLabel(date, spansYears) });
+    }
+  }
 
   return {
     width,
@@ -332,6 +563,7 @@ export function computeChartScale(seriesList, {
     plotH,
     min,
     max,
+    spansYears,
     uniqueDates,
     xForDate,
     yForPrice,

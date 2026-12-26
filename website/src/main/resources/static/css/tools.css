@@ -439,13 +439,24 @@
     gap: 0.9rem;
 }
 
-.canes-box-range-pills {
+.canes-box-toolbar-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.canes-box-range-pills,
+.canes-box-mode-pills {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
 }
 
-.canes-box-range-btn {
+.canes-box-range-btn,
+.canes-box-mode-btn,
+.canes-box-cpi-btn {
     border: 1px solid var(--cb-border-strong);
     border-radius: 999px;
     background: var(--cb-surface-subtle);
@@ -455,23 +466,89 @@
     padding: 0.25rem 0.7rem;
 }
 
-.canes-box-range-btn.is-active {
+.canes-box-range-btn.is-active,
+.canes-box-mode-btn.is-active,
+.canes-box-cpi-btn.is-active {
     background: var(--cb-accent-fill);
     border-color: var(--cb-accent-fill);
     color: #f9fafb;
 }
 
 .canes-box-range-btn:hover,
-.canes-box-range-btn:focus-visible {
+.canes-box-range-btn:focus-visible,
+.canes-box-mode-btn:hover,
+.canes-box-mode-btn:focus-visible,
+.canes-box-cpi-btn:hover,
+.canes-box-cpi-btn:focus-visible {
     border-color: var(--cb-accent);
     color: var(--cb-ink);
 }
 
 .canes-box-range-btn.is-active:hover,
-.canes-box-range-btn.is-active:focus-visible {
+.canes-box-range-btn.is-active:focus-visible,
+.canes-box-mode-btn.is-active:hover,
+.canes-box-mode-btn.is-active:focus-visible,
+.canes-box-cpi-btn.is-active:hover,
+.canes-box-cpi-btn.is-active:focus-visible {
     background: var(--cb-accent-fill-hover);
     border-color: var(--cb-accent-fill-hover);
     color: #f9fafb;
+}
+
+.canes-box-insights-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.canes-box-insight-list {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+
+.canes-box-insight-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--cb-border);
+    border-radius: var(--cb-radius-sm);
+    background: var(--cb-surface-subtle);
+}
+
+.canes-box-trend-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.canes-box-chart-zero {
+    stroke: var(--cb-border-strong);
+    stroke-dasharray: 3 3;
+    stroke-width: 1;
+}
+
+.canes-box-chart-cpi {
+    fill: none;
+    stroke: var(--cb-ink-secondary);
+    stroke-dasharray: 2 4;
+    stroke-width: 2;
+}
+
+.canes-box-legend-swatch.is-cpi {
+    border-top: 2px dotted var(--cb-ink-secondary);
+    height: 0;
+}
+
+.canes-box-chart-footnote {
+    color: var(--cb-ink-muted);
+    font-size: 0.74rem;
+    margin: 0.45rem 0 0;
 }
 
 .canes-box-market-grid {
@@ -836,6 +913,7 @@
 
 @media (max-width: 720px) {
     .canes-box-index-grid,
+    .canes-box-insights-grid,
     .canes-box-summary,
     .canes-box-metro-trend-summary {
         grid-template-columns: minmax(0, 1fr);
