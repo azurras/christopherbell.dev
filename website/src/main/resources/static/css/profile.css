@@ -296,6 +296,12 @@
     gap: 0.85rem;
 }
 
+.profile-load-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 0.85rem;
+}
+
 .profile-account-panel {
     display: grid;
     gap: 1rem;

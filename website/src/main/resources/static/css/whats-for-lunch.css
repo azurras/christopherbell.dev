@@ -402,7 +402,7 @@
 }
 
 .lunch-void-shell {
-    padding: clamp(1.4rem, 3vw, 2.5rem) 0 4rem;
+    padding: 1.25rem 0 3rem;
 }
 
 .lunch-void-container {
@@ -411,27 +411,27 @@
 
 .lunch-void-hero {
     max-width: 48rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.75rem;
 }
 
 .lunch-void-hero h1 {
-    margin: 0.2rem 0 0.5rem;
+    margin: 0 0 0.25rem;
     color: var(--lunch-void-text);
-    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
 }
 
 .lunch-void-hero > p:last-child {
     margin: 0;
     color: var(--lunch-void-muted);
-    font-size: 1rem;
+    font-size: 0.96rem;
 }
 
 .lunch-void-console {
-    padding: clamp(0.9rem, 2.4vw, 1.35rem);
+    padding: clamp(0.85rem, 2vw, 1.15rem);
     border: 1px solid var(--lunch-void-line);
-    border-radius: 8px;
+    border-radius: var(--cb-radius-md);
     background: var(--lunch-void-panel);
     box-shadow: none;
 }

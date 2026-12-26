@@ -103,7 +103,6 @@
     margin: 0 auto;
 }
 
-.zip-coordinate-hero,
 .zip-coordinate-panel {
     border: 1px solid var(--cb-border);
     border-radius: var(--cb-radius-md);
@@ -113,16 +112,19 @@
 }
 
 .zip-coordinate-hero {
-    margin-bottom: 1rem;
-    padding: clamp(1.25rem, 3vw, 1.75rem);
+    margin-bottom: 0.85rem;
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--cb-ink);
 }
 
 .zip-coordinate-hero h1 {
     color: var(--cb-ink);
-    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
     margin: 0;
 }
 
@@ -249,7 +251,6 @@
     margin: 0 auto;
 }
 
-.canes-box-hero,
 .canes-box-panel {
     border: 1px solid var(--cb-border);
     border-radius: var(--cb-radius-md);
@@ -259,15 +260,18 @@
 }
 
 .canes-box-hero {
-    padding: clamp(1.25rem, 3vw, 1.75rem);
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--cb-ink);
 }
 
 .canes-box-hero h1 {
     color: var(--cb-ink);
-    font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
     margin: 0;
 }
 
@@ -308,10 +312,10 @@
 
 .canes-box-index-number {
     display: block;
-    font-size: clamp(2.1rem, 5vw, 3.5rem);
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    line-height: 1;
+    font-size: clamp(1.75rem, 4vw, 2.5rem);
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.05;
     overflow-wrap: anywhere;
 }
 

@@ -80,6 +80,56 @@ class NotificationStreamServiceTest {
     assertThat(service.activeEmitterCount()).isZero();
   }
 
+  @Test
+  void prunesDeadEmittersOnSubscribeForPerAccountAndGlobalCaps() {
+    var created = new ArrayList<ToggleFailingEmitter>();
+    var service = new NotificationStreamService(2, 2, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new ToggleFailingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
+      }
+    };
+
+    assertThat(service.subscribe("alice")).isPresent();
+    assertThat(service.subscribe("alice")).isPresent();
+    created.get(0).failNextSend();
+    // Per-account cap is full, so subscribe probes alice's slots and evicts the dead one.
+    assertThat(service.subscribe("alice")).isPresent();
+    assertThat(service.activeEmitterCountFor("alice")).isEqualTo(2);
+    assertThat(service.activeEmitterCount()).isEqualTo(2);
+
+    created.get(1).failNextSend();
+    // Global cap is full for bob, so subscribe probes all slots and evicts alice's dead one.
+    assertThat(service.subscribe("bob")).isPresent();
+    assertThat(service.activeEmitterCountFor("alice")).isEqualTo(1);
+    assertThat(service.activeEmitterCountFor("bob")).isEqualTo(1);
+    assertThat(service.activeEmitterCount()).isEqualTo(2);
+
+    service.shutdown();
+    assertThat(service.activeEmitterCount()).isZero();
+  }
+
+  private static final class ToggleFailingEmitter extends SseEmitter {
+    private boolean failNext;
+
+    ToggleFailingEmitter(long timeoutMs) {
+      super(timeoutMs);
+    }
+
+    void failNextSend() {
+      this.failNext = true;
+    }
+
+    @Override
+    public synchronized void send(SseEventBuilder builder) throws IOException {
+      if (failNext) {
+        throw new IOException("client disconnected");
+      }
+    }
+  }
+
   private static final class RecordingEmitter extends SseEmitter {
     private final List<String> chunks = new ArrayList<>();
 

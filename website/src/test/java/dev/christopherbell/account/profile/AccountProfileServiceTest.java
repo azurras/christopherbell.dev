@@ -96,6 +96,9 @@ class AccountProfileServiceTest {
     assertThrows(InvalidRequestException.class, () ->
         service.updateSelfProfile(new AccountProfileUpdateRequest(
             null, null, "https://example.com/" + "x".repeat(200))));
+    assertThrows(InvalidRequestException.class, () ->
+        service.updateSelfProfile(new AccountProfileUpdateRequest(
+            null, null, "https://example.com/" + "é".repeat(40))));
   }
 
   @Test

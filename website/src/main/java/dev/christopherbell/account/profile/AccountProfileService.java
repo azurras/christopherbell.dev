@@ -183,7 +183,12 @@ public class AccountProfileService {
       throw new InvalidRequestException(
           "Website must be an http or https URL with a valid host.");
     }
-    return uri.toASCIIString();
+    var encoded = uri.toASCIIString();
+    if (encoded.length() > MAX_WEBSITE_LENGTH) {
+      throw new InvalidRequestException(
+          "Website must be " + MAX_WEBSITE_LENGTH + " characters or fewer.");
+    }
+    return encoded;
   }
 
   private Optional<Account> getOptionalSelfAccount() {

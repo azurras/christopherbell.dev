@@ -57,13 +57,8 @@ public class NotificationStreamService {
     }
     SseEmitter emitter = createEmitter(timeoutMs);
     EmitterSlot slot = new EmitterSlot(accountId, emitter, new AtomicBoolean(false));
-    synchronized (lock) {
-      List<EmitterSlot> accountSlots = slotsByAccount.getOrDefault(accountId, List.of());
-      if (totalEmitters >= maxGlobal || accountSlots.size() >= maxPerAccount) {
-        return Optional.empty();
-      }
-      slotsByAccount.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(slot);
-      totalEmitters += 1;
+    if (!tryReserveSlot(accountId, slot)) {
+      return Optional.empty();
     }
 
     emitter.onCompletion(() -> remove(slot));
@@ -81,6 +76,43 @@ public class NotificationStreamService {
       return Optional.empty();
     }
     return Optional.of(emitter);
+  }
+
+  private boolean tryReserveSlot(String accountId, EmitterSlot slot) {
+    boolean globalFull;
+    boolean accountFull;
+    synchronized (lock) {
+      List<EmitterSlot> accountSlots = slotsByAccount.getOrDefault(accountId, List.of());
+      globalFull = totalEmitters >= maxGlobal;
+      accountFull = accountSlots.size() >= maxPerAccount;
+      if (!globalFull && !accountFull) {
+        slotsByAccount.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(slot);
+        totalEmitters += 1;
+        return true;
+      }
+    }
+    // Probe outside the lock so stalled TCP writes never block other subscribers.
+    probeAndPrune(globalFull ? snapshotAll() : snapshotAccount(accountId));
+    synchronized (lock) {
+      List<EmitterSlot> accountSlots = slotsByAccount.getOrDefault(accountId, List.of());
+      if (totalEmitters >= maxGlobal || accountSlots.size() >= maxPerAccount) {
+        return false;
+      }
+      slotsByAccount.computeIfAbsent(accountId, ignored -> new ArrayList<>()).add(slot);
+      totalEmitters += 1;
+      return true;
+    }
+  }
+
+  private void probeAndPrune(List<EmitterSlot> candidates) {
+    for (EmitterSlot candidate : candidates) {
+      try {
+        candidate.emitter().send(SseEmitter.event().comment("keepalive"));
+      } catch (IOException | IllegalStateException sendFailure) {
+        remove(candidate);
+        completeSafely(candidate.emitter());
+      }
+    }
   }
 
   /** Pushes a newly persisted notification and authoritative unread count to the recipient. */
