@@ -39,6 +39,32 @@ import static org.mockito.ArgumentMatchers.eq;
 class CanesBoxTrackerServiceTest {
 
   @Test
+  void historyHandlesLegacyMetroPricesWithoutStoreSamplesSafely() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-09-21T12:00:00Z");
+    var legacy = CanesBoxMetroPrice.success(dallas, new BigDecimal("12.99"), collectedOn);
+    legacy.setStoreSamples(null);
+    legacy.setMinPrice(null);
+    legacy.setMaxPrice(null);
+    legacy.setSampleCount(0);
+    var snap = new CanesBoxPriceSnapshot();
+    snap.setId("2026-09-21");
+    snap.setWeekStartDate("2026-09-21");
+    snap.setCollectedOn(collectedOn);
+    snap.setMetroPrices(List.of(legacy));
+    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    var service = service(
+        repository, mock(CanesBoxPriceClient.class), properties(dallas), collectedOn, coordinatorThatRunsWork());
+
+    var history = service.getHistory();
+
+    assertEquals(1, history.weeks().size());
+    assertNull(history.latest().metroPrices().get(0).getStoreSamples());
+    assertEquals(new BigDecimal("12.99"), history.latest().averagePrice());
+  }
+
+  @Test
   void scheduledCollectionSkipsAllEffectsWhenDistributedLeaseIsContended() {
     var repository = mock(CanesBoxPriceSnapshotRepository.class);
     var client = mock(CanesBoxPriceClient.class);

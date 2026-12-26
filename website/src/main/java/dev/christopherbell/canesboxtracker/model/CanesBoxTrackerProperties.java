@@ -29,6 +29,7 @@ public class CanesBoxTrackerProperties {
   private String graphQlUrl = "https://gateway.raisingcanes.com/v2/api/v1";
   private int officialSearchRadiusMiles = 25;
   private int officialSearchLimit = 5;
+  private int officialSamplesPerMetro = 3;
   private boolean publicMenuFallbackEnabled = false;
   private BigDecimal minimumPublicMenuPrice = new BigDecimal("10.00");
   @NotNull @DurationMin(seconds = 1)
@@ -36,13 +37,18 @@ public class CanesBoxTrackerProperties {
   @NotNull @DurationMin(seconds = 1)
   private Duration requestTimeout = Duration.ofSeconds(20);
   @NotNull @DurationMin(seconds = 30)
-  private Duration leaseDuration = Duration.ofMinutes(2);
+  private Duration leaseDuration = Duration.ofMinutes(5);
   private CollectionSchedule collection = new CollectionSchedule();
   private List<MetroTarget> metros = new ArrayList<>();
 
   @AssertTrue
   public boolean isLeaseLongerThanRequest() {
     return leaseDuration == null || requestTimeout == null || leaseDuration.compareTo(requestTimeout) > 0;
+  }
+
+  @AssertTrue
+  public boolean isSamplesPerMetroWithinSearchLimit() {
+    return officialSamplesPerMetro >= 1 && officialSamplesPerMetro <= officialSearchLimit;
   }
 
   /**

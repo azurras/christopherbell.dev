@@ -16,7 +16,7 @@
       <div class="canes-box-container">
         <header class="canes-box-hero">
           <h1 id="canesBoxTitle">Raising Canes Box Index</h1>
-          <p>Tracks verified weekly pre-tax Box Combo prices across major Raising Canes metros. Public-menu matches stay provisional until reviewed.</p>
+          <p>Tracks verified weekly pre-tax Box Combo prices across major Raising Canes metros. Multi-store sampling captures intra-metro price variance.</p>
         </header>
 
         <section class="canes-box-index-panel" aria-live="polite" aria-label="Raising Canes Box Index trend">
@@ -33,44 +33,74 @@
               <span id="canesBoxYearIndexContext">Needs a priced week near one year ago.</span>
             </div>
           </div>
+          <div id="canesBoxMarketSummary" class="canes-box-market-grid" aria-label="Market summary"></div>
         </section>
 
         <section class="canes-box-panel" aria-live="polite">
-          <div class="canes-box-summary">
-            <div>
-              <p class="profile-label">Latest average</p>
-              <strong id="canesBoxLatestPrice">No data</strong>
+          <div class="canes-box-panel-toolbar">
+            <div class="canes-box-summary">
+              <div>
+                <p class="profile-label">Latest average</p>
+                <strong id="canesBoxLatestPrice">No data</strong>
+              </div>
+              <div>
+                <p class="profile-label">Week</p>
+                <strong id="canesBoxLatestWeek">-</strong>
+              </div>
+              <div>
+                <p class="profile-label">Metros included</p>
+                <strong id="canesBoxMetroCount">-</strong>
+              </div>
+              <div>
+                <p class="profile-label">Verified</p>
+                <strong id="canesBoxVerifiedCount">-</strong>
+              </div>
+              <div>
+                <p class="profile-label">Provisional</p>
+                <strong id="canesBoxProvisionalCount">-</strong>
+              </div>
+              <div>
+                <p class="profile-label">Excluded</p>
+                <strong id="canesBoxExcludedCount">-</strong>
+              </div>
             </div>
-            <div>
-              <p class="profile-label">Week</p>
-              <strong id="canesBoxLatestWeek">-</strong>
-            </div>
-            <div>
-              <p class="profile-label">Metros included</p>
-              <strong id="canesBoxMetroCount">-</strong>
-            </div>
-            <div>
-              <p class="profile-label">Verified</p>
-              <strong id="canesBoxVerifiedCount">-</strong>
-            </div>
-            <div>
-              <p class="profile-label">Provisional</p>
-              <strong id="canesBoxProvisionalCount">-</strong>
-            </div>
-            <div>
-              <p class="profile-label">Excluded</p>
-              <strong id="canesBoxExcludedCount">-</strong>
+            <div class="canes-box-range-pills" role="group" aria-label="Chart time range">
+              <button type="button" class="canes-box-range-btn" data-range="3m" aria-pressed="false">3M</button>
+              <button type="button" class="canes-box-range-btn" data-range="6m" aria-pressed="false">6M</button>
+              <button type="button" class="canes-box-range-btn" data-range="1y" aria-pressed="false">1Y</button>
+              <button type="button" class="canes-box-range-btn is-active" data-range="all" aria-pressed="true">All</button>
             </div>
           </div>
           <div id="canesBoxAlert" class="alert alert-danger d-none mt-3" role="alert"></div>
+          <div id="canesBoxChartTooltip" class="canes-box-chart-readout" aria-live="polite">Hover or focus a point on the chart for weekly details.</div>
           <div id="canesBoxChart" class="canes-box-chart" aria-label="Weekly average Box Combo price chart"></div>
         </section>
 
-        <section class="canes-box-panel" aria-labelledby="canesBoxMetroTrendTitle">
+        <section class="canes-box-panel" aria-labelledby="canesLocalCalcTitle">
           <div class="canes-box-result-header">
+            <div>
+              <h2 id="canesLocalCalcTitle">Compare My Local Box Price</h2>
+            </div>
+          </div>
+          <div class="canes-box-calc-row">
+            <label for="canesLocalPriceInput" class="visually-hidden">Your local Box Combo price in USD</label>
+            <input id="canesLocalPriceInput" type="number" inputmode="decimal" step="0.01" min="0.01" max="100" class="form-control canes-box-calc-input" placeholder="e.g. 13.49" />
+            <button id="canesLocalPriceClear" type="button" class="btn btn-outline-secondary btn-sm">Clear</button>
+          </div>
+          <p id="canesLocalPriceResult" class="canes-box-calc-result" aria-live="polite">Enter your local pre-tax Box Combo price to compare against the latest index.</p>
+        </section>
+
+        <section class="canes-box-panel" aria-labelledby="canesBoxMetroTrendTitle">
+          <div class="canes-box-result-header canes-box-trend-header">
             <div>
               <h2 id="canesBoxMetroTrendTitle">Metro Trend</h2>
             </div>
+            <label class="canes-box-compare-label" for="canesBoxCompareSelect">
+              <span>Compare with</span>
+              <select id="canesBoxCompareSelect" class="form-select form-select-sm">
+                <option value="">None</option>
+              </select>
+            </label>
           </div>
           <div id="canesBoxMetroTrendPanel">
             <p class="canes-box-empty">Select a metro from the latest samples to see its weekly trend.</p>
@@ -78,9 +108,22 @@
         </section>
 
         <section class="canes-box-panel" aria-labelledby="canesBoxMetroTitle">
-          <div class="canes-box-result-header">
+          <div class="canes-box-result-header canes-box-table-header">
             <div>
               <h2 id="canesBoxMetroTitle">Tracked Stores</h2>
+            </div>
+            <div class="canes-box-table-controls">
+              <label for="canesBoxMetroSearch" class="visually-hidden">Search metros or stores</label>
+              <input id="canesBoxMetroSearch" type="search" class="form-control form-control-sm" placeholder="Filter metros…" autocomplete="off" />
+              <label for="canesBoxMetroSort" class="visually-hidden">Sort metros</label>
+              <select id="canesBoxMetroSort" class="form-select form-select-sm">
+                <option value="metro">Sort: Metro</option>
+                <option value="price-asc">Price: Low to high</option>
+                <option value="price-desc">Price: High to low</option>
+                <option value="vs-avg">vs. Avg: High to low</option>
+                <option value="collected">Last collected</option>
+              </select>
+              <button id="canesBoxExportCsvBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Export CSV</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -90,12 +133,13 @@
                   <th scope="col">Metro</th>
                   <th scope="col">Store</th>
                   <th scope="col">Price</th>
+                  <th scope="col">vs. Avg</th>
                   <th scope="col">Source</th>
                   <th scope="col">Last collected</th>
                 </tr>
               </thead>
               <tbody id="canesBoxMetroRows">
-                <tr><td colspan="5">Loading tracker history...</td></tr>
+                <tr><td colspan="6">Loading tracker history...</td></tr>
               </tbody>
             </table>
           </div>

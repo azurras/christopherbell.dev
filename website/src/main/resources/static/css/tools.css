@@ -433,8 +433,171 @@
     font-size: 0.82rem;
 }
 
+.canes-box-panel-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.canes-box-range-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.canes-box-range-btn {
+    border: 1px solid var(--cb-border-strong);
+    border-radius: 999px;
+    background: var(--cb-surface-subtle);
+    color: var(--cb-ink-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.25rem 0.7rem;
+}
+
+.canes-box-range-btn.is-active {
+    background: var(--cb-accent-fill);
+    border-color: var(--cb-accent-fill);
+    color: #f9fafb;
+}
+
+.canes-box-range-btn:hover,
+.canes-box-range-btn:focus-visible {
+    border-color: var(--cb-accent);
+    color: var(--cb-ink);
+}
+
+.canes-box-range-btn.is-active:hover,
+.canes-box-range-btn.is-active:focus-visible {
+    background: var(--cb-accent-fill-hover);
+    border-color: var(--cb-accent-fill-hover);
+    color: #f9fafb;
+}
+
+.canes-box-market-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.85rem;
+}
+
+.canes-box-kpi-card {
+    border: 1px solid var(--cb-border);
+    border-radius: var(--cb-radius-sm);
+    background: var(--cb-surface-subtle);
+    min-width: 0;
+    padding: 0.85rem;
+}
+
+.canes-box-kpi-card strong {
+    color: var(--cb-ink);
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.canes-box-kpi-sub {
+    color: var(--cb-ink-muted);
+    display: block;
+    font-size: 0.8rem;
+    margin-top: 0.2rem;
+}
+
+.canes-box-calc-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.canes-box-calc-input {
+    max-width: 12rem;
+}
+
+.canes-box-calc-result {
+    color: var(--cb-ink-secondary);
+    font-size: 0.9rem;
+    margin: 0.65rem 0 0;
+}
+
+.canes-box-trend-header,
+.canes-box-table-header {
+    flex-wrap: wrap;
+}
+
+.canes-box-compare-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--cb-ink-muted);
+    font-size: 0.84rem;
+    margin: 0;
+}
+
+.canes-box-compare-label .form-select {
+    width: auto;
+    min-width: 10rem;
+    max-width: 15rem;
+}
+
+.canes-box-table-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.canes-box-table-controls .form-control,
+.canes-box-table-controls .form-select {
+    width: auto;
+    min-width: 10rem;
+}
+
+.canes-box-chart-readout {
+    color: var(--cb-ink-muted);
+    font-size: 0.82rem;
+    margin-top: 0.75rem;
+    min-height: 1.25rem;
+}
+
+.canes-box-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--cb-ink-muted);
+}
+
+.canes-box-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.canes-box-legend-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.canes-box-legend-swatch.is-primary {
+    background: var(--cb-accent);
+}
+
+.canes-box-legend-swatch.is-baseline {
+    border-top: 2px dashed var(--cb-ink-muted);
+    height: 0;
+}
+
+.canes-box-legend-swatch.is-compare {
+    background: var(--cb-warning);
+}
+
 .canes-box-chart {
-    margin-top: 1rem;
+    margin-top: 0.45rem;
     min-height: 16rem;
     overflow-x: auto;
 }
@@ -445,9 +608,45 @@
     min-width: 36rem;
 }
 
+.canes-box-chart-grid line {
+    stroke: var(--cb-border);
+    stroke-width: 1;
+}
+
+.canes-box-chart-grid text {
+    fill: var(--cb-ink-muted);
+    font-size: 0.72rem;
+    text-anchor: end;
+}
+
+.canes-box-chart-xlabel {
+    fill: var(--cb-ink-muted);
+    font-size: 0.72rem;
+    text-anchor: middle;
+}
+
 .canes-box-chart-axis {
     stroke: var(--cb-border-strong);
     stroke-width: 1.5;
+}
+
+.canes-box-chart-area {
+    fill: var(--cb-accent-soft);
+}
+
+.canes-box-chart-baseline {
+    fill: none;
+    stroke: var(--cb-ink-muted);
+    stroke-dasharray: 5 5;
+    stroke-width: 1.75;
+}
+
+.canes-box-chart-compare {
+    fill: none;
+    stroke: var(--cb-warning);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
 }
 
 .canes-box-chart-line {
@@ -455,21 +654,107 @@
     stroke: var(--cb-accent);
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 3;
+    stroke-width: 2.75;
 }
 
-.canes-box-chart-points circle {
+.canes-box-chart-hit {
+    fill: transparent;
+    cursor: pointer;
+}
+
+.canes-box-chart-dot {
     fill: var(--cb-accent);
     stroke: var(--cb-surface);
     stroke-width: 2;
 }
 
-.canes-box-chart-points text {
-    fill: var(--cb-ink);
-    font-size: 0.78rem;
+.canes-box-chart-point:focus-visible {
+    outline: 2px solid var(--cb-accent);
+    outline-offset: 2px;
+}
+
+.canes-box-chart-point:hover .canes-box-chart-dot,
+.canes-box-chart-point:focus-visible .canes-box-chart-dot {
+    r: 6;
+}
+
+.canes-box-samples {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--cb-border);
+}
+
+.canes-box-sample-list {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+
+.canes-box-sample-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--cb-border);
+    border-radius: var(--cb-radius-sm);
+    background: var(--cb-surface-subtle);
+}
+
+.canes-box-sample-item a {
+    color: var(--cb-accent);
+    text-decoration: none;
+}
+
+.canes-box-sample-item a:hover,
+.canes-box-sample-item a:focus-visible {
+    text-decoration: underline;
+}
+
+.canes-box-sample-price {
+    color: var(--cb-ink);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.canes-box-curl-details {
+    margin-top: 1rem;
+}
+
+.canes-box-curl-details summary {
+    color: var(--cb-ink-muted);
+    cursor: pointer;
+    font-size: 0.85rem;
     font-weight: 600;
-    letter-spacing: 0;
-    text-anchor: middle;
+}
+
+.canes-box-sample-sub {
+    display: block;
+    color: var(--cb-ink-muted);
+    font-size: 0.76rem;
+    margin-top: 0.1rem;
+}
+
+.canes-box-price-cell {
+    display: inline-grid;
+    gap: 0.2rem;
+    min-width: 4.75rem;
+}
+
+.canes-box-rank-bar {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--cb-surface-subtle);
+    overflow: hidden;
+}
+
+.canes-box-rank-bar span {
+    display: block;
+    height: 100%;
+    background: var(--cb-accent);
 }
 
 .canes-box-empty {

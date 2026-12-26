@@ -3,6 +3,7 @@ package dev.christopherbell.canesboxtracker.model;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -30,6 +31,10 @@ public class CanesBoxMetroPrice {
   private String address;
   private String sourceUrl;
   private BigDecimal price;
+  private BigDecimal minPrice;
+  private BigDecimal maxPrice;
+  private int sampleCount;
+  private List<CanesBoxStoreSample> storeSamples;
   private String currency;
   private String status;
   private String sourceName;
@@ -62,6 +67,9 @@ public class CanesBoxMetroPrice {
       String sourceUrl) {
     CanesBoxMetroPrice collectedPrice = fromTarget(target);
     collectedPrice.setPrice(price);
+    collectedPrice.setMinPrice(price);
+    collectedPrice.setMaxPrice(price);
+    collectedPrice.setSampleCount(price == null ? 0 : 1);
     collectedPrice.setCurrency(USD);
     collectedPrice.setStatus(CanesBoxPriceStatus.SUCCESS.name());
     collectedPrice.setSourceName(source.name());
@@ -93,8 +101,11 @@ public class CanesBoxMetroPrice {
 
   /** Creates a detached copy with a response-safe failure reason. */
   public CanesBoxMetroPrice copyWithFailureReason(String publicFailureReason) {
+    List<CanesBoxStoreSample> copiedSamples =
+        storeSamples == null ? null : List.copyOf(storeSamples);
     return new CanesBoxMetroPrice(
         metroName, city, state, restaurantRef, restaurantName, address, sourceUrl, price,
+        minPrice, maxPrice, sampleCount, copiedSamples,
         currency, status, sourceName, qualityStatus, confidenceLevel, rawResponseHash,
         matchedItemName, publicFailureReason, reviewNote, collectedOn, sourceFetchedOn, reviewedOn);
   }
@@ -119,6 +130,10 @@ public class CanesBoxMetroPrice {
   public void excludeAsImplausible(String failureReason) {
     setFailureReason(failureReason);
     setPrice(null);
+    setMinPrice(null);
+    setMaxPrice(null);
+    setSampleCount(0);
+    setStoreSamples(null);
     setStatus(CanesBoxPriceStatus.FAILED.name());
     setQualityStatus(CanesBoxPriceQuality.EXCLUDED.name());
     setConfidenceLevel(CanesBoxPriceConfidence.NONE.name());
