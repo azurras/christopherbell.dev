@@ -4,6 +4,7 @@ import { createFeedItem } from './lib/feed-render.js';
 import { canEditFor, makeRendererContext } from './lib/feed-context.js';
 import { initPostImageLightbox } from './lib/image-lightbox.js';
 import { initLazyMedia } from './lib/lazy-media.js';
+import { showToast } from './lib/ui-feedback.js';
 import { profileActivityStats } from './lib/profile-stats.js';
 import {
   filterProfilePosts,
@@ -261,6 +262,8 @@ async function loadSavedPage({ reset = false } = {}) {
   } catch (err) {
     if (reset && container && activeTab === 'saved') {
       renderFeedEmpty(container, err.message || 'Could not load saved posts.');
+    } else if (!reset) {
+      showToast(err.message || 'Could not load more saved posts.', { variant: 'error' });
     }
     return;
   } finally {
@@ -294,9 +297,14 @@ function renderPosts(posts, emptyHeading) {
     currentUserName: ownUsername,
     onBookmarkChange: (postId, saved) => {
       if (!saved && Array.isArray(savedPosts)) {
+        const hadNextCursor = Boolean(savedNextCursor);
         savedPosts = savedPosts.filter(item => item?.id !== postId);
         if (postId === savedNextCursor) {
           savedNextCursor = savedPosts.at(-1)?.id || null;
+        }
+        if (savedPosts.length === 0 && hadNextCursor && activeTab === 'saved' && !loadingSaved) {
+          void loadSavedPosts({ reset: true });
+          return;
         }
         if (activeTab === 'saved') {
           renderPosts(savedPosts, 'No saved posts yet.');

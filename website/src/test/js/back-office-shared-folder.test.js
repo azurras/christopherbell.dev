@@ -175,3 +175,22 @@ test('actual Back Office handler wires delegation URLs methods bodies and refres
   ]);
   assert.equal(refreshes, 2);
 });
+
+test('runSharedRecycleAction awaits async confirmReplace and promptPurge dialogs', async () => {
+  const calls = [];
+  const restore = async (id, replace) => calls.push(['restore', id, replace]);
+  const purge = async (id, confirmation) => calls.push(['purge', id, confirmation]);
+
+  assert.equal(await runSharedRecycleAction({
+    id: 'item-async', action: 'replace', confirmReplace: async () => true,
+    promptPurge: async () => null, restore, purge,
+  }), true);
+  assert.equal(await runSharedRecycleAction({
+    id: 'item-async', action: 'purge', confirmReplace: async () => false,
+    promptPurge: async () => 'PURGE item-async', restore, purge,
+  }), true);
+  assert.deepEqual(calls, [
+    ['restore', 'item-async', true],
+    ['purge', 'item-async', 'PURGE item-async'],
+  ]);
+});

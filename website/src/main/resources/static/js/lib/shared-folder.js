@@ -118,7 +118,7 @@ export async function runUploadWorkflow(options) {
     const target = listing.entries?.find(entry =>
       String(entry.name).toLocaleLowerCase() === String(file.name).toLocaleLowerCase());
     if (target) {
-      replace = Boolean(confirmReplace(target));
+      replace = Boolean(await confirmReplace(target));
       if (!replace) {
         throw new Error('Upload cancelled because the target already exists.');
       }

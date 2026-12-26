@@ -11,12 +11,14 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 public final class StaticAssetRequestMatcher implements RequestMatcher {
   private static final List<RequestMatcher> MATCHERS = List.of(
       read("/favicon.ico"),
+      read("/manifest.webmanifest"),
       read("/css/**"),
       read("/images/**"),
       read("/js/**"),
       read("/vendor/**"),
       read("/webjars/bootstrap/5.3.8/**"),
       read("/{assetVersion}/favicon.ico"),
+      read("/{assetVersion}/manifest.webmanifest"),
       read("/{assetVersion}/css/**"),
       read("/{assetVersion}/images/**"),
       read("/{assetVersion}/js/**"),

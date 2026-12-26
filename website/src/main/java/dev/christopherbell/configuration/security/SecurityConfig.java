@@ -121,6 +121,7 @@ public class SecurityConfig {
       "/api/accounts" + APIVersion.V20241215 + "/password-reset/confirm",
       "GET:/api/accounts" + APIVersion.V20250914 + "/profile/**",
       "/favicon.ico",
+      "GET:/manifest.webmanifest",
       "/profile",
       "/canes-box-tracker",
       "/canes-box-tracker/**",

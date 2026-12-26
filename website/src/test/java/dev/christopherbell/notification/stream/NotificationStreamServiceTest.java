@@ -82,6 +82,7 @@ class NotificationStreamServiceTest {
     assertThat(service.activeEmitterCountFor("alice")).isEqualTo(2);
     assertThat(service.activeEmitterCount()).isEqualTo(2);
     service.publishReadAll("alice");
+    assertThat(created.get(0).serialized()).anyMatch(chunk -> chunk.contains("type=stream-evicted"));
     assertThat(created.get(0).serialized()).noneMatch(chunk -> chunk.contains("notifications-read-all"));
     assertThat(created.get(1).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
     assertThat(created.get(2).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
@@ -108,13 +109,16 @@ class NotificationStreamServiceTest {
 
     assertThat(service.subscribe("alice")).isPresent();
     assertThat(service.subscribe("alice")).isPresent();
-    created.get(0).failNextSend();
-    // Per-account cap is full, so subscribe probes alice's slots and evicts the dead one.
+    // Fail the newer slot so dead-slot pruning is clearly distinguished from FIFO eviction.
+    created.get(1).failNextSend();
     assertThat(service.subscribe("alice")).isPresent();
     assertThat(service.activeEmitterCountFor("alice")).isEqualTo(2);
     assertThat(service.activeEmitterCount()).isEqualTo(2);
+    service.publishReadAll("alice");
+    assertThat(created.get(0).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
+    assertThat(created.get(2).serialized()).anyMatch(chunk -> chunk.contains("notifications-read-all"));
 
-    created.get(1).failNextSend();
+    created.get(0).failNextSend();
     // Global cap is full for bob, so subscribe probes all slots and evicts alice's dead one.
     assertThat(service.subscribe("bob")).isPresent();
     assertThat(service.activeEmitterCountFor("alice")).isEqualTo(1);
@@ -126,6 +130,7 @@ class NotificationStreamServiceTest {
   }
 
   private static final class ToggleFailingEmitter extends SseEmitter {
+    private final List<String> chunks = new ArrayList<>();
     private boolean failNext;
 
     ToggleFailingEmitter(long timeoutMs) {
@@ -141,6 +146,13 @@ class NotificationStreamServiceTest {
       if (failNext) {
         throw new IOException("client disconnected");
       }
+      for (DataWithMediaType part : builder.build()) {
+        chunks.add(String.valueOf(part.getData()));
+      }
+    }
+
+    List<String> serialized() {
+      return chunks;
     }
   }
 

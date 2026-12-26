@@ -781,6 +781,27 @@ test('permission denial distinguishes 401 and 403 from other failures', () => {
   assert.equal(isSharedFolderAccessDenied({ status: 500 }), false);
 });
 
+test('runUploadWorkflow awaits async confirmReplace decisions', async () => {
+  const file = Object.assign(new Blob(['abc']), { name: 'dup.bin' });
+  let completed = false;
+  await runUploadWorkflow({
+    parentPath: 'docs', file, resume: null, digest: async () => 'proof',
+    loadStatus: async () => { throw new Error('unused'); },
+    listEntries: async () => ({ entries: [{ name: 'dup.bin', observedToken: 'tok' }] }),
+    confirmReplace: async () => true,
+    createUpload: async request => ({
+      id: 'u-async', parentPath: 'docs', name: request.name, expectedBytes: 3,
+      nextOffset: 0, state: 'ACTIVE', chunkSizeBytes: 3, committedChunks: [],
+    }),
+    putChunk: async upload => ({ ...upload, nextOffset: 3 }),
+    completeUpload: async (upload, replace) => {
+      completed = replace === true;
+      return { ...upload, state: 'COMPLETED' };
+    },
+  });
+  assert.equal(completed, true);
+});
+
 test('file-browser presentation exposes familiar types, sizes, and folder-first ordering', () => {
   assert.equal(sharedFolderEntryKind({ type: 'DIRECTORY' }), 'folder');
   assert.equal(sharedFolderEntryKind({ type: 'FILE', previewKind: 'AUDIO' }), 'audio');
@@ -838,7 +859,7 @@ test('shared-folder shell presents an explorer layout with compact actions and r
   assert.match(page, /API\.sharedFolder\.rename/);
   assert.match(page, /API\.sharedFolder\.move/);
   assert.match(page, /API\.sharedFolder\.delete/);
-  assert.match(page, /window\.confirm/);
+  assert.match(page, /confirmDialog/);
   assert.match(page, /playSharedFolderMedia/);
   assert.match(player, /loadFallbackSource/);
   assert.match(player, /waitForPlayableMediaJob/);

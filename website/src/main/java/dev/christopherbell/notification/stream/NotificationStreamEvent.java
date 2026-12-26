@@ -14,6 +14,7 @@ public record NotificationStreamEvent(
   public static final String TYPE_CREATED = "notification-created";
   public static final String TYPE_READ = "notification-read";
   public static final String TYPE_READ_ALL = "notifications-read-all";
+  public static final String TYPE_EVICTED = "stream-evicted";
 
   public static NotificationStreamEvent created(NotificationDetail notification, long unreadCount) {
     return new NotificationStreamEvent(
@@ -29,5 +30,9 @@ public record NotificationStreamEvent(
 
   public static NotificationStreamEvent readAll() {
     return new NotificationStreamEvent(TYPE_READ_ALL, null, null, 0L);
+  }
+
+  public static NotificationStreamEvent evicted() {
+    return new NotificationStreamEvent(TYPE_EVICTED, null, null, null);
   }
 }

@@ -105,13 +105,13 @@ export async function runSharedRecycleAction({
     return true;
   }
   if (action === 'replace') {
-    if (!confirmReplace()) {
+    if (!(await confirmReplace())) {
       return false;
     }
     await restore(id, true);
     return true;
   }
-  const typed = promptPurge() || '';
+  const typed = (await promptPurge()) || '';
   if (!purgeConfirmation(id, typed)) {
     throw new Error('Permanent purge confirmation did not match.');
   }

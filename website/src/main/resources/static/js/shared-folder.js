@@ -1,4 +1,5 @@
 import { API } from './lib/api.js';
+import { confirmDialog, promptDialog } from './lib/ui-feedback.js';
 import {
   authHeaders,
   clearAuthState,
@@ -255,8 +256,14 @@ function renderToolbar(path, canWrite = false) {
     create.type = 'button';
     create.className = 'btn btn-sm btn-outline-secondary';
     create.textContent = 'New folder';
-    create.addEventListener('click', () => {
-      const name = window.prompt('New folder name');
+    create.addEventListener('click', async () => {
+      const name = await promptDialog({
+        title: 'New folder',
+        message: 'Folder name',
+        placeholder: 'Folder name',
+        confirmLabel: 'Create',
+        maxLength: 255,
+      });
       if (!name?.trim()) {
         return;
       }
@@ -417,7 +424,12 @@ async function uploadFile(parentPath, file, signal, resumeStore = uploadResumeSt
     listEntries: (path, requestSignal) => fetchJson(API.sharedFolder.entries(path), {
       headers: authHeaders(), redirectOnUnauthorized: false, cache: 'no-store', signal: requestSignal,
     }),
-    confirmReplace: target => window.confirm(`Replace the existing ${target.name}?`),
+    confirmReplace: target => confirmDialog({
+      title: 'Replace file',
+      message: `Replace the existing ${target.name}?`,
+      confirmLabel: 'Replace',
+      danger: true,
+    }),
     createUpload: (request, requestSignal) => fetchJson(API.sharedFolder.uploads, {
       method: 'POST', headers: authHeaders(), redirectOnUnauthorized: false, cache: 'no-store',
       body: JSON.stringify(request), signal: requestSignal,
@@ -643,9 +655,15 @@ function renderEntries(response, canWrite = false, navigatePath, options = {}) {
       void copyLink(entry).catch(error => status(error?.message || 'The link could not be copied.'));
     });
     if (canWrite) {
-      menuButton('Rename', () => {
+      menuButton('Rename', async () => {
         menu.open = false;
-        const name = window.prompt('New name', entry.name);
+        const name = await promptDialog({
+          title: 'Rename',
+          message: 'New name',
+          defaultValue: entry.name,
+          confirmLabel: 'Rename',
+          maxLength: 255,
+        });
         if (!name?.trim() || name.trim() === entry.name) {
           return;
         }
@@ -653,14 +671,25 @@ function renderEntries(response, canWrite = false, navigatePath, options = {}) {
           path: entry.path, name: name.trim(), observedToken: entry.observedToken,
         }).then(() => window.location.reload()).catch(mutationFailure);
       });
-      menuButton('Move', () => {
+      menuButton('Move', async () => {
         menu.open = false;
-        const destinationPath = window.prompt('Destination folder path',
-          response.path ?? sharedFolderEntryParentPath(entry));
+        const destinationPath = await promptDialog({
+          title: 'Move',
+          message: 'Destination folder path',
+          defaultValue: response.path ?? sharedFolderEntryParentPath(entry),
+          confirmLabel: 'Next',
+          maxLength: 500,
+        });
         if (destinationPath === null) {
           return;
         }
-        const name = window.prompt('Destination name', entry.name);
+        const name = await promptDialog({
+          title: 'Move',
+          message: 'Destination name',
+          defaultValue: entry.name,
+          confirmLabel: 'Move',
+          maxLength: 255,
+        });
         if (!name?.trim()) {
           return;
         }
@@ -668,8 +697,17 @@ function renderEntries(response, canWrite = false, navigatePath, options = {}) {
         void mutationRequest(API.sharedFolder.move, 'POST', initial).then(
           () => window.location.reload(),
           async error => {
-            if (error?.status !== 409
-                || !window.confirm('The target exists or changed. Replace the observed target?')) {
+            if (error?.status !== 409) {
+              mutationFailure(error);
+              return;
+            }
+            const shouldReplace = await confirmDialog({
+              title: 'Replace target',
+              message: 'The target exists or changed. Replace the observed target?',
+              confirmLabel: 'Replace',
+              danger: true,
+            });
+            if (!shouldReplace) {
               mutationFailure(error);
               return;
             }
@@ -686,9 +724,15 @@ function renderEntries(response, canWrite = false, navigatePath, options = {}) {
             }
           });
       });
-      menuButton('Delete', () => {
+      menuButton('Delete', async () => {
         menu.open = false;
-        if (!window.confirm(`Delete ${entry.name}? This cannot be undone yet.`)) {
+        const confirmed = await confirmDialog({
+          title: 'Delete item',
+          message: `Delete ${entry.name}? This cannot be undone yet.`,
+          confirmLabel: 'Delete',
+          danger: true,
+        });
+        if (!confirmed) {
           return;
         }
         void mutationRequest(API.sharedFolder.delete, 'DELETE', {
