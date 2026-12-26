@@ -118,7 +118,7 @@ function locationPanelMarkup() {
     ? `Using ZIP ${currentZipCode}.`
     : currentLocation
       ? 'Using your browser location.'
-      : 'Choose a ZIP code or browser location before picking lunch.';
+      : 'Enter a ZIP code or use browser location.';
   return `
     <section class="lunch-control-panel" aria-label="Lunch location">
       <div class="lunch-control-heading">
@@ -272,7 +272,7 @@ function sessionMarkup() {
         <p>Start a shareable session link for these three picks.</p>
       </div>
       <div class="lunch-session-tools">
-        <p>Optionally invite members now, or share the session link after it starts.</p>
+        <p>Invite members by username, or share the link after starting.</p>
         <input class="form-control form-control-sm lunch-session-invitees" placeholder="username, anotheruser" aria-label="Invite usernames">
         <div class="lunch-session-actions">
           <button type="button" class="btn btn-primary btn-sm lunch-session-create" ${currentPicks.length === 3 ? '' : 'disabled'}>Create share link</button>
