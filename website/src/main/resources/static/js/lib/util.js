@@ -201,17 +201,34 @@ export function linkMentions(text) {
   return html + sanitize(value.slice(lastIndex));
 }
 
-/** Fill an element with text while linking @username mentions to profiles. */
-export function appendTextWithMentionLinks(container, text) {
-  if (!container) {
-    return;
-  }
-  container.textContent = '';
+const INLINE_CODE_RE = /`([^`\n]+)`/g;
+const INLINE_FORMAT_RE = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+
+function appendFormattedText(container, text) {
   const value = String(text ?? '');
+  let lastIndex = 0;
+  INLINE_FORMAT_RE.lastIndex = 0;
+  let match;
+  while ((match = INLINE_FORMAT_RE.exec(value)) !== null) {
+    if (match.index > lastIndex) {
+      container.appendChild(document.createTextNode(value.slice(lastIndex, match.index)));
+    }
+    const isBold = match[1] !== undefined;
+    const node = document.createElement(isBold ? 'strong' : 'em');
+    node.textContent = isBold ? match[1] : match[2];
+    container.appendChild(node);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < value.length) {
+    container.appendChild(document.createTextNode(value.slice(lastIndex)));
+  }
+}
+
+function appendPlainOrLinkedSegment(container, value) {
   let lastIndex = 0;
   for (const linkMatch of textLinks(value)) {
     if (linkMatch.start > lastIndex) {
-      container.appendChild(document.createTextNode(value.slice(lastIndex, linkMatch.start)));
+      appendFormattedText(container, value.slice(lastIndex, linkMatch.start));
     }
 
     const link = document.createElement('a');
@@ -237,7 +254,32 @@ export function appendTextWithMentionLinks(container, text) {
   }
 
   if (lastIndex < value.length) {
-    container.appendChild(document.createTextNode(value.slice(lastIndex)));
+    appendFormattedText(container, value.slice(lastIndex));
+  }
+}
+
+/** Fill an element with safe inline formatting, @mentions, and http(s) links. */
+export function appendTextWithMentionLinks(container, text) {
+  if (!container) {
+    return;
+  }
+  container.textContent = '';
+  const value = String(text ?? '');
+  let lastIndex = 0;
+  INLINE_CODE_RE.lastIndex = 0;
+  let codeMatch;
+  while ((codeMatch = INLINE_CODE_RE.exec(value)) !== null) {
+    if (codeMatch.index > lastIndex) {
+      appendPlainOrLinkedSegment(container, value.slice(lastIndex, codeMatch.index));
+    }
+    const code = document.createElement('code');
+    code.className = 'post-inline-code';
+    code.textContent = codeMatch[1];
+    container.appendChild(code);
+    lastIndex = codeMatch.index + codeMatch[0].length;
+  }
+  if (lastIndex < value.length) {
+    appendPlainOrLinkedSegment(container, value.slice(lastIndex));
   }
 }
 

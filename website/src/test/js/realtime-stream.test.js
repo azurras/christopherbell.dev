@@ -4,7 +4,11 @@ import test from 'node:test';
 import { connectEventStream, nextReconnectDelayMs } from '../../main/resources/static/js/lib/sse.js';
 
 globalThis.document ??= { addEventListener() {}, getElementById: () => null, querySelectorAll: () => [] };
-const { applyPostStreamEvent } = await import('../../main/resources/static/js/home-feed.js');
+const {
+  applyPostStreamEvent,
+  formatNewPostsLabel,
+  nextPendingBannerCount,
+} = await import('../../main/resources/static/js/home-feed.js');
 const {
   applyConversationArchivedEvent,
   applyIncomingMessageEvent,
@@ -239,4 +243,13 @@ test('applyIncomingMessageEvent and applyConversationArchivedEvent keep threads 
   assert.equal(archived.clearedActive, true);
   assert.deepEqual(archived.threadItems, []);
   assert.deepEqual(archived.conversations.map(item => item.username), ['carol']);
+});
+
+test('formatNewPostsLabel and nextPendingBannerCount track off-screen SSE post counts', () => {
+  assert.equal(formatNewPostsLabel(0), 'New posts');
+  assert.equal(formatNewPostsLabel(1), '1 new post');
+  assert.equal(formatNewPostsLabel(4), '4 new posts');
+  assert.equal(nextPendingBannerCount(0, { showBanner: true }), 1);
+  assert.equal(nextPendingBannerCount(1, { showBanner: true }), 2);
+  assert.equal(nextPendingBannerCount(2, { showBanner: false }), 2);
 });

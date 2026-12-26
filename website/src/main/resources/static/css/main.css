@@ -846,13 +846,8 @@ body:not(.survive-page) .btn-outline-light:focus-visible {
 .site-hero-lunch,
 .site-hero-vin,
 .site-hero-blog,
-.site-hero-profile,
-.site-hero-user,
-.site-hero-post,
 .site-hero-photo,
-.site-hero-report,
-.site-hero-office,
-.site-hero-messages {
+.site-hero-report {
     background: var(--cb-surface);
 }
 
@@ -1062,51 +1057,19 @@ body:not(.survive-page) .text-warning {
         }
 }
 
-.flush-green {
-    background-color: #C3D898;
-    border-color: #C3D898;
-}
-
-.flush-light-blue {
-    background-color: #69A2B0;
-    border-color: #69A2B0;
-}
-
-.flush-dark-blue {
-    background-color: #1C3144;
-    border-color: #1C3144;
-}
-
-.flush-pink {
-    background-color: #D4ADCF;
-    border-color: #D4ADCF;
-}
-
-.flush-brown {
-    background-color: #96705B;
-    border-color: #96705B;
-}
-
 .jumbotron {
     background-color: transparent;
     padding: 2rem 1rem;
-    /*margin-bottom: 2rem;*/
-    /*border-radius: .3rem;*/
 }
 
-.main-color {
-    background-color: #5effb8;
-}
-
-.podcast-links {
-    text-align: center;
-    padding: 10px;
-    margin: 10px;
-}
-
-.podcast-link {
-    padding: 10px;
-    margin: 10px;
+.post-inline-code {
+    padding: 0.1em 0.35em;
+    border: 1px solid var(--cb-border);
+    border-radius: 0.3rem;
+    background: var(--cb-surface-subtle);
+    color: var(--cb-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86em;
 }
 
 #footer {

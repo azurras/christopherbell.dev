@@ -47,3 +47,46 @@ test('appendTextWithMentionLinks allows valid http(s) URLs and keeps credentiale
     }
   }
 });
+
+test('appendTextWithMentionLinks renders safe inline code, bold, and italic without mangling URLs or XSS', () => {
+  const previousDocument = globalThis.document;
+  const appended = [];
+  const container = {
+    textContent: '',
+    appendChild(node) {
+      appended.push(node);
+    },
+  };
+  globalThis.document = {
+    createTextNode: text => ({ type: 'text', textContent: text }),
+    createElement: tag => ({ type: tag, href: '', className: '', target: '', rel: '', textContent: '' }),
+  };
+
+  try {
+    util.appendTextWithMentionLinks(
+      container,
+      'Try `<b>x</b>` with **bold**, *italic*, *unclosed, https://example.com/a*b*c and <img src=x>',
+    );
+    const codes = appended.filter(node => node.type === 'code');
+    const bolds = appended.filter(node => node.type === 'strong');
+    const italics = appended.filter(node => node.type === 'em');
+    const links = appended.filter(node => node.type === 'a');
+    const texts = appended.filter(node => node.type === 'text').map(node => node.textContent).join('');
+
+    assert.equal(codes.length, 1);
+    assert.equal(codes[0].className, 'post-inline-code');
+    assert.equal(codes[0].textContent, '<b>x</b>');
+    assert.deepEqual(bolds.map(node => node.textContent), ['bold']);
+    assert.deepEqual(italics.map(node => node.textContent), ['italic']);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, 'https://example.com/a*b*c');
+    assert.match(texts, /\*unclosed/);
+    assert.match(texts, /<img src=x>/);
+  } finally {
+    if (previousDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = previousDocument;
+    }
+  }
+});
