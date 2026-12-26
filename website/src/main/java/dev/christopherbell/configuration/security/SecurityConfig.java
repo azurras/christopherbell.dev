@@ -132,6 +132,7 @@ public class SecurityConfig {
       "GET:/api/blog/v1/posts/**",
       "GET:/api/photo/v1",
       "GET:/api/canes-box-tracker" + APIVersion.V20260604 + "/history",
+      "GET:/api/canes-box-tracker" + APIVersion.V20260604 + "/nearby/zip/**",
       "POST:/api/vehicles" + APIVersion.V20260509 + "/vin/decode",
       "POST:/api/vehicles" + APIVersion.V20260726 + "/vin/decode/batch",
       "GET:/api/location/zip/**",

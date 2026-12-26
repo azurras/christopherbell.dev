@@ -31,6 +31,20 @@ class RateLimitPropertiesTest {
   }
 
   @Test
+  void configuresCanesZipLookupRateLimitBeforeDefaultRules() {
+    var properties = new RateLimitProperties();
+    var rule = properties.getRules().stream()
+        .filter(candidate -> "canes-zip-lookup".equals(candidate.getName()))
+        .findFirst()
+        .orElseThrow();
+
+    assertThat(rule.getCapacity()).isEqualTo(20);
+    assertThat(rule.getWindow()).isEqualTo(Duration.ofMinutes(1));
+    assertThat(rule.getMethods()).containsExactly("GET");
+    assertThat(rule.getPaths()).containsExactly("/api/canes-box-tracker/2026-06-04/nearby/zip/**");
+  }
+
+  @Test
   void rejectsDuplicateRuleNamesAtTheConfigurationBoundary() {
     var properties = new RateLimitProperties();
     properties.setRules(List.of(

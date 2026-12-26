@@ -1,7 +1,10 @@
 package dev.christopherbell.canesboxtracker;
 
 import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
+import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
+import java.io.IOException;
+import java.util.List;
 
 /**
  * Fetches Raising Canes Box Combo prices for configured restaurant targets.
@@ -15,4 +18,12 @@ public interface CanesBoxPriceClient {
    * @return successful or failed metro price result
    */
   CanesBoxMetroPrice fetchBoxComboPrice(CanesBoxTrackerProperties.MetroTarget target);
+
+  /**
+   * Fetches live Box Combo prices for the nearest orderable stores around coordinates.
+   */
+  default List<CanesBoxStoreSample> fetchNearbyBoxComboPrices(double latitude, double longitude)
+      throws IOException, InterruptedException {
+    return List.of();
+  }
 }

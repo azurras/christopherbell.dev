@@ -88,6 +88,13 @@
             <button id="canesLocalPriceClear" type="button" class="btn btn-outline-secondary btn-sm">Clear</button>
           </div>
           <p id="canesLocalPriceResult" class="canes-box-calc-result" aria-live="polite">Enter your local pre-tax Box Combo price to compare against the latest index.</p>
+          <form id="canesZipForm" class="canes-box-zip-row" novalidate>
+            <label for="canesZipInput" class="visually-hidden">US ZIP code for live Raising Cane's prices</label>
+            <input id="canesZipInput" type="text" inputmode="numeric" maxlength="10" autocomplete="postal-code" class="form-control canes-box-zip-input" placeholder="Or check ZIP (e.g. 78701)" />
+            <button id="canesZipLookupBtn" type="submit" class="btn btn-primary btn-sm text-nowrap">Check ZIP</button>
+          </form>
+          <p id="canesZipStatus" class="canes-box-zip-status" aria-live="polite"></p>
+          <div id="canesZipStores"></div>
         </section>
 
         <section class="canes-box-panel" aria-labelledby="canesBoxMetroTrendTitle">

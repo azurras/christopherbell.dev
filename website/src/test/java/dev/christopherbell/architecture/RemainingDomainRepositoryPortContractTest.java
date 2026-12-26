@@ -82,6 +82,7 @@ import org.springframework.data.mongodb.core.query.Update;
 /** Freezes every Task 5 repository method and proves that each routes through its fixed kind. */
 class RemainingDomainRepositoryPortContractTest {
   private static final Map<String, List<String>> FROZEN_INVOCATIONS = parseContracts("""
+      CanesBoxPriceSnapshotRepository.findAllByOrderByWeekStartDateDesc() => find(query=Document{{}};sort=Document{{weekStartDate=-1}};skip=0;limit=0, page=unpaged)
       CanesBoxPriceSnapshotRepository.findById(String) => findById(value)
       CanesBoxPriceSnapshotRepository.findTop60ByOrderByWeekStartDateDesc() => find(query=Document{{}};sort=Document{{}};skip=0;limit=0, page=0/60;offset=0;sort=weekStartDate: DESC)
       CanesBoxPriceSnapshotRepository.save(CanesBoxPriceSnapshot) => save(entity:CanesBoxPriceSnapshot)
@@ -169,7 +170,8 @@ class RemainingDomainRepositoryPortContractTest {
 
   private static final List<AdapterDefinition> ADAPTERS = List.of(
       adapter(CanesBoxPriceSnapshotRepository.class, MongoCanesBoxPriceSnapshotRepository.class,
-          CanesBoxPriceSnapshot.class, "findById(String)", "findTop60ByOrderByWeekStartDateDesc()",
+          CanesBoxPriceSnapshot.class, "findAllByOrderByWeekStartDateDesc()",
+          "findById(String)", "findTop60ByOrderByWeekStartDateDesc()",
           "save(CanesBoxPriceSnapshot)"),
       adapter(ZipCoordinateRepository.class, MongoZipCoordinateRepository.class,
           ZipCoordinate.class, "deleteAll(Iterable)", "findAllBySource(String)",
@@ -332,7 +334,7 @@ class RemainingDomainRepositoryPortContractTest {
             })
             .map(method -> new BulkMethod(definition, method)))
         .toList();
-    assertThat(lookups).hasSize(34);
+    assertThat(lookups).hasSize(35);
 
     for (var item : lookups) {
       var operations = operationsMock(List.of());

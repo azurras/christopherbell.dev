@@ -3,10 +3,13 @@ package dev.christopherbell.canesboxtracker;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSource;
 import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSnapshot;
+import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
+import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.libs.lease.ScheduledCollectorRunStatus;
+import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -16,6 +19,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -26,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -53,7 +58,7 @@ class CanesBoxTrackerServiceTest {
     snap.setWeekStartDate("2026-09-21");
     snap.setCollectedOn(collectedOn);
     snap.setMetroPrices(List.of(legacy));
-    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
     var service = service(
         repository, mock(CanesBoxPriceClient.class), properties(dallas), collectedOn, coordinatorThatRunsWork());
 
@@ -62,6 +67,91 @@ class CanesBoxTrackerServiceTest {
     assertEquals(1, history.weeks().size());
     assertNull(history.latest().metroPrices().get(0).getStoreSamples());
     assertEquals(new BigDecimal("12.99"), history.latest().averagePrice());
+  }
+
+  @Test
+  void copyWithFailureReasonFiltersNullStoreSampleElements() {
+    var dallas = target("Dallas-Fort Worth", "101");
+    var price = CanesBoxMetroPrice.success(dallas, new BigDecimal("12.99"), Instant.parse("2026-09-21T12:00:00Z"));
+    var sample = new CanesBoxStoreSample(
+        "store-1", "Store 1", "123 Main", new BigDecimal("12.99"), 1.0, "https://order.raisingcanes.com/location/store-1/menu");
+    var listWithNull = new ArrayList<CanesBoxStoreSample>();
+    listWithNull.add(sample);
+    listWithNull.add(null);
+    price.setStoreSamples(listWithNull);
+
+    var copy = price.copyWithFailureReason("safe");
+
+    assertEquals(1, copy.getStoreSamples().size());
+    assertEquals("store-1", copy.getStoreSamples().get(0).restaurantRef());
+  }
+
+  @Test
+  void collectWeekRunsConcurrentlyAndPreservesConfiguredMetroOrder() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    when(repository.save(any(CanesBoxPriceSnapshot.class))).thenAnswer(inv -> inv.getArgument(0));
+    var m1 = target("Alpha", "1");
+    var m2 = target("Beta", "2");
+    var m3 = target("Gamma", "3");
+    var props = properties(m1, m2, m3);
+    props.setCollectionConcurrency(3);
+    var collectedOn = Instant.parse("2026-09-21T12:00:00Z");
+    var client = (CanesBoxPriceClient) t -> {
+      if ("Alpha".equals(t.getMetroName())) {
+        try {
+          Thread.sleep(60);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+      return CanesBoxMetroPrice.success(t, new BigDecimal("12.00"), collectedOn);
+    };
+    var service = service(repository, client, props, collectedOn, coordinatorThatRunsWork());
+
+    var saved = service.collectWeek(LocalDate.parse("2026-09-21"));
+
+    assertEquals(List.of("Alpha", "Beta", "Gamma"),
+        saved.getMetroPrices().stream().map(CanesBoxMetroPrice::getMetroName).toList());
+  }
+
+  @Test
+  void collectWeekRethrowsLeaseOwnershipLostWithoutSavingSnapshot() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var m1 = target("Alpha", "1");
+    var m2 = target("Beta", "2");
+    var props = properties(m1, m2);
+    props.setCollectionConcurrency(2);
+    var calls = new AtomicInteger();
+    CollectorLeaseGuard guard = () -> {
+      if (calls.incrementAndGet() >= 2) {
+        throw new LeaseOwnershipLostException(CanesBoxTrackerService.LEASE_NAME);
+      }
+    };
+    var service = new CanesBoxTrackerService(
+        repository,
+        t -> CanesBoxMetroPrice.success(t, new BigDecimal("12.00"), Instant.parse("2026-09-21T12:00:00Z")),
+        props,
+        Clock.fixed(Instant.parse("2026-09-21T12:00:00Z"), ZoneId.of("America/Chicago")),
+        null);
+
+    assertThrows(
+        LeaseOwnershipLostException.class,
+        () -> {
+          try {
+            var method = CanesBoxTrackerService.class.getDeclaredMethod(
+                "collectWeek", LocalDate.class, CollectorLeaseGuard.class);
+            method.setAccessible(true);
+            method.invoke(service, LocalDate.parse("2026-09-21"), guard);
+          } catch (InvocationTargetException wrapped) {
+            if (wrapped.getCause() instanceof RuntimeException runtime) {
+              throw runtime;
+            }
+            throw new RuntimeException(wrapped.getCause());
+          } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+          }
+        });
+    verify(repository, never()).save(any());
   }
 
   @Test
@@ -413,7 +503,7 @@ class CanesBoxTrackerServiceTest {
   @Test
   void historyReturnsRecentSnapshotsAscendingByWeek() {
     var repository = mock(CanesBoxPriceSnapshotRepository.class);
-    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(
         snapshot("2026-06-08", "13.25"),
         snapshot("2026-06-01", "12.95")
     ));
@@ -448,7 +538,7 @@ class CanesBoxTrackerServiceTest {
     snapshot.setWeekStartDate("2026-09-28");
     snapshot.setTotalMetroCount(2);
     snapshot.setMetroPrices(List.of(legacyFailure, officialFailure));
-    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
     var service = new CanesBoxTrackerService(
         repository,
         candidate -> CanesBoxMetroPrice.failure(candidate, "unused", Instant.parse("2026-06-01T12:00:00Z")),
@@ -490,7 +580,7 @@ class CanesBoxTrackerServiceTest {
     snapshot.setMetroPrices(List.of(
         CanesBoxMetroPrice.success(target, new BigDecimal("11.49"), Instant.parse("2026-06-01T12:00:00Z"), CanesBoxPriceSource.PUBLIC_MENU, "https://public.example/dallas")
     ));
-    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
     var service = new CanesBoxTrackerService(
         repository,
         candidate -> CanesBoxMetroPrice.failure(candidate, "unused", Instant.parse("2026-06-01T12:00:00Z")),
@@ -517,7 +607,7 @@ class CanesBoxTrackerServiceTest {
     snapshot.setMetroPrices(List.of(
         CanesBoxMetroPrice.success(target, new BigDecimal("7.80"), Instant.parse("2026-06-01T12:00:00Z"), CanesBoxPriceSource.PUBLIC_MENU, "https://public.example/dallas")
     ));
-    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(snapshot));
     var service = new CanesBoxTrackerService(
         repository,
         candidate -> CanesBoxMetroPrice.failure(candidate, "unused", Instant.parse("2026-06-01T12:00:00Z")),
@@ -641,7 +731,7 @@ class CanesBoxTrackerServiceTest {
 
   private static class StubCanesBoxPriceClient implements CanesBoxPriceClient {
     private final List<CanesBoxMetroPrice> prices;
-    private int index;
+    private final AtomicInteger index = new AtomicInteger();
 
     StubCanesBoxPriceClient(List<CanesBoxMetroPrice> prices) {
       this.prices = prices;
@@ -649,7 +739,10 @@ class CanesBoxTrackerServiceTest {
 
     @Override
     public CanesBoxMetroPrice fetchBoxComboPrice(CanesBoxTrackerProperties.MetroTarget target) {
-      return prices.get(index++);
+      return prices.stream()
+          .filter(price -> target.getMetroName().equals(price.getMetroName()))
+          .findFirst()
+          .orElseGet(() -> prices.get(index.getAndIncrement()));
     }
   }
 }

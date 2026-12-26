@@ -5,6 +5,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.hibernate.validator.constraints.time.DurationMin;
@@ -30,6 +32,12 @@ public class CanesBoxTrackerProperties {
   private int officialSearchRadiusMiles = 25;
   private int officialSearchLimit = 5;
   private int officialSamplesPerMetro = 3;
+  @Min(1) @Max(10)
+  private int collectionConcurrency = 4;
+  @NotNull @DurationMin(seconds = 30)
+  private Duration zipLookupCacheTtl = Duration.ofMinutes(15);
+  @Min(1)
+  private int zipLookupCacheMaxEntries = 500;
   private boolean publicMenuFallbackEnabled = false;
   private BigDecimal minimumPublicMenuPrice = new BigDecimal("10.00");
   @NotNull @DurationMin(seconds = 1)

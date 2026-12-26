@@ -8,6 +8,7 @@ import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
+import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.libs.lease.ScheduledCollectorRunStatus;
 import java.math.BigDecimal;
@@ -24,6 +25,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -200,7 +205,7 @@ public class CanesBoxTrackerService {
 
   /** Returns chart-ready weekly history, oldest to newest, with the newest week as latest. */
   public CanesBoxTrackerHistory getHistory() {
-    List<CanesBoxWeeklyPriceDetail> weeks = repository.findTop60ByOrderByWeekStartDateDesc().stream()
+    List<CanesBoxWeeklyPriceDetail> weeks = repository.findAllByOrderByWeekStartDateDesc().stream()
         .map(this::detailOf)
         .sorted(Comparator.comparing(CanesBoxWeeklyPriceDetail::weekStartDate))
         .toList();
@@ -238,11 +243,11 @@ public class CanesBoxTrackerService {
 
   /** Fetches every configured metro, checking the lease before each fetch and before saving. */
   private CanesBoxPriceSnapshot collectWeek(LocalDate weekStartDate, CollectorLeaseGuard leaseGuard) {
-    List<CanesBoxMetroPrice> metroPrices = new ArrayList<>();
-    for (CanesBoxTrackerProperties.MetroTarget target : properties.getMetros()) {
-      leaseGuard.verifyHeld();
-      metroPrices.add(fetchMetroPrice(target));
-    }
+    List<CanesBoxTrackerProperties.MetroTarget> targets = properties.getMetros();
+    int concurrency = Math.max(1, properties.getCollectionConcurrency());
+    List<CanesBoxMetroPrice> metroPrices = concurrency == 1 || targets.size() <= 1
+        ? collectSequentially(targets, leaseGuard)
+        : collectConcurrently(targets, leaseGuard, Math.min(concurrency, targets.size()));
     CanesBoxPriceSnapshot snapshot = new CanesBoxPriceSnapshot();
     snapshot.setId(weekStartDate.toString());
     snapshot.setWeekStartDate(weekStartDate.toString());
@@ -251,6 +256,71 @@ public class CanesBoxTrackerService {
     recalculateSnapshot(snapshot, metroPrices.size());
     leaseGuard.verifyHeld();
     return repository.save(snapshot);
+  }
+
+  private List<CanesBoxMetroPrice> collectSequentially(
+      List<CanesBoxTrackerProperties.MetroTarget> targets,
+      CollectorLeaseGuard leaseGuard
+  ) {
+    List<CanesBoxMetroPrice> metroPrices = new ArrayList<>(targets.size());
+    for (CanesBoxTrackerProperties.MetroTarget target : targets) {
+      leaseGuard.verifyHeld();
+      metroPrices.add(fetchMetroPrice(target));
+    }
+    return metroPrices;
+  }
+
+  private List<CanesBoxMetroPrice> collectConcurrently(
+      List<CanesBoxTrackerProperties.MetroTarget> targets,
+      CollectorLeaseGuard leaseGuard,
+      int workerCount
+  ) {
+    ExecutorService executor = Executors.newFixedThreadPool(workerCount);
+    List<Future<CanesBoxMetroPrice>> futures = new ArrayList<>(targets.size());
+    try {
+      for (CanesBoxTrackerProperties.MetroTarget target : targets) {
+        leaseGuard.verifyHeld();
+        futures.add(executor.submit(() -> {
+          Thread.interrupted();
+          leaseGuard.verifyHeld();
+          try {
+            return fetchMetroPrice(target);
+          } finally {
+            Thread.interrupted();
+          }
+        }));
+      }
+      List<CanesBoxMetroPrice> results = new ArrayList<>(futures.size());
+      for (Future<CanesBoxMetroPrice> future : futures) {
+        results.add(future.get());
+      }
+      return results;
+    } catch (InterruptedException interrupted) {
+      cancelAll(futures);
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Raising Canes Box Index collection was interrupted.", interrupted);
+    } catch (ExecutionException executionFailure) {
+      cancelAll(futures);
+      Throwable cause = executionFailure.getCause();
+      if (cause instanceof LeaseOwnershipLostException leaseLost) {
+        throw leaseLost;
+      }
+      if (cause instanceof Error error) {
+        throw error;
+      }
+      if (cause instanceof RuntimeException runtime) {
+        throw runtime;
+      }
+      throw new IllegalStateException("Raising Canes Box Index collection failed.", cause);
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  private static void cancelAll(List<Future<CanesBoxMetroPrice>> futures) {
+    for (Future<CanesBoxMetroPrice> future : futures) {
+      future.cancel(true);
+    }
   }
 
   /** Records any client failure as a failed metro price so one metro cannot stop the week. */

@@ -13,6 +13,7 @@ import {
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrendMarkup,
   canesBoxOfficialApiCurl,
+  canesBoxZipResultMarkup,
   bindCanesBoxCurlCopyControl,
   compareLocalBoxPrice,
   filterWeeksByRange,
@@ -20,6 +21,7 @@ import {
   formatQualityStatus,
   formatIndexTrend,
   formatUsd,
+  preferredZipComparisonPrice,
   sortAndFilterMetroRows,
 } from '../../main/resources/static/js/canes-box-tracker.js';
 
@@ -425,6 +427,26 @@ test('canesBoxMetroTrendMarkup renders per-store breakdown and collapsible curl 
   assert.match(markup, /<details class="canes-box-curl-details">/);
   assert.match(markup, /canes-box-chart-baseline/);
   assert.doesNotMatch(markup, /javascript:alert/);
+});
+
+test('canesBoxZipResultMarkup renders safe store links and empty state and picks auto-fill price', () => {
+  const empty = canesBoxZipResultMarkup({ zipCode: '78701', sampleCount: 0, stores: [] });
+  assert.match(empty, /No orderable Raising Cane's stores/);
+
+  const populated = canesBoxZipResultMarkup({
+    zipCode: '78701',
+    averagePrice: 13.25,
+    cached: true,
+    stores: [
+      { restaurantName: 'Store A', address: '100 Main', distanceMiles: 1.4, price: 12.99, sourceUrl: 'https://order.raisingcanes.com/location/a/menu' },
+      { restaurantName: 'Store B', address: '200 Oak', distanceMiles: 2.8, price: 13.50, sourceUrl: 'javascript:alert(1)' },
+    ],
+  });
+  assert.match(populated, /Cached/);
+  assert.match(populated, /https:\/\/order\.raisingcanes\.com\/location\/a\/menu/);
+  assert.doesNotMatch(populated, /javascript:alert/);
+  assert.equal(preferredZipComparisonPrice({ stores: [{ price: 12.99 }], averagePrice: 13.25 }), '12.99');
+  assert.equal(preferredZipComparisonPrice({ stores: [], averagePrice: 13.25 }), '13.25');
 });
 
 function fakeCurlCopyPanel(button) {

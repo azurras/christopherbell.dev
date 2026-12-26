@@ -34,4 +34,9 @@ public class MongoCanesBoxPriceSnapshotRepository
   public List<CanesBoxPriceSnapshot> findTop60ByOrderByWeekStartDateDesc() {
     return find(new Query(), PageRequest.of(0, 60, Sort.by(Sort.Direction.DESC, "weekStartDate")));
   }
+
+  @Override
+  public List<CanesBoxPriceSnapshot> findAllByOrderByWeekStartDateDesc() {
+    return find(new Query().with(Sort.by(Sort.Direction.DESC, "weekStartDate")));
+  }
 }

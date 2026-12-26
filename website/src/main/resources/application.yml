@@ -222,6 +222,9 @@ canes-box-tracker:
   official-search-radius-miles: 25
   official-search-limit: 5
   official-samples-per-metro: 3
+  collection-concurrency: 4
+  zip-lookup-cache-ttl: 15m
+  zip-lookup-cache-max-entries: 500
   public-menu-fallback-enabled: false
   minimum-public-menu-price: 10.00
   connect-timeout: 10s

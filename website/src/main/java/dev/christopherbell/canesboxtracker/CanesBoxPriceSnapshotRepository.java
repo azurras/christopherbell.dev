@@ -11,4 +11,5 @@ public interface CanesBoxPriceSnapshotRepository {
   CanesBoxPriceSnapshot save(CanesBoxPriceSnapshot snapshot);
   Optional<CanesBoxPriceSnapshot> findById(String id);
   List<CanesBoxPriceSnapshot> findTop60ByOrderByWeekStartDateDesc();
+  List<CanesBoxPriceSnapshot> findAllByOrderByWeekStartDateDesc();
 }
