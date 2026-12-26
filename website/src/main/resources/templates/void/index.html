@@ -34,10 +34,9 @@
                 <div id="composer" class="feed-shell">
                     <div class="card feed-composer-card">
                         <div class="card-body">
-                            <textarea id="postText" class="form-control feed-composer-input" rows="4" placeholder="What's on your mind?"></textarea>
+                            <textarea id="postText" class="form-control feed-composer-input" rows="3" placeholder="What's on your mind?"></textarea>
                             <div id="composerPreview" class="composer-preview-shell" aria-live="polite"></div>
                             <div class="feed-composer-actions">
-                                <span class="composer-hint">Cmd/Ctrl + Enter</span>
                                 <div class="d-flex align-items-center gap-3">
                                     <small id="charCount" class="composer-count">0 / 280</small>
                                     <button id="postBtn" class="btn btn-dark" type="button">Post</button>
@@ -67,7 +66,6 @@
                             <button class="feed-filter" type="button" data-filter="following">Following</button>
                             <button class="feed-filter" type="button" data-filter="saved">Saved</button>
                         </div>
-                        <button id="feedShortcutsHintBtn" class="btn btn-sm btn-outline-secondary feed-shortcuts-hint" type="button" title="Keyboard shortcuts (?)">?</button>
                         <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
                         <label class="feed-sort-label" th:if="${postExpirationEnabled}">
                             <span>Sort</span>

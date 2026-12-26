@@ -412,17 +412,11 @@ export function keepAlivePresentation(keptAlive, count, { expirationEnabled = fa
 
 export function postStatusChips(post, liked) {
   const chips = [];
-  if (post.level && post.level > 0) {
-    chips.push(['reply', 'Reply']);
-  }
   if (liked && post.expiresOn) {
     chips.push(['kept-alive', 'Kept alive']);
   }
   if (post.editedOn) {
     chips.push(['edited', 'Edited']);
-  }
-  if (isRecent(post)) {
-    chips.push(['new', 'New']);
   }
   if (expiresSoon(post)) {
     chips.push(['expires', 'Expires soon']);
@@ -457,7 +451,7 @@ export async function sharePost(postId, browser = window) {
   return 'prompted';
 }
 
-function renderKeepAlivePresentation(button, presentation) {
+function renderKeepAlivePresentation(button, presentation, { expirationEnabled = false } = {}) {
   button.dataset.keptAlive = String(presentation.selected);
   button.classList.toggle('is-kept-alive', presentation.selected);
   button.setAttribute('aria-label', presentation.ariaLabel);
@@ -465,6 +459,7 @@ function renderKeepAlivePresentation(button, presentation) {
   const count = button.querySelector('.keep-alive-count');
   if (label) {
     label.textContent = presentation.label;
+    label.classList.toggle('visually-hidden', !expirationEnabled);
   }
   if (count) {
     count.textContent = presentation.count;
@@ -651,7 +646,6 @@ export function createFeedItem(post, ctx) {
               <i class="fa fa-ellipsis-h" aria-hidden="true"></i>
             </button>
             <div class="post-menu d-none">
-              <button class="post-copy-btn" type="button" data-post="${post.id}">Copy link</button>
               <button class="post-share-btn" type="button" data-post="${post.id}">Share</button>
               <button class="post-report-btn" type="button" data-post="${post.id}">Report</button>
               ${ctx.isLoggedIn() && typeof ctx.onHideThread === 'function' ? `<button class="post-hide-thread-btn" type="button" data-post="${post.id}">Hide thread</button>` : ''}
@@ -678,17 +672,12 @@ export function createFeedItem(post, ctx) {
           </button>
           <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}">
             <i class="fa ${liked ? 'fa-heart' : 'fa-heart-o'}" aria-hidden="true"></i>
-            <span class="keep-alive-label">${keepAlive.label}</span>
+            <span class="keep-alive-label${post.expiresOn ? '' : ' visually-hidden'}">${keepAlive.label}</span>
             <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>
             <span class="keep-alive-feedback" aria-live="polite"></span>
           </button>
-          <button class="post-action post-bookmark-btn ${bookmarked ? 'is-bookmarked' : ''}" type="button" data-post="${post.id}" aria-pressed="${bookmarked}" aria-label="${bookmarked ? 'Remove bookmark' : 'Bookmark post'}">
+          <button class="post-action post-bookmark-btn ${bookmarked ? 'is-bookmarked' : ''}" type="button" data-post="${post.id}" aria-pressed="${bookmarked}" aria-label="${bookmarked ? 'Remove bookmark' : 'Bookmark post'}" title="${bookmarked ? 'Saved' : 'Save'}">
             <i class="fa ${bookmarked ? 'fa-bookmark' : 'fa-bookmark-o'}" aria-hidden="true"></i>
-            <span class="bookmark-label">${bookmarked ? 'Saved' : 'Save'}</span>
-          </button>
-          <button class="post-action post-replies-toggle" type="button" data-post="${post.id}" aria-expanded="false">
-            <i class="fa fa-comments-o" aria-hidden="true"></i>
-            <span class="toggle-label">Replies</span>
           </button>
         </div>
         <div class="reply-composer d-none">
@@ -750,7 +739,7 @@ export function createFeedItem(post, ctx) {
         }
         const hasExpiration = Boolean(updated.expiresOn);
         const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount, { expirationEnabled: hasExpiration });
-        renderKeepAlivePresentation(keepAliveBtn, presentation);
+        renderKeepAlivePresentation(keepAliveBtn, presentation, { expirationEnabled: hasExpiration });
         keepAliveBtn.classList.add('keep-alive-pulse');
         setTimeout(() => keepAliveBtn.classList.remove('keep-alive-pulse'), 420);
         const icon = keepAliveBtn.querySelector('i');
@@ -785,15 +774,12 @@ export function createFeedItem(post, ctx) {
       const applyBookmarkUi = (saved) => {
         bookmarkBtn.setAttribute('aria-pressed', String(saved));
         bookmarkBtn.setAttribute('aria-label', saved ? 'Remove bookmark' : 'Bookmark post');
+        bookmarkBtn.setAttribute('title', saved ? 'Saved' : 'Save');
         bookmarkBtn.classList.toggle('is-bookmarked', saved);
         const icon = bookmarkBtn.querySelector('i');
         if (icon) {
           icon.classList.toggle('fa-bookmark', saved);
           icon.classList.toggle('fa-bookmark-o', !saved);
-        }
-        const label = bookmarkBtn.querySelector('.bookmark-label');
-        if (label) {
-          label.textContent = saved ? 'Saved' : 'Save';
         }
       };
       bookmarkBtn.disabled = true;
@@ -822,6 +808,10 @@ export function createFeedItem(post, ctx) {
   if (replyBtn && replyBox && replyText && replySubmit && replyCancel) {
     replyBtn.addEventListener('click', () => {
       if (!ctx.isLoggedIn()) { window.location.href = loginRedirectUrl(); return; }
+      if (typeof ctx.onReplyTrigger === 'function') {
+        ctx.onReplyTrigger(post);
+        return;
+      }
       replyBox.classList.toggle('d-none');
       if (!replyBox.classList.contains('d-none')) {
         setTimeout(() => replyText.focus(), 0);
@@ -871,6 +861,7 @@ export function createFeedItem(post, ctx) {
             appendTextWithMentionLinks(replyBody, text);
           }
           replies.appendChild(row);
+          replies.classList.remove('d-none');
         }
         // Quick inline toast
         const toast = document.createElement('div');
@@ -886,69 +877,7 @@ export function createFeedItem(post, ctx) {
     });
   }
 
-  // Wire show/hide replies toggle with lazy fetch
-  const replToggle = item.querySelector('.post-replies-toggle');
-  const replies = item.querySelector('.replies');
-  if (replToggle && replies) {
-    replToggle.addEventListener('click', async () => {
-      const expanded = replToggle.getAttribute('aria-expanded') === 'true';
-      const label = replToggle.querySelector('.toggle-label');
-      if (!expanded) {
-        // First expansion: fetch if not already loaded
-        if (!replies.dataset.loaded) {
-          try {
-            const thread = await (typeof ctx.fetchThread === 'function' ? ctx.fetchThread(post.id) : Promise.resolve([]));
-            // Render only direct replies to this post for a compact view
-            const directReplies = (thread || []).filter(replyPost => replyPost.parentId === post.id);
-            replies.innerHTML = '';
-            if (directReplies.length === 0) {
-              const empty = document.createElement('div');
-              empty.className = 'text-muted small mt-1';
-              empty.textContent = 'No replies yet';
-              replies.appendChild(empty);
-            } else {
-              for (const reply of directReplies) {
-                const row = document.createElement('div');
-                row.className = 'inline-reply';
-                row.innerHTML = `
-                  <div class="inline-reply-body">
-                      <div class="inline-reply-meta"><a href="/u/${encodeURIComponent(reply.username || '')}">@${sanitizeText(reply.username || 'user')}</a> · ${ctx.formatWhen(reply.createdOn || reply.lastUpdatedOn)}</div>
-                      <div class="post-body"></div>
-                  </div>`;
-                const replyBody = row.querySelector('.post-body');
-                if (replyBody) {
-                  appendTextWithMentionLinks(replyBody, reply.text || '');
-                }
-                replies.appendChild(row);
-              }
-              // View full thread link
-              const more = document.createElement('div');
-              more.className = 'inline-reply-more';
-              more.innerHTML = `<a href="/p/${encodeURIComponent(post.id)}" class="small">View full thread</a>`;
-              replies.appendChild(more);
-            }
-            replies.dataset.loaded = 'true';
-          } catch (replyLoadFailure) {
-            replies.innerHTML = `<div class="text-danger small mt-1">${sanitizeText(replyLoadFailure.message)}</div>`;
-            replies.dataset.loaded = 'true';
-          }
-        }
-        replies.classList.remove('d-none');
-        replToggle.setAttribute('aria-expanded', 'true');
-        if (label) {
-          label.textContent = 'Hide';
-        }
-      } else {
-        replies.classList.add('d-none');
-        replToggle.setAttribute('aria-expanded', 'false');
-        if (label) {
-          label.textContent = 'Replies';
-        }
-      }
-    });
-  }
-
-  // Wire menu toggle, report, and delete
+  // Wire menu toggle, share, report, edit, hide, and delete
   const menuBtn = item.querySelector('.post-menu-btn');
   const menu = item.querySelector('.post-menu');
   if (menuBtn && menu) {
@@ -961,19 +890,6 @@ export function createFeedItem(post, ctx) {
       e.stopPropagation();
       menu.classList.add('d-none');
       window.location.href = `/report?postId=${encodeURIComponent(post.id)}`;
-    });
-    const copyBtn = item.querySelector('.post-copy-btn');
-    copyBtn?.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      menu.classList.add('d-none');
-      const url = postPermalink(post.id);
-      try {
-        await navigator.clipboard.writeText(url);
-        copyBtn.textContent = 'Copied';
-        setTimeout(() => { copyBtn.textContent = 'Copy link'; }, 1200);
-      } catch (_) {
-        window.prompt('Copy post link', url);
-      }
     });
     const shareBtn = item.querySelector('.post-share-btn');
     shareBtn?.addEventListener('click', async (e) => {
