@@ -411,6 +411,8 @@ test('createFeedItem omits duplicate Replies and Copy link buttons and keeps cor
     assert.match(item.innerHTML, /post-bookmark-btn[^>]*title="Save"/);
     assert.doesNotMatch(item.innerHTML, /bookmark-label/);
     assert.match(item.innerHTML, /post-share-btn/);
+    assert.match(item.innerHTML, /class="post-action-icon"/);
+    assert.doesNotMatch(item.innerHTML, /fa-ellipsis-h|fa-bookmark-o/);
   } finally {
     if (previousDocument === undefined) {
       delete globalThis.document;

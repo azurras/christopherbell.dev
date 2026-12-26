@@ -380,7 +380,6 @@
     width: 48px;
     height: 48px;
     background: var(--cb-surface-subtle);
-    box-shadow: 0 0 0 4px var(--cb-surface);
 }
 
 .post-author {
@@ -872,6 +871,13 @@
     padding: 0.25rem 0.55rem;
 }
 
+.post-action-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    display: block;
+}
+
 .post-action:hover {
     color: var(--cb-ink);
     border-color: transparent;
@@ -999,7 +1005,6 @@
 .void-shell-page .post-avatar {
     background: var(--cb-accent-fill);
     color: #f9fafb;
-    box-shadow: 0 0 0 4px var(--cb-surface);
 }
 
 .void-shell-page .post-handle,
@@ -1683,7 +1688,6 @@
 .void-thread-page .post-avatar {
     background: var(--cb-accent-fill);
     color: #f9fafb;
-    box-shadow: 0 0 0 4px var(--cb-surface);
 }
 
 .void-thread-page .post-handle,
@@ -1818,6 +1822,7 @@
     box-shadow: none;
     color: var(--cb-ink);
     padding: 1rem;
+    padding-left: calc(1rem + (var(--thread-depth, 0) * 1.5rem));
 }
 
 .void-shell-page .void-thread-list .post-item:hover,

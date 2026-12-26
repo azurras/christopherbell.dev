@@ -424,6 +424,26 @@ export function postStatusChips(post, liked) {
   return chips.map(([type, label]) => `<span class="post-chip post-chip-${type}">${label}</span>`).join('');
 }
 
+function postActionIconSvg(body, filled = false) {
+  return `<svg class="post-action-icon" viewBox="0 0 24 24" width="16" height="16" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+function replyIconSvg() {
+  return postActionIconSvg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>');
+}
+
+function heartIconSvg(filled = false) {
+  return postActionIconSvg('<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>', filled);
+}
+
+function bookmarkIconSvg(filled = false) {
+  return postActionIconSvg('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>', filled);
+}
+
+function moreIconSvg() {
+  return postActionIconSvg('<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"></circle><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>');
+}
+
 function postPermalink(postId, origin = window.location.origin) {
   return `${origin}/p/${encodeURIComponent(postId)}`;
 }
@@ -643,7 +663,7 @@ export function createFeedItem(post, ctx) {
           <div class="post-meta">
             <div class="post-chips">${postStatusChips(post, liked)}</div>
             <button class="post-menu-btn" type="button" data-post="${post.id}" aria-label="More actions">
-              <i class="fa fa-ellipsis-h" aria-hidden="true"></i>
+              ${moreIconSvg()}
             </button>
             <div class="post-menu d-none">
               <button class="post-share-btn" type="button" data-post="${post.id}">Share</button>
@@ -667,17 +687,17 @@ export function createFeedItem(post, ctx) {
         ${previewMarkup ? `<div class="post-link-previews">${previewMarkup}</div>` : ''}
         <div class="post-actions">
           <button class="post-action post-reply-btn" type="button" data-post="${post.id}" aria-label="Reply">
-            <i class="fa fa-comment-o" aria-hidden="true"></i>
+            ${replyIconSvg()}
             <span class="reply-count">${repliesCount}</span>
           </button>
           <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}">
-            <i class="fa ${liked ? 'fa-heart' : 'fa-heart-o'}" aria-hidden="true"></i>
+            ${heartIconSvg(liked)}
             <span class="keep-alive-label${post.expiresOn ? '' : ' visually-hidden'}">${keepAlive.label}</span>
             <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>
             <span class="keep-alive-feedback" aria-live="polite"></span>
           </button>
           <button class="post-action post-bookmark-btn ${bookmarked ? 'is-bookmarked' : ''}" type="button" data-post="${post.id}" aria-pressed="${bookmarked}" aria-label="${bookmarked ? 'Remove bookmark' : 'Bookmark post'}" title="${bookmarked ? 'Saved' : 'Save'}">
-            <i class="fa ${bookmarked ? 'fa-bookmark' : 'fa-bookmark-o'}" aria-hidden="true"></i>
+            ${bookmarkIconSvg(bookmarked)}
           </button>
         </div>
         <div class="reply-composer d-none">
@@ -742,10 +762,9 @@ export function createFeedItem(post, ctx) {
         renderKeepAlivePresentation(keepAliveBtn, presentation, { expirationEnabled: hasExpiration });
         keepAliveBtn.classList.add('keep-alive-pulse');
         setTimeout(() => keepAliveBtn.classList.remove('keep-alive-pulse'), 420);
-        const icon = keepAliveBtn.querySelector('i');
+        const icon = keepAliveBtn.querySelector('.post-action-icon');
         if (icon) {
-          icon.classList.toggle('fa-heart', presentation.selected);
-          icon.classList.toggle('fa-heart-o', !presentation.selected);
+          icon.setAttribute('fill', presentation.selected ? 'currentColor' : 'none');
         }
         if (updated.expiresOn) {
           lifespanTimer.update(updated.expiresOn);
@@ -776,10 +795,9 @@ export function createFeedItem(post, ctx) {
         bookmarkBtn.setAttribute('aria-label', saved ? 'Remove bookmark' : 'Bookmark post');
         bookmarkBtn.setAttribute('title', saved ? 'Saved' : 'Save');
         bookmarkBtn.classList.toggle('is-bookmarked', saved);
-        const icon = bookmarkBtn.querySelector('i');
+        const icon = bookmarkBtn.querySelector('.post-action-icon');
         if (icon) {
-          icon.classList.toggle('fa-bookmark', saved);
-          icon.classList.toggle('fa-bookmark-o', !saved);
+          icon.setAttribute('fill', saved ? 'currentColor' : 'none');
         }
       };
       bookmarkBtn.disabled = true;
