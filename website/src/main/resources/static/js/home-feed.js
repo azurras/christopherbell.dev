@@ -325,6 +325,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       preview: '#composerPreview',
     },
     isLoggedIn,
+    draftKey: 'void:draft:home',
     onSubmit: async (text) => {
       const optimistic = optimisticPost(text);
       FEED_ITEMS.unshift(optimistic);
