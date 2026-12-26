@@ -2,13 +2,15 @@ package dev.christopherbell.configuration;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.web.server.MimeMappings;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.boot.web.server.servlet.ConfigurableServletWebServerFactory;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.servlet.config.annotation.ContentNegotiationConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -21,9 +23,15 @@ public class DiskFeaturesWebConfiguration implements WebMvcConfigurer {
     this.environment = environment;
   }
 
-  @Override
-  public void configureContentNegotiation(ContentNegotiationConfigurer configurer) {
-    configurer.mediaType("webmanifest", MediaType.parseMediaType("application/manifest+json"));
+  /** Maps {@code .webmanifest} static files to {@code application/manifest+json}. */
+  @Bean
+  public WebServerFactoryCustomizer<ConfigurableServletWebServerFactory>
+      webManifestMimeTypeCustomizer() {
+    return factory -> {
+      MimeMappings mappings = new MimeMappings(MimeMappings.DEFAULT);
+      mappings.add("webmanifest", "application/manifest+json");
+      factory.setMimeMappings(mappings);
+    };
   }
 
   @Override
