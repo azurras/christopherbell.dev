@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  bindCanesBoxCurlCopyControl,
+  bindCanesBoxShareControl,
   buildCanesBoxCsv,
   buildUsFoodCpiSeries,
   canesBoxChartMarkup,
@@ -9,22 +11,21 @@ import {
   canesBoxIndexTrend,
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
+  canesBoxMetroRowsMarkup,
+  canesBoxMetroTrend,
+  canesBoxMetroTrendMarkup,
+  canesBoxOfficialApiCurl,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
   canesBoxPriceMovers,
-  canesBoxMetroTrend,
-  canesBoxMetroRowsMarkup,
-  canesBoxMetroTrendMarkup,
-  canesBoxOfficialApiCurl,
   canesBoxZipResultMarkup,
-  bindCanesBoxCurlCopyControl,
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
   formatChartDateLabel,
   formatCollectedDate,
-  formatQualityStatus,
   formatIndexTrend,
+  formatQualityStatus,
   formatUsd,
   isVerifiedMetroPrice,
   preferredZipComparisonPrice,
@@ -547,6 +548,251 @@ test('canesBoxMetroTrendMarkup preserves full-history MoM and YoY cards via summ
   assert.match(markup, /\+8\.5%/);
   assert.doesNotMatch(markup, /No YoY yet/);
 });
+
+test('canesBoxShareControl resets to Copy link across rapid double-clicks within 1600ms', async () => {
+  const button = fakeShareButton('Copy link');
+  const timers = new Map();
+  const clearedIds = [];
+  let nextTimerId = 0;
+
+  bindCanesBoxShareControl({
+    button,
+    getUrl: () => 'https://example.test/canes-box-tracker?metro=Austin',
+    clipboard: { writeText: async () => {} },
+    showAlertFn: () => assert.fail('Successful copy must not show an alert.'),
+    setTimeoutFn: (callback, delay) => {
+      assert.equal(delay, 1600);
+      const id = nextTimerId;
+      nextTimerId += 1;
+      timers.set(id, callback);
+      return id;
+    },
+    clearTimeoutFn: id => {
+      clearedIds.push(id);
+      timers.delete(id);
+    },
+  });
+
+  await button.click();
+  assert.equal(button.textContent, 'Copied');
+  assert.deepEqual(clearedIds, []);
+  assert.equal(timers.size, 1);
+
+  await button.click();
+  assert.equal(button.textContent, 'Copied');
+  assert.deepEqual(clearedIds, [0]);
+  assert.equal(timers.size, 1);
+
+  timers.get(1)();
+  assert.equal(button.textContent, 'Copy link');
+});
+
+test('canesBoxShareControl keeps active reset timer when a second copy rejects while Copied', async () => {
+  const button = fakeShareButton('Copy link');
+  const timers = new Map();
+  const alerts = [];
+  let callCount = 0;
+  let clearedCount = 0;
+
+  bindCanesBoxShareControl({
+    button,
+    getUrl: () => 'https://example.test/canes-box-tracker',
+    clipboard: {
+      writeText: async () => {
+        callCount += 1;
+        if (callCount === 2) {
+          throw new Error('Clipboard busy');
+        }
+      },
+    },
+    showAlertFn: message => alerts.push(message),
+    setTimeoutFn: callback => {
+      timers.set(1, callback);
+      return 1;
+    },
+    clearTimeoutFn: () => {
+      clearedCount += 1;
+    },
+  });
+
+  await button.click();
+  assert.equal(button.textContent, 'Copied');
+
+  await button.click();
+  assert.deepEqual(alerts, ['Could not copy the share link.']);
+  assert.equal(clearedCount, 0);
+
+  timers.get(1)();
+  assert.equal(button.textContent, 'Copy link');
+});
+
+test('canesBoxShareControl alerts and keeps Copy link when clipboard API is unavailable', async () => {
+  const button = fakeShareButton('Copy link');
+  const alerts = [];
+
+  bindCanesBoxShareControl({
+    button,
+    clipboard: null,
+    showAlertFn: message => alerts.push(message),
+  });
+
+  await button.click();
+  assert.deepEqual(alerts, ['Could not copy the share link.']);
+  assert.equal(button.textContent, 'Copy link');
+});
+
+test('canesBoxIntraMetroSpreads ignores storeSamples with null or non-finite prices', () => {
+  const spreads = canesBoxIntraMetroSpreads({
+    metroPrices: [
+      {
+        metroName: 'Austin',
+        price: 12.99,
+        sampleCount: 3,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [
+          { restaurantName: 'Null Price', price: null },
+          { restaurantName: 'Bad Price', price: Number.NaN },
+          { restaurantName: 'Infinity Price', price: Number.POSITIVE_INFINITY },
+          { restaurantName: 'Valid Low', price: 12.50 },
+          { restaurantName: 'Valid High', price: 13.25 },
+        ],
+      },
+      {
+        metroName: 'Dallas',
+        price: 12.00,
+        sampleCount: 2,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [
+          { restaurantName: 'Null Price', price: null },
+          { restaurantName: 'Only Real', price: 12.00 },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(spreads.length, 1);
+  assert.equal(spreads[0].metroName, 'Austin');
+  assert.equal(spreads[0].minPrice, 12.50);
+  assert.equal(spreads[0].maxPrice, 13.25);
+  assert.equal(spreads[0].spread, 0.75);
+  assert.equal(spreads[0].cheapestStore.restaurantName, 'Valid Low');
+});
+
+test('buildUsFoodCpiSeries skips weeks with non-finite averagePrice values', () => {
+  const cpi = buildUsFoodCpiSeries([
+    { weekStartDate: '2026-01-05', averagePrice: Number.NaN },
+    { weekStartDate: '2026-01-12', averagePrice: Number.POSITIVE_INFINITY },
+    { weekStartDate: '2026-01-19', averagePrice: 'not-a-number' },
+    { weekStartDate: '2026-01-26', averagePrice: null },
+    { weekStartDate: '2026-02-02', averagePrice: 12.00 },
+    { weekStartDate: '2026-06-01', averagePrice: 12.50 },
+  ]);
+
+  assert.deepEqual(cpi.map(point => point.weekStartDate), ['2026-02-02', '2026-06-01']);
+  assert.equal(cpi[0].averagePrice, 0);
+  assert.ok(cpi[1].averagePrice > 0);
+});
+
+test('computeChartScale enforces strict >= 64px spacing on narrow charts without 36px fallback', () => {
+  const narrow = computeChartScale([[
+    { weekStartDate: '2026-06-01', averagePrice: 12.00 },
+    { weekStartDate: '2026-06-08', averagePrice: 12.25 },
+    { weekStartDate: '2026-06-15', averagePrice: 12.50 },
+  ]], { width: 122, padLeft: 58, padRight: 24 });
+
+  assert.equal(narrow.plotW, 40);
+  assert.equal(narrow.xLabels.length, 1);
+
+  const medium = computeChartScale([[
+    { weekStartDate: '2026-06-01', averagePrice: 12.00 },
+    { weekStartDate: '2026-06-08', averagePrice: 12.25 },
+    { weekStartDate: '2026-06-15', averagePrice: 12.50 },
+    { weekStartDate: '2026-06-22', averagePrice: 12.75 },
+  ]], { width: 220, padLeft: 58, padRight: 24 });
+
+  for (let i = 1; i < medium.xLabels.length; i += 1) {
+    assert.ok(
+      medium.xLabels[i].x - medium.xLabels[i - 1].x >= 64,
+      `Expected >= 64px gap between labels, got ${medium.xLabels[i].x - medium.xLabels[i - 1].x}`,
+    );
+  }
+});
+
+test('canesBoxMetroRowsMarkup emits data-label attributes and preserves colspan on empty rows', () => {
+  const populated = canesBoxMetroRowsMarkup({
+    averagePrice: 12.50,
+    metroPrices: [{
+      metroName: 'Austin',
+      restaurantName: 'Austin Store',
+      price: 12.99,
+      sourceName: 'OFFICIAL_API',
+      collectedOn: '2026-06-08T12:00:00Z',
+    }],
+  });
+  assert.match(populated, /data-label="Metro"/);
+  assert.match(populated, /data-label="Source">OFFICIAL_API</);
+  assert.match(populated, /data-label="Last collected"/);
+
+  const empty = canesBoxMetroRowsMarkup({ metroPrices: [] });
+  assert.match(empty, /<td colspan="6">/);
+});
+
+test('canes-box-tracker preserves all 29 original public named exports', async () => {
+  const trackerModule = await import('../../main/resources/static/js/canes-box-tracker.js');
+  const expectedExports = [
+    'buildCanesBoxCsv',
+    'buildUsFoodCpiSeries',
+    'canesBoxChartMarkup',
+    'canesBoxChartPoints',
+    'canesBoxIndexTrend',
+    'canesBoxIntraMetroSpreads',
+    'canesBoxMarketSummary',
+    'canesBoxMetroRowsMarkup',
+    'canesBoxMetroTrend',
+    'canesBoxMetroTrendMarkup',
+    'canesBoxOfficialApiCurl',
+    'canesBoxPeriodTrend',
+    'canesBoxPeriodTrends',
+    'canesBoxPriceMovers',
+    'canesBoxZipResultMarkup',
+    'bindCanesBoxCurlCopyControl',
+    'compareLocalBoxPrice',
+    'computeChartScale',
+    'filterWeeksByRange',
+    'formatChartDateLabel',
+    'formatCollectedDate',
+    'formatIndexTrend',
+    'formatPeriodTrendContext',
+    'formatQualityStatus',
+    'formatUsd',
+    'isVerifiedMetroPrice',
+    'preferredZipComparisonPrice',
+    'rebaseWeeksToPercentChange',
+    'sortAndFilterMetroRows',
+  ];
+
+  assert.equal(expectedExports.length, 29);
+  for (const exportName of expectedExports) {
+    assert.equal(typeof trackerModule[exportName], 'function', `Missing export ${exportName}`);
+  }
+});
+
+function fakeShareButton(initialLabel) {
+  let clickHandler = null;
+  return {
+    textContent: initialLabel,
+    addEventListener(name, handler) {
+      if (name === 'click') {
+        clickHandler = handler;
+      }
+    },
+    click() {
+      return clickHandler?.();
+    },
+  };
+}
 
 function fakeCurlCopyPanel(button) {
   let clickHandler = null;
