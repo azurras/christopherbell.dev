@@ -94,7 +94,7 @@ export async function initializeWflList({
       <div class="wfl-list-heading">
         <h2>${sanitize(title)}</h2>
         <p>${mode === 'favorites'
-          ? 'Restaurants you have marked as favorites.'
+          ? 'Your favorite restaurants.'
           : 'WFL restaurants with the highest member approval.'}</p>
       </div>
       ${restaurants.length > 0
