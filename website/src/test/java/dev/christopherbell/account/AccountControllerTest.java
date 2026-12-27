@@ -1,7 +1,6 @@
 package dev.christopherbell.account;
 
 import static org.hamcrest.Matchers.allOf;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -16,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,7 +29,6 @@ import dev.christopherbell.account.deletion.AccountDeletionStatus;
 import dev.christopherbell.account.model.AccountLoginRequest;
 import dev.christopherbell.account.model.AccountPasswordResetConfirmRequest;
 import dev.christopherbell.account.model.AccountPasswordResetRequest;
-import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
@@ -39,8 +38,6 @@ import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
 import dev.christopherbell.account.model.dto.FederationConsentStatus;
-import dev.christopherbell.account.model.dto.MusicPermissionUpdate;
-import dev.christopherbell.account.model.dto.SharedFolderPermissionUpdate;
 import dev.christopherbell.configuration.security.BrowserAuthenticationCookies;
 import dev.christopherbell.configuration.security.BrowserSecurityProperties;
 import dev.christopherbell.configuration.security.ControllerSliceSecurityTestConfig;
@@ -53,12 +50,9 @@ import java.time.Instant;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.test.TestUtil;
 import dev.christopherbell.permission.PermissionService;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
-import dev.christopherbell.sharedfolder.web.SharedFolderNoStoreFilter;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,7 +63,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -81,7 +74,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExc
     ControllerExceptionHandler.class,
     BrowserAuthenticationCookies.class,
     ControllerSliceSecurityTestConfig.class,
-    SharedFolderNoStoreFilter.class,
     AccountControllerTest.MethodSecurityTestConfig.class
 })
 public class AccountControllerTest {
@@ -91,7 +83,6 @@ public class AccountControllerTest {
   @MockitoBean private AdminAccountQueryService adminAccountQueryService;
   @MockitoBean private BrowserSecurityProperties browserSecurityProperties;
   @MockitoBean private BrowserSessionService browserSessions;
-  @MockitoBean private SharedFolderAuditRecorder sharedFolderAudit;
 
   @BeforeEach
   void allowMethodSecuredControllerCalls() {
@@ -128,132 +119,6 @@ public class AccountControllerTest {
         .andExpect(jsonPath("$.payload.direction").value("ASC"));
 
     verify(adminAccountQueryService).getAccounts(eq(query));
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: ADMIN can grant read and write")
-  @WithMockUser(authorities = {"ADMIN"})
-  public void updateSharedFolderPermissions_whenAdmin_ReturnsUpdatedDetail() throws Exception {
-    var request = new SharedFolderPermissionUpdate(true, true);
-    var detail = AccountDetail.builder()
-        .id("acc-42")
-        .permissions(Set.of(
-            AccountPermission.SHARED_FOLDER_READ,
-            AccountPermission.SHARED_FOLDER_WRITE))
-        .build();
-    when(accountService.updateSharedFolderPermissions(eq("acc-42"), eq(request))).thenReturn(detail);
-
-    mockMvc
-        .perform(patch("/api/accounts/2026-07-17/{accountId}/shared-folder-permissions", "acc-42")
-            .with(csrf())
-            .content("{\"read\":true,\"write\":true}")
-            .contentType(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.permissions").value(
-            containsInAnyOrder(
-                "SHARED_FOLDER_READ",
-                "SHARED_FOLDER_WRITE")));
-
-    verify(accountService).updateSharedFolderPermissions(eq("acc-42"), eq(request));
-  }
-
-  @Test
-  @DisplayName("Music permissions: ADMIN can grant read and write")
-  @WithMockUser(authorities = {"ADMIN"})
-  void updateMusicPermissionsWhenAdminReturnsUpdatedDetail() throws Exception {
-    var request = new MusicPermissionUpdate(true, true);
-    var detail = AccountDetail.builder()
-        .id("acc-42")
-        .permissions(Set.of(
-            AccountPermission.MUSIC_READ,
-            AccountPermission.MUSIC_WRITE))
-        .build();
-    when(accountService.updateMusicPermissions(eq("acc-42"), eq(request))).thenReturn(detail);
-
-    mockMvc
-        .perform(patch("/api/accounts/2026-07-28/{accountId}/music-permissions", "acc-42")
-            .with(csrf())
-            .content("{\"read\":true,\"write\":true}")
-            .contentType(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.permissions").value(
-            containsInAnyOrder("MUSIC_READ", "MUSIC_WRITE")));
-
-    verify(accountService).updateMusicPermissions(eq("acc-42"), eq(request));
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: non-admin is forbidden")
-  @WithMockUser(authorities = {"USER"})
-  public void updateSharedFolderPermissions_whenNonAdmin_ReturnsForbidden() throws Exception {
-    when(accountService.updateSharedFolderPermissions(
-        eq("acc-42"), eq(new SharedFolderPermissionUpdate(true, true))))
-        .thenThrow(new AccessDeniedException("fresh denial"));
-
-    mockMvc
-        .perform(patch("/api/accounts/2026-07-17/{accountId}/shared-folder-permissions", "acc-42")
-            .with(csrf())
-            .content("{\"read\":true,\"write\":true}")
-            .contentType(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isForbidden());
-
-    verify(accountService).updateSharedFolderPermissions(
-        eq("acc-42"), eq(new SharedFolderPermissionUpdate(true, true)));
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: missing capability field returns 400")
-  @WithMockUser(authorities = {"ADMIN"})
-  public void updateSharedFolderPermissions_whenFieldMissing_ReturnsBadRequest() throws Exception {
-    var request = new SharedFolderPermissionUpdate(null, true);
-    when(accountService.updateSharedFolderPermissions(eq("acc-42"), eq(request)))
-        .thenThrow(new InvalidRequestException("Shared-folder permissions are required."));
-    mockMvc
-        .perform(patch("/api/accounts/2026-07-17/{accountId}/shared-folder-permissions", "acc-42")
-            .with(csrf())
-            .content("{\"write\":true}")
-            .contentType(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isBadRequest());
-
-    verify(accountService).updateSharedFolderPermissions(eq("acc-42"), eq(request));
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: malformed JSON rejection is audited before service entry")
-  @WithMockUser(authorities = {"ADMIN"})
-  void malformedSharedFolderPermissionBodyIsAudited() throws Exception {
-    mockMvc.perform(patch("/api/accounts" + APIVersion.V20260717
-            + "/acc-42/shared-folder-permissions")
-            .with(csrf())
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"read\":"))
-        .andExpect(status().isBadRequest());
-
-    verify(sharedFolderAudit).recordRejectedOnce(
-        "PERMISSION_CHANGE", "account-permissions", "invalid_request");
-    verifyNoInteractions(accountService);
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: ADMIN can revoke read and write")
-  @WithMockUser(authorities = {"ADMIN"})
-  public void updateSharedFolderPermissions_whenRevoked_ReturnsEmptyPermissions() throws Exception {
-    var request = new SharedFolderPermissionUpdate(false, false);
-    when(accountService.updateSharedFolderPermissions(eq("acc-42"), eq(request)))
-        .thenReturn(AccountDetail.builder().id("acc-42").permissions(Set.of()).build());
-
-    mockMvc
-        .perform(patch("/api/accounts/2026-07-17/{accountId}/shared-folder-permissions", "acc-42")
-            .with(csrf())
-            .content("{\"read\":false,\"write\":false}")
-            .contentType(MediaType.APPLICATION_JSON_VALUE))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.permissions").isEmpty());
-
-    verify(accountService).updateSharedFolderPermissions(eq("acc-42"), eq(request));
   }
 
   @Test
@@ -808,7 +673,7 @@ public class AccountControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload").value("api-jwt-token"))
-        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        .andExpect(cookie().doesNotExist(BrowserAuthenticationCookies.AUTH_COOKIE_NAME));
   }
 
   @Test

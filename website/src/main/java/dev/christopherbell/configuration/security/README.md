@@ -22,20 +22,8 @@ Owns Spring Security wiring and request authentication infrastructure.
   closed at the filter without a separate account-repository fallback.
 - `StaticAssetRequestMatcher` bypasses credential handling only for the listed GET/HEAD favicon, CSS,
   image, JavaScript, vendor, pinned Bootstrap WebJar, and release-versioned asset namespaces.
-  Shared-folder worker and media routes remain authentication boundaries.
-- `SharedFolderNoStoreFilter` runs before shared-folder authentication and applies
-  `Cache-Control: private, no-store` only to the exact versioned shared-folder API prefix,
-  including authentication and authorization failures.
-- The root worker bootstrap `/shared-folder-auth-sw.js` is public only for an exact `GET` so an
-  anonymous browser can install it before the worker has a JWT to forward. Its POSTs, near-miss
-  paths, and every `/api/shared-folder/**` endpoint remain protected.
-- The blog list/detail APIs and photo list API are public for `GET` only. Exact Bootstrap
-  5.3.8 WebJar paths allow `GET` and `HEAD`. Mutations and other WebJar versions remain authenticated.
+- Exact Bootstrap 5.3.8 WebJar paths allow `GET` and `HEAD`. Mutations and other WebJar versions remain authenticated.
 
 ## Design Notes
 
 Keep public URL changes here and pair them with security tests. Browser-callable public endpoints must also be documented in the owning feature package.
-
-`/shared` is a deliberately data-free public shell. Do not add `/api/shared-folder/**` to the
-public list: those routes require JWT authentication and their controller refreshes effective
-shared-folder read access independently.

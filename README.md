@@ -158,14 +158,11 @@ $stateFile = Join-Path $env:TEMP 'christopherbell-candidate.json'
 - Accepts `-EnableFederationDiscovery`, which also enables federation discovery
   with a fresh key-encryption secret.
 - Accepts `-WithTestAdministrator`, which creates one ADMIN account on startup
-  through the test-profile `TestAdministratorBootstrap`, so admin routes and
-  shared-folder grants can be exercised. The generated credentials go only to
+  through the test-profile `TestAdministratorBootstrap`, so admin routes can be
+  exercised. The generated credentials go only to
   the candidate and to `test-administrator.json` inside the disposable MongoDB
   root, whose path the state file records. The stop script removes that file
   with the root.
-- Accepts `-EnableSharedFolder`, which enables the shared folder with its
-  shared and system roots inside the disposable root and a 1GB free-space floor,
-  so shared-folder reads, grants and the recycle bin work locally.
 
 `Stop-Candidate.ps1` does the following:
 
@@ -653,27 +650,3 @@ codex active work is exempt from the documented stale windows. Because the
 stale action cannot read GitHub pin metadata, apply the `pinned` label to every
 pinned issue; the `roadmap` label protects roadmap work that does not use a
 milestone.
-
-### Disk-backed features
-
-Music, Radio and Shared Folder ship with their backend and frontend switches
-off. On Windows production, edit the protected config/app.env, using
-ops/production/windows/config/app.env.example for the available settings.
-Set APP_DISK_FEATURES_BACKEND_ENABLED=true to permit APIs and background jobs.
-Set APP_DISK_FEATURES_FRONTEND_ENABLED=true to also show the browser pages and
-controls. Set APP_MUSIC_ENABLED=true and APP_SHARED_FOLDER_ENABLED=true for the
-features you want to run. A disabled backend takes precedence over both feature
-settings and over browser visibility.
-
-Set APP_SHARED_FOLDER_ROOT and APP_SHARED_FOLDER_SYSTEM_ROOT to distinct
-absolute paths. The system root contains private state and shared-folder media
-jobs. Music derives its library, artwork cache, media tools and metadata folders
-from those roots by default. Override any of them with the corresponding
-APP_MUSIC_*_ROOT variable in the example file.
-
-Apply Windows changes with the supported prod.cmd deploy command. Deployment
-stops and disables the media worker when the backend or Shared Folder is off.
-When both are on, deployment provisions the configured roots and starts the
-worker. Deployment also installs the pinned Music tools at the configured root.
-Existing files stay in their configured folders. Local profiles use the
-same keys in application.yml or environment overrides.

@@ -19,13 +19,10 @@ public class MongoAccountDeletionOperations implements AccountDeletionOperations
 
   private final KindScopedMongoOperations<Account> accounts;
   private final DomainAccountDeletionStore domainData;
-  private final AccountDeletionResourceCleaner resources;
 
-  public MongoAccountDeletionOperations(
-      DomainMongoOperationsFactory factory, AccountDeletionResourceCleaner resources) {
+  public MongoAccountDeletionOperations(DomainMongoOperationsFactory factory) {
     this.accounts = factory.forType(Account.class);
     this.domainData = new DomainAccountDeletionStore(factory);
-    this.resources = resources;
   }
 
   @Override
@@ -59,7 +56,7 @@ public class MongoAccountDeletionOperations implements AccountDeletionOperations
 
   @Override
   public void cleanSharedFolderState(String accountId) {
-    resources.deleteOwnedResources(accountId);
+    // Shared Folder was removed; step remains a no-op to preserve existing deletion job ordinals.
   }
 
   @Override

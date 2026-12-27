@@ -3,7 +3,6 @@ package dev.christopherbell.account;
 import static dev.christopherbell.libs.api.APIVersion.V20241215;
 import static dev.christopherbell.libs.api.APIVersion.V20250903;
 import static dev.christopherbell.libs.api.APIVersion.V20250914;
-import static dev.christopherbell.libs.api.APIVersion.V20260717;
 import static dev.christopherbell.libs.api.APIVersion.V20260726;
 import static dev.christopherbell.libs.api.APIVersion.V20260728;
 import static dev.christopherbell.libs.api.APIVersion.V20260729;
@@ -20,8 +19,6 @@ import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
 import dev.christopherbell.account.model.dto.FederationConsentStatus;
 import dev.christopherbell.account.model.dto.FederationConsentUpdate;
-import dev.christopherbell.account.model.dto.MusicPermissionUpdate;
-import dev.christopherbell.account.model.dto.SharedFolderPermissionUpdate;
 import dev.christopherbell.configuration.security.BrowserAuthenticationCookies;
 import dev.christopherbell.configuration.security.BrowserSecurityProperties;
 import dev.christopherbell.configuration.security.browser.BrowserSessionService;
@@ -539,45 +536,6 @@ public class AccountController {
             .payload(accountService.updateAccount(request))
             .success(true)
             .build(), HttpStatus.OK);
-  }
-
-  /**
-   * Replaces the stored shared-folder capabilities for an account.
-   *
-   * <p>Requires {@code ADMIN} authority. This endpoint intentionally changes capabilities only;
-   * it does not change the account's role or JWT authorities.</p>
-   *
-   * @param accountId target account id
-   * @param request requested read and write state
-   * @return the saved account detail in the standard response envelope
-   * @throws InvalidRequestException if the request is malformed or enables write without read
-   * @throws ResourceNotFoundException if the account cannot be found
-   */
-  @PatchMapping(
-      value = V20260717 + "/{accountId}/shared-folder-permissions",
-      consumes = MediaType.APPLICATION_JSON_VALUE,
-      produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Response<AccountDetail>> updateSharedFolderPermissions(
-      @PathVariable String accountId,
-      @RequestBody SharedFolderPermissionUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    return ResponseEntity.ok(Response.<AccountDetail>builder()
-        .payload(accountService.updateSharedFolderPermissions(accountId, request))
-        .success(true)
-        .build());
-  }
-
-  /** Replaces the target account's stored Music capabilities without changing its role. */
-  @PatchMapping(
-      value = V20260728 + "/{accountId}/music-permissions",
-      consumes = MediaType.APPLICATION_JSON_VALUE,
-      produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Response<AccountDetail>> updateMusicPermissions(
-      @PathVariable String accountId,
-      @RequestBody MusicPermissionUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    return ResponseEntity.ok(Response.<AccountDetail>builder()
-        .payload(accountService.updateMusicPermissions(accountId, request))
-        .success(true)
-        .build());
   }
 
   private HttpHeaders cookieHeaders(List<ResponseCookie> cookies) {

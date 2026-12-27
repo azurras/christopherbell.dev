@@ -6,7 +6,6 @@ import dev.christopherbell.configuration.ClientIpProperties;
 import dev.christopherbell.configuration.ClientIpResolver;
 import dev.christopherbell.configuration.RateLimitProperties;
 import dev.christopherbell.configuration.RequestSizeProperties;
-import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.filter.ApiErrorResponseWriter;
 import dev.christopherbell.configuration.filter.RateLimitFilter;
 import dev.christopherbell.configuration.filter.RequestSizeLimitFilter;
@@ -17,9 +16,6 @@ import dev.christopherbell.configuration.security.browser.BrowserSessionService;
 import dev.christopherbell.configuration.security.browser.InteractiveBrowserRequest;
 import dev.christopherbell.federation.discovery.FederationNoStoreFilter;
 import dev.christopherbell.libs.api.APIVersion;
-import dev.christopherbell.music.web.MusicNoStoreFilter;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
-import dev.christopherbell.sharedfolder.web.SharedFolderNoStoreFilter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
@@ -27,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableWebSecurity
 @EnableConfigurationProperties({
     BrowserSecurityProperties.class, ClientIpProperties.class, RateLimitProperties.class,
-    RequestSizeProperties.class, SharedFolderProperties.class})
+    RequestSizeProperties.class})
 public class SecurityConfig {
 
   private static final String CONTENT_SECURITY_POLICY = String.join("; ",
@@ -105,11 +100,6 @@ public class SecurityConfig {
       "GET:/.well-known/nodeinfo",
       "GET:/nodeinfo/2.1",
       "GET:/ap/users/**",
-      "/shared",
-      "/music",
-      "GET:/api/disk-features",
-      "GET:/shared-folder-auth-sw.js",
-      "GET:/api/music" + APIVersion.V20260728 + "/access",
       "/api/accounts" + APIVersion.V20241215 + "/login",
       "/api/accounts" + APIVersion.V20241215 + "/logout",
       "/api/accounts" + APIVersion.V20241215 + "/create",
@@ -179,8 +169,6 @@ public class SecurityConfig {
       RateLimitFilter rateLimitFilter,
       JwtAuthenticationFilter jwtAuthenticationFilter,
       RequestSizeLimitFilter requestSizeLimitFilter,
-      SharedFolderNoStoreFilter sharedFolderNoStoreFilter,
-      MusicNoStoreFilter musicNoStoreFilter,
       FederationNoStoreFilter federationNoStoreFilter) throws Exception {
     return http
         .csrf(csrf -> csrf
@@ -213,8 +201,6 @@ public class SecurityConfig {
         .addFilterBefore(jwtAuthenticationFilter, AuthorizationFilter.class)
         .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
         .addFilterBefore(requestSizeLimitFilter, RateLimitFilter.class)
-        .addFilterBefore(sharedFolderNoStoreFilter, CsrfFilter.class)
-        .addFilterBefore(musicNoStoreFilter, CsrfFilter.class)
         .addFilterBefore(federationNoStoreFilter, CsrfFilter.class)
 
         // Build the SecurityFilterChain
@@ -314,35 +300,15 @@ public class SecurityConfig {
   @Bean
   public RequestSizeLimitFilter requestSizeLimitFilter(
       RequestSizeProperties requestSizeProperties,
-      SharedFolderProperties sharedFolderProperties,
       ApiErrorResponseWriter apiErrorResponseWriter
   ) {
-    return new RequestSizeLimitFilter(
-        requestSizeProperties,
-        sharedFolderProperties.uploadChunk(),
-        apiErrorResponseWriter);
+    return new RequestSizeLimitFilter(requestSizeProperties, apiErrorResponseWriter);
   }
 
   /** Uses the configured JSON mapper for servlet-boundary API error envelopes. */
   @Bean
   public ApiErrorResponseWriter apiErrorResponseWriter(ObjectMapper objectMapper) {
     return new ApiErrorResponseWriter(objectMapper);
-  }
-
-  /** Applies no-store headers before authentication can return a protected shared-folder error. */
-  @Bean
-  public SharedFolderNoStoreFilter sharedFolderNoStoreFilter(
-      ObjectProvider<SharedFolderAuditRecorder> auditRecorder) {
-    SharedFolderAuditRecorder recorder = auditRecorder.getIfAvailable();
-    return recorder == null
-        ? new SharedFolderNoStoreFilter()
-        : new SharedFolderNoStoreFilter(recorder);
-  }
-
-  /** Applies private no-store headers before Music authentication can return an error. */
-  @Bean
-  public MusicNoStoreFilter musicNoStoreFilter() {
-    return new MusicNoStoreFilter();
   }
 
   /** Applies public no-store headers before federation discovery can return any response. */

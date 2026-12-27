@@ -35,14 +35,11 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountLoginRequest;
 import dev.christopherbell.account.model.AccountPasswordResetConfirmRequest;
 import dev.christopherbell.account.model.AccountPasswordResetRequest;
-import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
 import dev.christopherbell.account.model.dto.AccountDetail;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
-import dev.christopherbell.account.model.dto.MusicPermissionUpdate;
-import dev.christopherbell.account.model.dto.SharedFolderPermissionUpdate;
 import dev.christopherbell.account.moderation.AccountModerationService;
 import dev.christopherbell.account.passwordreset.PasswordResetNotificationService;
 import dev.christopherbell.account.passwordreset.PasswordResetService;
@@ -59,8 +56,6 @@ import dev.christopherbell.permission.PermissionService;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter;
 import dev.christopherbell.post.abuse.VoidMutationKind;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
-import dev.christopherbell.sharedfolder.security.SharedFolderAccessService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -71,7 +66,6 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,7 +79,6 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -99,8 +92,6 @@ public class AccountServiceTest {
   @Mock private AccountDeletionService accountDeletionService;
   @Mock private PasswordResetNotificationService passwordResetNotificationService;
   @Mock private PostRepository postRepository;
-  @Mock private SharedFolderAuditRecorder sharedFolderAudit;
-  @Mock private SharedFolderAccessService sharedFolderAccess;
   @Mock private AdminActivityService adminActivityService;
   @Mock private PermissionService permissionService;
   @Mock private NewAccountVoidMutationLimiter mutationLimiter;
@@ -132,13 +123,8 @@ public class AccountServiceTest {
         profileService,
         followService,
         moderationService,
-        sharedFolderAudit,
-        sharedFolderAccess,
         federationConsent,
-        sessionRevoker,
         Clock.systemUTC());
-    lenient().when(sharedFolderAccess.requireAdmin()).thenReturn(
-        Account.builder().id("admin-1").role(Role.ADMIN).build());
     lenient().when(permissionService.getSelfId()).thenReturn("admin-1");
   }
 
@@ -1039,193 +1025,6 @@ public class AccountServiceTest {
     verify(accountRepository).findByEmailIgnoreCase(eq("chris@example.com"));
     verify(accountRepository).findByUsernameIgnoreCase(eq("Chris.Bell"));
     verifyNoMoreInteractions(accountRepository);
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: write requires read and changes persist independently of role")
-  public void sharedFolderStateCannotBecomeWriteOnly() throws Exception {
-    var account = Account.builder().id("account-permissions").role(Role.USER).build();
-    when(accountRepository.findById(eq(account.getId()))).thenReturn(Optional.of(account));
-    when(accountRepository.save(eq(account))).thenReturn(account);
-    when(accountMapper.toAccount(eq(account))).thenReturn(AccountDetail.builder().id(account.getId()).build());
-
-    accountService.updateSharedFolderPermissions(
-        account.getId(), new SharedFolderPermissionUpdate(true, true));
-    assertEquals(
-        Set.of(AccountPermission.SHARED_FOLDER_READ, AccountPermission.SHARED_FOLDER_WRITE),
-        account.getPermissions());
-
-    accountService.updateSharedFolderPermissions(
-        account.getId(), new SharedFolderPermissionUpdate(false, false));
-    assertEquals(Set.of(), account.getPermissions());
-
-    assertThrows(
-        InvalidRequestException.class,
-        () -> accountService.updateSharedFolderPermissions(
-            account.getId(), new SharedFolderPermissionUpdate(false, true)));
-    verify(sharedFolderAudit, times(2)).recordCurrent(
-        "PERMISSION_CHANGE", account.getId(), null, "accepted", null);
-    verify(sessionRevoker, times(2)).revokeAll(account.getId());
-    verify(sharedFolderAudit).recordRejectedOnce(
-        "PERMISSION_CHANGE", account.getId(), "invalid_request");
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: updating them preserves Music capabilities")
-  void sharedFolderPermissionUpdatePreservesMusicCapabilities() throws Exception {
-    var account = Account.builder()
-        .id("account-permission-families")
-        .role(Role.USER)
-        .permissions(Set.of(
-            AccountPermission.MUSIC_READ,
-            AccountPermission.MUSIC_WRITE))
-        .build();
-    when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-    when(accountRepository.save(account)).thenReturn(account);
-    when(accountMapper.toAccount(account)).thenReturn(
-        AccountDetail.builder().id(account.getId()).permissions(account.getPermissions()).build());
-
-    accountService.updateSharedFolderPermissions(
-        account.getId(), new SharedFolderPermissionUpdate(true, false));
-
-    assertEquals(
-        Set.of(
-            AccountPermission.MUSIC_READ,
-            AccountPermission.MUSIC_WRITE,
-            AccountPermission.SHARED_FOLDER_READ),
-        account.getPermissions());
-    var order = inOrder(accountRepository, sessionRevoker);
-    order.verify(accountRepository).save(account);
-    order.verify(sessionRevoker).revokeAll(account.getId());
-  }
-
-  @Test
-  @DisplayName("Music permissions: write implies read and Shared Folder capabilities are preserved")
-  void musicPermissionUpdatePreservesSharedFolderCapabilities() throws Exception {
-    var account = Account.builder()
-        .id("account-music-permissions")
-        .role(Role.USER)
-        .permissions(Set.of(
-            AccountPermission.SHARED_FOLDER_READ,
-            AccountPermission.SHARED_FOLDER_WRITE))
-        .build();
-    when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-    when(accountRepository.save(account)).thenReturn(account);
-    when(accountMapper.toAccount(account)).thenReturn(
-        AccountDetail.builder().id(account.getId()).permissions(account.getPermissions()).build());
-
-    accountService.updateMusicPermissions(
-        account.getId(), new MusicPermissionUpdate(true, true));
-
-    assertEquals(
-        Set.of(
-            AccountPermission.SHARED_FOLDER_READ,
-            AccountPermission.SHARED_FOLDER_WRITE,
-            AccountPermission.MUSIC_READ,
-            AccountPermission.MUSIC_WRITE),
-        account.getPermissions());
-    assertThrows(
-        InvalidRequestException.class,
-        () -> accountService.updateMusicPermissions(
-            account.getId(), new MusicPermissionUpdate(false, true)));
-    verify(sharedFolderAudit).recordCurrent(
-        "MUSIC_PERMISSION_CHANGE", account.getId(), null, "accepted", null);
-    verify(sharedFolderAudit).recordRejectedOnce(
-        "MUSIC_PERMISSION_CHANGE", account.getId(), "invalid_request");
-    var order = inOrder(accountRepository, sessionRevoker);
-    order.verify(accountRepository).save(account);
-    order.verify(sessionRevoker).revokeAll(account.getId());
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: unchanged submission does not revoke sessions")
-  void sharedFolderPermissionUpdate_whenUnchanged_doesNotRevokeSessions() throws Exception {
-    var account = Account.builder()
-        .id("account-unchanged-permissions")
-        .role(Role.USER)
-        .permissions(Set.of(AccountPermission.SHARED_FOLDER_READ))
-        .build();
-    when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-    when(accountRepository.save(account)).thenReturn(account);
-    when(accountMapper.toAccount(account)).thenReturn(AccountDetail.builder().id(account.getId()).build());
-
-    accountService.updateSharedFolderPermissions(
-        account.getId(), new SharedFolderPermissionUpdate(true, false));
-
-    verify(sessionRevoker, never()).revokeAll(anyString());
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: revocation failure is surfaced after persistence")
-  void sharedFolderPermissionUpdate_whenRevocationFails_surfacesFailure() throws Exception {
-    var account = Account.builder().id("account-revocation-failure").role(Role.USER).build();
-    var failure = new DataAccessResourceFailureException("mongo");
-    when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-    when(accountRepository.save(account)).thenReturn(account);
-    doThrow(failure).when(sessionRevoker).revokeAll(account.getId());
-
-    assertSame(failure, assertThrows(
-        DataAccessResourceFailureException.class,
-        () -> accountService.updateSharedFolderPermissions(
-            account.getId(), new SharedFolderPermissionUpdate(true, false))));
-
-    var order = inOrder(accountRepository, sessionRevoker);
-    order.verify(accountRepository).save(account);
-    order.verify(sessionRevoker).revokeAll(account.getId());
-    verify(sharedFolderAudit).recordFailureOnce("PERMISSION_CHANGE", account.getId(), failure);
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: fresh persisted admin state is required")
-  void sharedFolderPermissionsRequireFreshAdminState() {
-    doThrow(new AccessDeniedException(
-        "demoted")).when(sharedFolderAccess).requireAdmin();
-
-    assertThrows(
-        AccessDeniedException.class,
-        () -> accountService.updateSharedFolderPermissions(
-            "account-permissions", new SharedFolderPermissionUpdate(true, false)));
-
-    verify(sharedFolderAudit).recordFailureOnce(
-        eq("PERMISSION_CHANGE"), eq("account-permissions"), any(
-            AccessDeniedException.class));
-    verifyNoMoreInteractions(accountRepository);
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: not-found and persistence failures are rejected audit events")
-  void sharedFolderPermissionFailuresAreAudited() throws Exception {
-    when(accountRepository.findById("missing-account")).thenReturn(Optional.empty());
-
-    assertThrows(ResourceNotFoundException.class, () -> accountService.updateSharedFolderPermissions(
-        "missing-account", new SharedFolderPermissionUpdate(true, false)));
-    verify(sharedFolderAudit).recordRejectedOnce(
-        "PERMISSION_CHANGE", "missing-account", "not_found");
-
-    var account = Account.builder().id("save-failure").role(Role.USER).build();
-    when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-    var persistenceFailure = new DataAccessResourceFailureException("mongo");
-    when(accountRepository.save(account)).thenThrow(persistenceFailure);
-
-    assertThrows(DataAccessResourceFailureException.class,
-        () -> accountService.updateSharedFolderPermissions(
-            account.getId(), new SharedFolderPermissionUpdate(true, false)));
-    verify(sharedFolderAudit).recordFailureOnce(
-        "PERMISSION_CHANGE", account.getId(), persistenceFailure);
-    verify(sessionRevoker, never()).revokeAll(anyString());
-  }
-
-  @Test
-  @DisplayName("Shared folder permissions: malformed target ids use a bounded audit resource")
-  void malformedSharedFolderPermissionTargetIsSafelyAudited() {
-    String unsafeId = "bad:id/with\\separators";
-
-    assertThrows(InvalidRequestException.class,
-        () -> accountService.updateSharedFolderPermissions(
-            unsafeId, new SharedFolderPermissionUpdate(false, true)));
-
-    verify(sharedFolderAudit).recordRejectedOnce(
-        "PERMISSION_CHANGE", "invalid-account", "invalid_request");
   }
 
   @Test

@@ -20,8 +20,6 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     messages,
     tools,
     voidDiscovery,
-    sharedFolder,
-    siteMediaPlayer,
     whatsForLunch,
     voidStyles,
     profileStyles,
@@ -31,8 +29,6 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     resource('static/css/messages.css'),
     resource('static/css/tools.css'),
     resource('static/css/void-discovery.css'),
-    resource('static/css/shared-folder.css'),
-    resource('static/css/site-media-player.css'),
     resource('static/css/whats-for-lunch.css'),
     resource('static/css/void.css'),
     resource('static/css/profile.css'),
@@ -42,8 +38,6 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     ['.void-messages-page', messages],
     ['.canes-box-index-grid', tools],
     ['.void-discovery-hero', voidDiscovery],
-    ['.shared-folder-main', sharedFolder],
-    ['.site-media-player-host', siteMediaPlayer],
     ['.lunch-void-page', whatsForLunch],
     ['.restaurant-profile-void', whatsForLunch],
     ['.lunch-panel', whatsForLunch],
@@ -85,13 +79,10 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/void/explore.html', 'quiet.css'],
     ['templates/void/topic.html', 'quiet.css'],
     ['templates/back-office.html', 'quiet.css'],
-    ['templates/shared-folder.html', 'quiet.css'],
-    ['templates/music.html', 'quiet.css'],
     ['templates/back-office.html', 'back-office.css'],
     ['templates/messages.html', 'messages.css'],
     ['templates/notifications.html', 'messages.css'],
     ['templates/canes-box-tracker.html', 'tools.css'],
-    ['templates/shared-folder.html', 'shared-folder.css'],
     ['templates/void/explore.html', 'void-discovery.css'],
     ['templates/void/topic.html', 'void-discovery.css'],
     ['templates/whatsforlunch.html', 'whats-for-lunch.css'],
@@ -125,8 +116,6 @@ test('stylesheet ownership documentation names every split feature file', async 
     'back-office.css',
     'messages.css',
     'tools.css',
-    'shared-folder.css',
-    'site-media-player.css',
     'void-discovery.css',
     'whats-for-lunch.css',
     'void.css',
@@ -144,7 +133,7 @@ test('main.css stays within the 45,000 byte LF budget and drops legacy light bor
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
 });
 
-test('all 19 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
+test('all 17 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
   const extendedTemplates = [
     'templates/post.html',
     'templates/post-vanished.html',
@@ -163,8 +152,6 @@ test('all 19 extended templates load quiet.css after main.css with quiet-page an
     'templates/void/explore.html',
     'templates/void/topic.html',
     'templates/back-office.html',
-    'templates/shared-folder.html',
-    'templates/music.html',
   ];
 
   for (const template of extendedTemplates) {

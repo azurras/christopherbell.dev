@@ -7,7 +7,6 @@
  */
 import pubsub from './pubsub.js';
 import { API } from '../lib/api.js';
-import { loadDiskFeatures } from '../lib/disk-features.js';
 import {
     applyTheme,
     isSystemLight,
@@ -16,11 +15,7 @@ import {
     resolveTheme,
     subscribeSystemThemeChanges,
 } from '../lib/theme.js';
-import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, sanitize } from '../lib/util.js';
-import {
-    accountHasMusicRead,
-    accountHasSharedFolderRead,
-} from '../lib/account-capabilities.js';
+import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, safeRedirectTarget, sanitize } from '../lib/util.js';
 import {
     browserNotificationsToShow,
     notificationTargetUrl,
@@ -38,35 +33,34 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-/** Resolve the Messages nav target while preserving post-login return behavior. */
+/** Resolve a Messages nav target while preserving post-login return behavior. */
 export function messagesNavHref(isAuthenticated) {
     return isAuthenticated ? '/messages' : loginRedirectUrl('/messages');
+}
+
+/** Resolve a notification click destination from in-memory data instead of DOM attributes. */
+export function safeNotificationTarget(notifications, notificationId) {
+    const matched = (Array.isArray(notifications) ? notifications : [])
+        .find(notification => notification?.id && notification.id === notificationId);
+    return safeRedirectTarget(
+        matched ? notificationTargetUrl(matched) : '/notifications',
+        '/notifications');
 }
 
 /** Derive one fail-closed navigation access snapshot from the current-account API. */
 export function accountNavigationAccess(account) {
     return Object.freeze({
         isAdmin: account?.role === 'ADMIN',
-        hasMusicRead: accountHasMusicRead(account),
-        hasSharedFolderRead: accountHasSharedFolderRead(account),
     });
 }
 
 /** Secondary tools shown under the Tools dropdown. */
-export function toolsMenuItems({
-    hasMusicRead = false,
-    hasSharedFolderRead = false,
-    isAdmin = false,
-    musicEnabled = false,
-    sharedFolderEnabled = false,
-} = {}) {
+export function toolsMenuItems({ isAdmin = false } = {}) {
     return [
         ...(isAdmin ? [
             { href: '/back-office', label: 'Back Office' },
         ] : []),
-        ...(musicEnabled && (isAdmin || hasMusicRead) ? [{ href: '/music', label: 'Music' }] : []),
         { href: '/canes-box-tracker', label: 'Raising Canes Box Index' },
-        ...(sharedFolderEnabled && hasSharedFolderRead ? [{ href: '/shared', label: 'Shared Folder' }] : []),
         { href: '/survive', label: 'Survive' },
         { href: '/wfl', label: "What's For Lunch" },
     ].sort((left, right) => left.label.localeCompare(right.label, 'en'));
@@ -139,12 +133,6 @@ class AppNav extends HTMLElement {
                 });
             }
         }
-        void loadDiskFeatures().then(features => {
-            this.diskFeatures = features;
-            if (this.isConnected) {
-                this.render();
-            }
-        });
         this.notifications = this.notifications || [];
         this.notificationPreferences = this.notificationPreferences || null;
         this.unreadNotifications = this.unreadNotifications || 0;
@@ -494,17 +482,10 @@ class AppNav extends HTMLElement {
         const storedName = (localStorage.getItem('cbellUsername') || '').trim();
         const initials = storedName ? storedName[0].toUpperCase() : 'C';
         const loginHref = loginRedirectUrl();
-        const { isAdmin, hasMusicRead, hasSharedFolderRead } =
-            this.navigationAccess || accountNavigationAccess(null);
+        const { isAdmin } = this.navigationAccess || accountNavigationAccess(null);
         const unread = Number(this.unreadNotifications || 0);
         const currentPath = window.location.pathname;
-        const toolsItems = toolsMenuItems({
-            hasMusicRead,
-            hasSharedFolderRead,
-            isAdmin,
-            musicEnabled: this.diskFeatures?.music,
-            sharedFolderEnabled: this.diskFeatures?.sharedFolder,
-        });
+        const toolsItems = toolsMenuItems({ isAdmin });
         const toolsActive = toolsItems.some(item => isActiveNavHref(item.href, currentPath));
         this.innerHTML = `
 <nav class="navbar navbar-expand-lg ${navToneClass} void-console-nav">
@@ -599,7 +580,7 @@ class AppNav extends HTMLElement {
                 item.addEventListener('click', async (e) => {
                     e.preventDefault();
                     const notificationId = item.getAttribute('data-notification-id');
-                    const targetUrl = item.getAttribute('data-target-url') || '/notifications';
+                    const targetUrl = safeNotificationTarget(this.notifications, notificationId);
                     if (notificationId) {
                         try {
                             await fetchJson(API.notifications.markRead(notificationId), {
@@ -610,7 +591,7 @@ class AppNav extends HTMLElement {
                             // Still allow navigation to the mentioned post.
                         }
                     }
-                    window.location.href = targetUrl;
+                    window.location.assign(targetUrl);
                 });
             });
             const enableBrowserNotifications = this.querySelector('.notification-enable-btn');

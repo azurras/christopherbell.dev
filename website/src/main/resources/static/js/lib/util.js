@@ -64,7 +64,10 @@ export function safeRedirectTarget(target, fallback = '/') {
 
   try {
     const url = new URL(value, window.location.origin);
-    return url.origin === window.location.origin
+    const sameOrigin = url.origin === window.location.origin;
+    const httpScheme = url.protocol === 'http:' || url.protocol === 'https:';
+    const localPath = url.pathname.startsWith('/') && !url.pathname.startsWith('//');
+    return sameOrigin && httpScheme && localPath
       ? `${url.pathname}${url.search}${url.hash}` || fallback
       : fallback;
   } catch (_) {

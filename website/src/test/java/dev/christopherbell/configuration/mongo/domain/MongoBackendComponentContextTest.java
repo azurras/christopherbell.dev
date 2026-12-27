@@ -6,36 +6,30 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import dev.christopherbell.sharedfolder.maintenance.MongoSharedFolderMaintenanceLeaseStore;
-import dev.christopherbell.sharedfolder.maintenance.SharedFolderMaintenanceLeaseStore;
+import dev.christopherbell.configuration.mongo.migration.V014ConsolidateMusicRuntimeState;
 import dev.christopherbell.configuration.mongo.runtime.MongoLeaseConfiguration;
 import dev.christopherbell.libs.mongo.lease.MongoLeaseService;
 import dev.christopherbell.libs.mongo.lease.MongoLeaseStore;
-import dev.christopherbell.music.radio.MusicRuntimeStateMigrationSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class MongoBackendComponentContextTest {
 
   @Test
-  void mongoInfrastructureIsUnproxiedAndRepositoryAdaptersAreTranslated() {
+  void mongoInfrastructureIsUnproxiedAndBeanWiringRemainsValid() {
     try (var context = context()) {
       var factory = context.getBean(
           "domainMongoOperationsFactory", DomainMongoOperationsFactory.class);
-      var leaseStore = context.getBean(SharedFolderMaintenanceLeaseStore.class);
-      var migrationSupport = context.getBean(MusicRuntimeStateMigrationSupport.class);
+      var migration = context.getBean(V014ConsolidateMusicRuntimeState.class);
 
       assertThat(AopUtils.isAopProxy(factory)).isFalse();
-      assertThat(AopUtils.isAopProxy(migrationSupport)).isFalse();
+      assertThat(AopUtils.isAopProxy(migration)).isFalse();
       assertThat(context.getBean(MongoLeaseService.class)).isNotNull();
-      assertThat(AopUtils.isAopProxy(leaseStore)).isTrue();
-      assertThat(AopUtils.getTargetClass(leaseStore))
-          .isEqualTo(MongoSharedFolderMaintenanceLeaseStore.class);
     }
   }
 
@@ -62,8 +56,7 @@ class MongoBackendComponentContextTest {
     });
     context.register(
         DomainMongoOperationsFactory.class,
-        MongoSharedFolderMaintenanceLeaseStore.class,
-        MusicRuntimeStateMigrationSupport.class,
+        V014ConsolidateMusicRuntimeState.class,
         MongoLeaseConfiguration.class);
     context.refresh();
     return context;

@@ -10,8 +10,6 @@ Owns account API shapes that leave or enter the account feature.
 - `AccountProfile` is the intentionally smaller public profile response.
 - `AccountUsernameSuggestion` is the public-safe username-only response for
   signed-in autocomplete controls.
-- `SharedFolderPermissionUpdate` is the validated admin request for the
-  persisted shared-folder read/write state.
 
 ## Design Notes
 

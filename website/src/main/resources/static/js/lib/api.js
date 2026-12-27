@@ -12,7 +12,6 @@ function discoveryPageUrl(path, cursor, size) {
  * Keep endpoints here to avoid repetition and make upgrades simple.
  */
 export const API = {
-  diskFeatures: '/api/disk-features',
   survive: {
     movement: '/api/survive/v1/movement',
     leaveIsland: '/api/survive/v1/movement/leave',
@@ -83,10 +82,6 @@ export const API = {
     create: '/api/accounts/2024-12-15/create',
     approve: (id) => `/api/accounts/2025-09-03/approve/${encodeURIComponent(id)}`,
     update: '/api/accounts/2025-09-14',
-    updateSharedFolderPermissions: (id) =>
-      `/api/accounts/2026-07-17/${encodeURIComponent(id)}/shared-folder-permissions`,
-    updateMusicPermissions: (id) =>
-      `/api/accounts/2026-07-28/${encodeURIComponent(id)}/music-permissions`,
     passwordResetRequest: '/api/accounts/2024-12-15/password-reset/request',
     passwordResetConfirm: '/api/accounts/2024-12-15/password-reset/confirm',
     me: '/api/accounts/2025-09-03/me',
@@ -173,112 +168,6 @@ export const API = {
     preferences: '/api/notifications/2025-09-14/preferences',
     markRead: (id) => `/api/notifications/2025-09-14/${encodeURIComponent(id)}/read`,
     stream: '/api/notifications/2026-07-29/stream',
-  },
-  sharedFolder: {
-    folders: '/api/shared-folder/2026-07-17/folders',
-    rename: '/api/shared-folder/2026-07-17/entries/rename',
-    move: '/api/shared-folder/2026-07-17/entries/move',
-    delete: '/api/shared-folder/2026-07-17/entries',
-    uploads: '/api/shared-folder/2026-07-17/uploads',
-    uploadStatus: (id) => `/api/shared-folder/2026-07-17/uploads/${encodeURIComponent(id)}`,
-    uploadChunk: (id, offset) =>
-      `/api/shared-folder/2026-07-17/uploads/${encodeURIComponent(id)}/chunks/${encodeURIComponent(offset)}`,
-    uploadComplete: (id) =>
-      `/api/shared-folder/2026-07-17/uploads/${encodeURIComponent(id)}/complete`,
-    uploadCancel: (id) => `/api/shared-folder/2026-07-17/uploads/${encodeURIComponent(id)}`,
-    entries: (path = '') => {
-      const params = new URLSearchParams({ path: String(path || '') });
-      return `/api/shared-folder/2026-07-17/entries?${params}`;
-    },
-    search: (query, cursor = null, size = 25) => {
-      const params = new URLSearchParams({ query: String(query ?? '') });
-      if (cursor) {
-        params.set('cursor', String(cursor));
-      }
-      params.set('size', String(size));
-      return `/api/shared-folder/2026-07-17/search?${params}`;
-    },
-    content: (path) => {
-      const params = new URLSearchParams({ path: String(path || '') });
-      return `/api/shared-folder/2026-07-17/content?${params}`;
-    },
-    preview: (path) => {
-      const params = new URLSearchParams({ path: String(path || '') });
-      return `/api/shared-folder/2026-07-17/preview?${params}`;
-    },
-    radio: {
-      playback: '/api/shared-folder/2026-07-17/radio',
-      duration: '/api/shared-folder/2026-07-17/radio/duration',
-    },
-    media: {
-      playback: '/api/shared-folder/2026-07-17/media/playback',
-      fallback: '/api/shared-folder/2026-07-17/media/fallback',
-      job: (id) => `/api/shared-folder/2026-07-17/media/jobs/${encodeURIComponent(id)}`,
-      cancel: (id) => `/api/shared-folder/2026-07-17/media/jobs/${encodeURIComponent(id)}`,
-      stream: (id) => `/api/shared-folder/2026-07-17/media/jobs/${encodeURIComponent(id)}/stream`,
-    },
-    admin: {
-      audit: (filters = {}) => {
-        const params = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && String(value) !== '') {
-            params.set(key, String(value));
-          }
-        });
-        const query = params.toString();
-        return `/api/shared-folder/2026-07-17/admin/audit${query ? `?${query}` : ''}`;
-      },
-      recycle: (page = 0) => `/api/shared-folder/2026-07-17/admin/recycle?page=${encodeURIComponent(page)}`,
-      restore: (id) => `/api/shared-folder/2026-07-17/admin/recycle/${encodeURIComponent(id)}/restore`,
-      purge: (id) => `/api/shared-folder/2026-07-17/admin/recycle/${encodeURIComponent(id)}`,
-    },
-  },
-  music: {
-    access: '/api/music/2026-07-28/access',
-    catalog: ({
-      q = '', artist = '', album = '', genre = '', page = 0, size = 50,
-      favorite = false, playlistId = '',
-    } = {}) => {
-      const params = new URLSearchParams({ page: String(page), size: String(size) });
-      if (q) {
-        params.set('q', String(q));
-      }
-      if (artist) {
-        params.set('artist', String(artist));
-      }
-      if (album) {
-        params.set('album', String(album));
-      }
-      if (genre) {
-        params.set('genre', String(genre));
-      }
-      if (favorite) {
-        params.set('favorite', 'true');
-      }
-      if (playlistId) {
-        params.set('playlistId', String(playlistId));
-      }
-      return `/api/music/2026-07-28/catalog?${params}`;
-    },
-    stream: id => `/api/music/2026-07-28/tracks/${encodeURIComponent(id)}/stream`,
-    artwork: id => `/api/music/2026-07-28/tracks/${encodeURIComponent(id)}/artwork`,
-    radio: '/api/music/2026-07-28/radio',
-    queue: '/api/music/2026-07-28/queue',
-    queueItem: id => `/api/music/2026-07-28/queue/${encodeURIComponent(id)}`,
-    metadata: id => `/api/music/2026-07-28/tracks/${encodeURIComponent(id)}/metadata`,
-    metadataUndo: id => `/api/music/2026-07-28/metadata-edits/${encodeURIComponent(id)}/undo`,
-    library: {
-      playlists: '/api/music/2026-07-28/library/playlists',
-      playlist: id => `/api/music/2026-07-28/library/playlists/${encodeURIComponent(id)}`,
-      preferences: id =>
-        `/api/music/2026-07-28/library/tracks/${encodeURIComponent(id)}/preferences`,
-      history: (limit = 50) =>
-        `/api/music/2026-07-28/library/history?limit=${encodeURIComponent(limit)}`,
-    },
-    admin: {
-      accessAttempts: (limit = 100) =>
-        `/api/music/2026-07-28/admin/access-attempts?limit=${encodeURIComponent(limit)}`,
-    },
   },
   location: {
     importCensusZipCoordinates: '/api/location/zip/import/census',

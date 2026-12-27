@@ -65,21 +65,15 @@ Owns application-wide Spring and web infrastructure.
   commit. The env, java, os, process and ssl info contributors stay disabled; do not
   enable them, because the endpoint has no authentication.
 - Rate limiting and request size protection filters under `filter`. Ordinary
-  bodies bind from the positive typed `app.request-size.default-max` setting;
-  streamed shared-folder chunks retain their feature-owned upload-chunk limit.
+  bodies bind from the positive typed `app.request-size.default-max` setting.
 - `RateLimitProperties` binds ordered `rate-limit.rules` so environments can
   tune per-endpoint capacity and window settings, while `rate-limit.max-buckets`
   hard-bounds process-local client state. Inactive buckets expire after their
-  matched rule window. Shared-folder upload, mutation, and transcode
-  rules are first-match groups at 240, 60, and 10 requests per minute respectively. Music
-  library/queue mutations and metadata rewrites use separate 120 and 10 request-per-minute
-  groups. Survive's exact movement POST has a separate IP budget of 250 requests per five
+  matched rule window. Survive's exact movement POST has a separate IP budget of 250 requests per five
   seconds to support concurrent half-second pulses. Actions and leaving the island use
-  the generic mutation budget. GET, HEAD, range, and progressive media reads do not consume mutation buckets. Rejections use a
+  the generic mutation budget. Rejections use a
   standard API-envelope `429` body with `Retry-After` and `X-RateLimit-*`
-  guidance. The mutation
-  rule covers deployed `/folders`, `/entries`, and `/admin/recycle/**` writes plus planned aliases;
-  transcode admission covers deployed `/media/fallback` plus the planned `/media/jobs` alias.
+  guidance.
 - `ClientIpResolver` resolves effective client IPs from `X-Forwarded-For` only
   when the immediate remote address is listed in `client-ip.trusted-proxies`. It
   validates every configured IP/CIDR at startup and walks a forwarding chain
@@ -87,16 +81,13 @@ Owns application-wide Spring and web infrastructure.
   `CLIENT_IP_TRUSTED_PROXIES` and defaults only to IPv4/IPv6 loopback for the
   local Cloudflare tunnel process.
 - MongoDB auditing, fixed-name renewable leases, shared scheduled-collector ownership and status,
-  and immutable versioned migrations under `mongo`. WFL daily picks, Music catalog scans, and Music
-  metadata cleanup use that coordinator and verify ownership immediately before writes.
+  and immutable versioned migrations under `mongo`. WFL daily picks uses that coordinator and verifies ownership immediately before writes.
 - `FederationSecretApplicationContextInitializer` resolves the production
   ActivityPub identity-encryption key before configuration binding. It honors
   an explicit environment secret or atomically creates and reuses one 32-byte
   file beneath the existing protected production config directory.
+- `WebManifestConfiguration` registers the `.webmanifest` MIME mapping.
 - Shared configuration properties that do not yet need a subpackage.
-- `SharedFolderProperties` binds `app.shared-folder` storage roots, resource limits, retention
-  windows, and the feature gate. Local/test roots stay build-owned; production uses
-  environment-overridable dedicated Windows roots.
 - Other cross-cutting configuration that should not belong to a single feature package.
 
   Update this README when public/private routes, security rules, JWT behavior, rate limits, or request limits change.

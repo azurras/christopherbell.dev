@@ -39,9 +39,6 @@ app:
   mail:
     enabled: ${APP_MAIL_ENABLED:true}
     from: ${APP_MAIL_FROM:}
-  shared-folder:
-    root: ${APP_SHARED_FOLDER_ROOT:media/shared}
-    system-root: ${APP_SHARED_FOLDER_SYSTEM_ROOT:media/private}
 # Structured ECS JSON for searching and correlating by requestId.
 logging:
   file:

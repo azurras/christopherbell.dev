@@ -34,7 +34,7 @@ def tools(session, page):
 
 
 def content(session, page):
-    for path in ("/blog", "/photos", "/photos/usage", "/thebell", "/thebell/tony"):
+    for path in ("/blog", "/photos", "/photos/usage", "/thebell", "/thebell/tony", "/music", "/shared"):
         session.step = path
         status(page, path, 404)
     session.capture(page, "removed-content-404")
@@ -173,32 +173,6 @@ def admin(session, page):
     session.capture(page, "back-office-users")
 
 
-def shared(session, page):
-    login(session, page)
-    visit(page, "/shared")
-    folder = "Map" + token_hex(5)
-    page.get_by_text("New folder", exact=True).click()
-    expect(page.locator("#uiPromptDialog")).to_be_visible()
-    page.fill("#uiPromptInput", folder)
-    page.click("#uiPromptConfirmBtn")
-    link = page.get_by_text(folder, exact=True)
-    expect(link).to_be_visible()
-    page.reload()
-    expect(link).to_be_visible()
-    session.capture(page, "folder-reload")
-
-
-def music(session, page):
-    login(session, page)
-    visit(page, "/music")
-    expect(page.locator("#music-library")).to_be_visible()
-    page.fill("#music-search-query", "unknown" + token_hex(4))
-    page.press("#music-search-query", "Enter")
-    expect(page.locator("#music-count")).to_contain_text("0 tracks")
-    expect(page.locator("#music-results")).to_contain_text("No tracks matched")
-    session.capture(page, "empty-search")
-
-
 def join(page):
     name = "Map" + token_hex(4)
     visit(page, "/survive")
@@ -247,5 +221,5 @@ def party(session, page):
 
 CASES = {action.__name__: action for action in (
     tools, content, retired, lunch, account, restricted, social, messages,
-    notifications, admin, shared, music, target, party
+    notifications, admin, target, party
 )}

@@ -25,11 +25,6 @@ Owns site styling for server-rendered pages and frontend components.
 - `whats-for-lunch.css` owns the `/wfl` decision console, `/wfl/list` secondary nav and legacy
   lunch layout rules, accessible binary vote controls, and public restaurant-profile presentation
   using `--cb-*` tokens; `.wfl-list-card .lunch-vote-*` remains in `main.css`.
-- `shared-folder.css` owns the authenticated Shared Folder explorer using `--cb-*` tokens.
-- `site-media-player.css` owns the persistent site media player and navigation
-  frame using `--cb-*` tokens; its loader adds the stylesheet only when the player runtime is needed.
-- `music.css` owns the three-pane desktop and stacked mobile Music hub using `--cb-*` tokens,
-  including its track, playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
 
 ## How It Works
 
@@ -93,16 +88,6 @@ Owns site styling for server-rendered pages and frontend components.
   for this page after the broader feed mobile rules hide them elsewhere.
 - Public profile cards use `.profile-trust-status` for mute/block feedback
   inside the same Void shell treatment as the rest of the profile page.
-- The shared-folder portal uses `.shared-folder-*` classes in `shared-folder.css`
-  for its keyboard-visible entry and
-  mutation controls, two-column listing/preview surface, bounded text preview, upload picker,
-  drag/drop state, progress/cancel controls, and single-column mobile layout below 768px.
-- The site-wide media surface uses `.site-media-player-*` in
-  `site-media-player.css` for its fixed audio/video controls and
-  `.site-player-content-*` for the full-viewport navigation frame above it. A measured CSS custom
-  property keeps framed pages clear of the player as audio/video height changes on desktop and mobile.
-  Its `data-presentation` state enlarges the same player on `/music` and returns it to the compact
-  site-wide bar elsewhere.
 - Responsive rules live near the related component styles when possible. Broad
   page-level breakpoints are kept at the end of `main.css`.
 

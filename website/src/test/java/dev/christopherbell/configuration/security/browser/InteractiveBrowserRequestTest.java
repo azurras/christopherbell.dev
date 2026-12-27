@@ -11,7 +11,7 @@ class InteractiveBrowserRequestTest {
 
   @Test
   void pageNavigationAndUserMutationsRenewTheSession() {
-    var page = request("GET", "/music");
+    var page = request("GET", "/void");
     page.addHeader("Accept", "text/html,application/xhtml+xml");
 
     assertTrue(classifier.matches(page));
@@ -19,12 +19,10 @@ class InteractiveBrowserRequestTest {
   }
 
   @Test
-  void mediaRadioPollingAndStaticTrafficNeverRenewTheSession() {
-    assertFalse(classifier.matches(request("GET", "/api/music/2026-07-28/radio")));
-    assertFalse(classifier.matches(request("GET", "/api/music/2026-07-28/tracks/1/stream")));
-    assertFalse(classifier.matches(request("GET", "/api/shared-folder/2026-07-17/media/jobs/1")));
-    assertFalse(classifier.matches(request("POST", "/api/shared-folder/2026-07-17/radio/duration")));
+  void staticTrafficNeverRenewsTheSession() {
     assertFalse(classifier.matches(request("GET", "/js/app.js")));
+    assertFalse(classifier.matches(request("GET", "/css/main.css")));
+    assertFalse(classifier.matches(request("GET", "/favicon.ico")));
   }
 
   private MockHttpServletRequest request(String method, String path) {

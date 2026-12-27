@@ -20,14 +20,6 @@ import dev.christopherbell.configuration.mongo.runtime.MongoApplicationLeaseStor
 import dev.christopherbell.configuration.mongo.runtime.MongoScheduledCollectorRunStore;
 import dev.christopherbell.libs.lease.ScheduledCollectorRun;
 import dev.christopherbell.libs.lease.ScheduledCollectorRunStatus;
-import dev.christopherbell.sharedfolder.service.MongoSharedFolderMutationRecoveryRepository;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecovery;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecoveryState;
-import dev.christopherbell.sharedfolder.upload.MongoSharedFolderUploadSessionRepository;
-import dev.christopherbell.sharedfolder.upload.SharedFolderUploadFinalizationState;
-import dev.christopherbell.sharedfolder.upload.SharedFolderUploadSession;
-import dev.christopherbell.sharedfolder.upload.SharedFolderUploadState;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -39,9 +31,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 /** Real-Mongo proof for Task 5 atomic runtime and index contracts. */
@@ -155,163 +144,6 @@ class RemainingDomainMongoContractTest {
         new Document("_id.kind", "application_lease"))).isEqualTo(1);
     assertThat(mongo.getCollection("application_runtime").countDocuments(
         new Document("_id.kind", "scheduled_collector_run"))).isEqualTo(1);
-  }
-
-  @Test
-  void uploadAndRecoveryLeaseClaimsHaveOneVersionWinnerAndMalformedNoWrite() {
-    var now = Instant.parse("2026-08-11T00:00:00Z");
-    var collection = mongo.getCollection("shared_folder");
-    var uploads = new MongoSharedFolderUploadSessionRepository(factory);
-    var recoveries = new MongoSharedFolderMutationRecoveryRepository(factory);
-
-    collection.insertOne(envelope("upload_session", "upload-a", new Document("version", 0L)
-        .append("state", "FINALIZING")
-        .append("finalizationLeaseToken", "old")
-        .append("finalizationState", "TARGET_QUARANTINED")
-        .append("finalizationLeaseExpiresAt", now.minusSeconds(1))));
-    assertThat(uploads.claimExpiredFinalizationLease(
-        "upload-a", "old", SharedFolderUploadFinalizationState.TARGET_QUARANTINED,
-        "winner", Duration.ofMinutes(1))).isPresent();
-    assertThat(uploads.claimExpiredFinalizationLease(
-        "upload-a", "old", SharedFolderUploadFinalizationState.TARGET_QUARANTINED,
-        "stale", Duration.ofMinutes(1))).isEmpty();
-    var upload = collection.find(new Document(
-        "_id", new Document("kind", "upload_session").append("legacyId", "upload-a")))
-        .first();
-    assertThat(upload.get("payload", Document.class).getLong("version")).isEqualTo(1L);
-    assertThat(upload.get("payload", Document.class).getString("finalizationLeaseToken"))
-        .isEqualTo("winner");
-
-    collection.insertOne(envelope("mutation_recovery", "recovery-a", new Document("version", 0L)
-        .append("state", "TARGET_QUARANTINED")
-        .append("operationLeaseToken", "old")
-        .append("operationLeaseExpiresAt", now.minusSeconds(1))));
-    assertThat(recoveries.claimExpiredOperationLease(
-        "recovery-a", "old", SharedFolderMutationRecoveryState.TARGET_QUARANTINED,
-        "winner", Duration.ofMinutes(1))).isPresent();
-    assertThat(recoveries.claimExpiredOperationLease(
-        "recovery-a", "old", SharedFolderMutationRecoveryState.TARGET_QUARANTINED,
-        "stale", Duration.ofMinutes(1))).isEmpty();
-
-    var malformedId = new Document("kind", "upload_session").append("legacyId", "bad");
-    var malformed = envelope("upload_session", "bad", new Document("version", 0L)
-        .append("state", "APPENDING").append("appendLeaseToken", "owner")
-        .append("appendOffset", 0L));
-    malformed.remove("schemaVersion");
-    collection.insertOne(malformed);
-    var before = collection.find(new Document("_id", malformedId)).first();
-    assertThatThrownBy(() -> uploads.renewAppendLease(
-        "bad", "owner", 0L, Duration.ofMinutes(1)))
-        .isInstanceOf(MalformedDomainDocumentException.class);
-    assertThat(collection.find(new Document("_id", malformedId)).first()).isEqualTo(before);
-  }
-
-  @Test
-  void recoveryHeartbeatsPreserveTheCallersVersionForTheNextStateSave() {
-    var now = Instant.parse("2026-08-11T00:00:00Z");
-    var recoveries = new MongoSharedFolderMutationRecoveryRepository(factory);
-    var recovery = new SharedFolderMutationRecovery();
-    recovery.setId("heartbeat-a");
-    recovery.setOwnerId("account-a");
-    recovery.setState(SharedFolderMutationRecoveryState.TARGET_QUARANTINED);
-    recovery.setOperationLeaseToken("owner-a");
-    recovery.setOperationLeaseExpiresAt(Instant.now().plusSeconds(30));
-    recovery.setCreatedAt(now);
-    recovery.setUpdatedAt(now);
-    var saved = recoveries.save(recovery);
-
-    assertThat(saved.getVersion()).isZero();
-    assertThat(recoveries.renewOperationLease(
-        saved.getId(), "wrong-owner", saved.getState(), Duration.ofMinutes(1)))
-        .isEmpty();
-    assertThat(recoveries.renewOperationLease(
-        saved.getId(), "owner-a", SharedFolderMutationRecoveryState.PREPARED,
-        Duration.ofMinutes(1)))
-        .isEmpty();
-    assertThat(recoveries.renewOperationLease(
-        saved.getId(), "owner-a", saved.getState(), Duration.ofMinutes(1)))
-        .isPresent();
-    assertThat(recoveries.renewOperationLease(
-        saved.getId(), "owner-a", saved.getState(), Duration.ofMinutes(1)))
-        .isPresent();
-
-    var rawId = new Document("kind", "mutation_recovery").append("legacyId", saved.getId());
-    var afterHeartbeats = mongo.getCollection("shared_folder")
-        .find(new Document("_id", rawId)).first();
-    assertThat(afterHeartbeats.get("payload", Document.class).getLong("version")).isZero();
-
-    saved.setOperationLeaseExpiresAt(now.plusSeconds(90));
-    saved.setUpdatedAt(now.plusSeconds(2));
-    saved.setState(SharedFolderMutationRecoveryState.SOURCE_MOVED);
-    assertThat(recoveries.save(saved).getVersion()).isEqualTo(1);
-  }
-
-  @Test
-  void malformedRecoveryHeartbeatWritesNothing() {
-    var now = Instant.parse("2026-08-11T00:00:00Z");
-    var recoveries = new MongoSharedFolderMutationRecoveryRepository(factory);
-    var collection = mongo.getCollection("shared_folder");
-    var id = new Document("kind", "mutation_recovery").append("legacyId", "heartbeat-bad");
-    var malformed = envelope("mutation_recovery", "heartbeat-bad", new Document("version", 0L)
-        .append("state", "TARGET_QUARANTINED")
-        .append("operationLeaseToken", "owner-a"));
-    malformed.remove("schemaVersion");
-    collection.insertOne(malformed);
-    var before = collection.find(new Document("_id", id)).first();
-
-    assertThatThrownBy(() -> recoveries.renewOperationLease(
-        "heartbeat-bad", "owner-a", SharedFolderMutationRecoveryState.TARGET_QUARANTINED,
-        Duration.ofMinutes(1)))
-        .isInstanceOf(MalformedDomainDocumentException.class);
-    assertThat(collection.find(new Document("_id", id)).first()).isEqualTo(before);
-  }
-
-  @Test
-  void uploadSlicesApplyDynamicSortOffsetLookaheadAndExactBoundary() {
-    var repository = new MongoSharedFolderUploadSessionRepository(factory);
-    var due = Instant.parse("2026-08-11T00:00:00Z");
-    for (int index = 0; index < 5; index++) {
-      var session = new SharedFolderUploadSession();
-      session.setId("upload-" + index);
-      session.setOwnerId("owner-a");
-      session.setState(SharedFolderUploadState.ACTIVE);
-      session.setExpiresAt(due.minusSeconds(1));
-      session.setCreatedAt(due.minusSeconds(10));
-      session.setUpdatedAt(due.plusSeconds(index));
-      repository.save(session);
-    }
-
-    var order = Sort.by(Sort.Direction.DESC, "updatedAt");
-    var page = repository.findDueForMaintenance(due, PageRequest.of(1, 2, order));
-    assertThat(page.getContent()).extracting(SharedFolderUploadSession::getId)
-        .containsExactly("upload-2", "upload-1");
-    assertThat(page.hasNext()).isTrue();
-
-    assertThat(repository.findDueForMaintenance(due, PageRequest.of(0, 4, order)).hasNext())
-        .isTrue();
-    assertThat(repository.findDueForMaintenance(due, PageRequest.of(0, 5, order)).hasNext())
-        .isFalse();
-    assertThat(repository.findDueForMaintenance(due, PageRequest.of(0, 6, order)).hasNext())
-        .isFalse();
-  }
-
-  @Test
-  void recoveryAdapterRejectsAStaleEntityAfterAnotherVersionWins() {
-    var repository = new MongoSharedFolderMutationRecoveryRepository(factory);
-    var recovery = new SharedFolderMutationRecovery();
-    recovery.setId("version-race");
-    recovery.setOwnerId("owner-a");
-    recovery.setState(SharedFolderMutationRecoveryState.PREPARED);
-    var winner = repository.save(recovery);
-    var stale = repository.findById(winner.getId()).orElseThrow();
-
-    winner.setState(SharedFolderMutationRecoveryState.TARGET_QUARANTINED);
-    assertThat(repository.save(winner).getVersion()).isEqualTo(1);
-    stale.setState(SharedFolderMutationRecoveryState.SOURCE_MOVED);
-
-    assertThatThrownBy(() -> repository.save(stale))
-        .isInstanceOf(OptimisticLockingFailureException.class)
-        .hasMessage("Mongo domain document was changed by another writer.");
   }
 
   @Test

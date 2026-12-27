@@ -11,7 +11,6 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -26,7 +25,7 @@ class RequestSizeLimitFilterTest {
   @Test
   void oversizedJsonUsesStandardEnvelopeWithoutInvokingTheChain() throws Exception {
     var filter = new RequestSizeLimitFilter(
-        new RequestSizeProperties(DataSize.ofBytes(10)), DataSize.ofBytes(8), errors);
+        new RequestSizeProperties(DataSize.ofBytes(10)), errors);
     var request = new MockHttpServletRequest("POST", "/api/example");
     var sensitiveBody = "sensitive-request-body";
     request.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -44,21 +43,18 @@ class RequestSizeLimitFilterTest {
   }
 
   @Test
-  void unknownLengthJsonAndUploadChunksRemainIndependentlyBounded() throws Exception {
+  void unknownLengthJsonRemainsBounded() throws Exception {
     var filter = new RequestSizeLimitFilter(
-        new RequestSizeProperties(DataSize.ofBytes(10)), DataSize.ofBytes(8), errors);
+        new RequestSizeProperties(DataSize.ofBytes(10)), errors);
 
+    assertStreamingStatus(filter, "POST", "/api/example", 10, 200);
     assertStreamingStatus(filter, "POST", "/api/example", 11, 413);
-    assertStreamingStatus(
-        filter, "PUT", "/api/shared-folder/2026-07-17/uploads/id/chunks/0", 8, 200);
-    assertStreamingStatus(
-        filter, "PUT", "/api/shared-folder/2026-07-17/uploads/id/chunks/0", 9, 413);
   }
 
   @Test
   void unknownLengthOverflowIsRejectedWhenDownstreamReadsOnlyOneByte() throws Exception {
     var filter = new RequestSizeLimitFilter(
-        new RequestSizeProperties(DataSize.ofBytes(10)), DataSize.ofBytes(8), errors);
+        new RequestSizeProperties(DataSize.ofBytes(10)), errors);
     var request = new MockHttpServletRequest("POST", "/api/example");
     request.setContentType(MediaType.APPLICATION_JSON_VALUE);
     request.setContent(new byte[11]);
@@ -81,38 +77,6 @@ class RequestSizeLimitFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(413);
     assertThat(response.getContentAsString()).contains("REQUEST_TOO_LARGE");
-  }
-
-  @Test
-  void unknownLengthUploadChunkRemainsStreaming() throws Exception {
-    var filter = new RequestSizeLimitFilter(
-        new RequestSizeProperties(DataSize.ofBytes(10)), DataSize.ofBytes(8), errors);
-    var request = new MockHttpServletRequest(
-        "PUT", "/api/shared-folder/2026-07-17/uploads/id/chunks/0");
-    request.setContent(new byte[8]);
-    var streamedRequest = new HttpServletRequestWrapper(request) {
-      @Override
-      public int getContentLength() {
-        return -1;
-      }
-
-      @Override
-      public long getContentLengthLong() {
-        return -1;
-      }
-    };
-    var observedLength = new AtomicLong(Long.MIN_VALUE);
-    FilterChain earlyReader = (servletRequest, servletResponse) -> {
-      var bounded = (HttpServletRequest) servletRequest;
-      observedLength.set(bounded.getContentLengthLong());
-      bounded.getInputStream().read();
-    };
-    var response = new MockHttpServletResponse();
-
-    filter.doFilter(streamedRequest, response, earlyReader);
-
-    assertThat(response.getStatus()).isEqualTo(200);
-    assertThat(observedLength).hasValue(-1);
   }
 
   private void assertStreamingStatus(

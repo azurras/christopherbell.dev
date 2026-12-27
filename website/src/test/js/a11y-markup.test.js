@@ -110,16 +110,6 @@ test('WFL list vote controls are scoped, wrapping, and keyboard visible', () => 
   );
 });
 
-test('back office Music permissions expose labelled read and write controls', () => {
-  const html = fs.readFileSync('website/src/main/resources/templates/back-office.html', 'utf8');
-
-  assert.match(html, /id="musicPermissionsTemplate"/);
-  assert.match(html, /id="musicReadPermission"[^>]+data-music-permission="read"/);
-  assert.match(html, /<label[^>]+for="musicReadPermission">Listen to Music<\/label>/);
-  assert.match(html, /id="musicWritePermission"[^>]+data-music-permission="write"/);
-  assert.match(html, /<label[^>]+for="musicWritePermission">Manage Music<\/label>/);
-});
-
 test('Void Explore exposes permanent sections and gates expiration sections by config', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/void/explore.html', 'utf8');
 
@@ -141,7 +131,6 @@ test('every button declares its intended type explicitly', () => {
   const files = [
     'website/src/main/resources/templates/post.html',
     'website/src/main/resources/templates/messages.html',
-    'website/src/main/resources/templates/music.html',
     'website/src/main/resources/templates/void/index.html',
     'website/src/main/resources/static/js/lib/feed-render.js',
   ];
@@ -153,13 +142,6 @@ test('every button declares its intended type explicitly', () => {
       .filter((button) => !/\btype=(?:"[^"]+"|'[^']+')/i.test(button));
     assert.deepEqual(ambiguousButtons, [], `${file} has buttons without an explicit type`);
   }
-
-  const music = fs.readFileSync('website/src/main/resources/templates/music.html', 'utf8');
-  assert.equal(
-    (music.match(/<button\b[^>]*value="cancel"[^>]*formnovalidate[^>]*>/g) || []).length,
-    2,
-    'dialog Cancel submitters must bypass unrelated required-field validation'
-  );
 });
 
 test('authentication forms provide stable names and autocomplete purposes', () => {
