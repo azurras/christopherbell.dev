@@ -1,14 +1,15 @@
 .lunch-page .site-hero-lunch {
-    background: var(--cb-bg);
+    background: transparent;
     border-bottom: 0;
     padding: 1.25rem 0 0.5rem;
 }
 
 .lunch-page .site-hero-lunch h1 {
     margin: 0 0 0.25rem;
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+    font-weight: 400;
+    letter-spacing: -0.025em;
     color: var(--cb-ink);
 }
 
@@ -37,8 +38,9 @@
 
 .lunch-page .wfl-list-heading h2 {
     margin-bottom: 0.2rem;
-    font-size: 1.15rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.35rem;
+    font-weight: 400;
     color: var(--cb-ink);
 }
 
@@ -503,7 +505,7 @@
     --lunch-void-gold: var(--cb-warning);
     --lunch-void-text: var(--cb-ink);
     --lunch-void-muted: var(--cb-ink-secondary);
-    background: var(--lunch-void-bg);
+    background-color: transparent;
     color: var(--lunch-void-text);
 }
 
@@ -528,9 +530,10 @@
 .lunch-void-hero h1 {
     margin: 0 0 0.25rem;
     color: var(--lunch-void-text);
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+    font-weight: 400;
+    letter-spacing: -0.025em;
 }
 
 .lunch-void-hero > p:last-child {
@@ -887,7 +890,9 @@
 .lunch-void-page .restaurant-profile-void h2 {
     margin: 0 0 0.8rem;
     color: var(--lunch-void-text);
-    font-size: clamp(1.05rem, 2vw, 1.25rem);
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: clamp(1.2rem, 2.2vw, 1.45rem);
+    font-weight: 400;
 }
 
 .lunch-void-page .restaurant-profile-label {

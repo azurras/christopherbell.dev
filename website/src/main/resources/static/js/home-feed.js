@@ -29,6 +29,15 @@ let streamConnected = false;
 let pendingNewPosts = 0;
 let FEED_SHORTCUTS = null;
 
+/** Keep .active and aria-pressed in sync across Void feed filter buttons. */
+export function syncFeedFilterState(filterButtons, activeFilter) {
+  for (const button of filterButtons) {
+    const isActive = (button.dataset?.filter || 'all') === activeFilter;
+    button.classList?.toggle('active', isActive);
+    button.setAttribute?.('aria-pressed', String(isActive));
+  }
+}
+
 /** Format the sticky Void new-posts pill label. */
 export function formatNewPostsLabel(count) {
   const safeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
@@ -355,13 +364,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
   const filterButtons = document.querySelectorAll('.feed-filter');
+  syncFeedFilterState(filterButtons, ACTIVE_FILTER);
   filterButtons.forEach(button => {
     button.addEventListener('click', async () => {
       if (button.disabled) {
         return;
       }
       ACTIVE_FILTER = button.dataset.filter || 'all';
-      filterButtons.forEach(btn => btn.classList.toggle('active', btn === button));
+      syncFeedFilterState(filterButtons, ACTIVE_FILTER);
       if ((ACTIVE_FILTER === 'mine' || ACTIVE_FILTER === 'following' || ACTIVE_FILTER === 'saved') && !isLoggedIn()) {
         window.location.href = loginRedirectUrl();
         return;

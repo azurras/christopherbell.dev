@@ -6,9 +6,10 @@
   <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | Notifications', 'Your notifications on christopherbell.dev.', 'https://www.christopherbell.dev/notifications', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
   <title>Notifications</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+  <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/messages.css" th:href="@{/css/messages.css}"/>
 </head>
-<body class="site-page void-shell-page notifications-page">
+<body class="site-page void-shell-page notifications-page quiet-page">
   <div id="nav"></div>
   <main class="site-main void-notifications-page" role="main">
     <section class="void-messages-shell" aria-labelledby="notificationsTitle">

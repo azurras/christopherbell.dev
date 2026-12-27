@@ -99,11 +99,11 @@
 }
 
 .root-context.card {
-    border-left: 3px solid #cfd4da; /* lighter for root */
+    border-left: 3px solid var(--cb-border-strong); /* lighter for root */
 }
 
 .parent-context.card {
-    border-left: 3px solid #6c757d; /* darker for immediate parent */
+    border-left: 3px solid var(--cb-accent-border); /* accent for immediate parent */
 }
 
 .parent-context .card-body,
@@ -130,7 +130,7 @@
     top: -12px;         /* match adjusted gap */
     width: 3px;         /* same as border-left width */
     height: 12px;       /* fit entirely within the gap */
-    background-color: #6c757d; /* same as parent-context border */
+    background-color: var(--cb-accent-border); /* same as parent-context border */
     pointer-events: none;      /* avoid blocking clicks */
 }
 
@@ -625,7 +625,7 @@
 
 .post-youtube-embed {
     aspect-ratio: 16 / 9;
-    background: #101820;
+    background: var(--cb-surface-subtle);
     border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     overflow: hidden;
@@ -647,7 +647,7 @@
 .post-rich-embed {
     border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
-    background: #101820;
+    background: var(--cb-surface-subtle);
     overflow: hidden;
 }
 
@@ -685,7 +685,7 @@
     border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     padding: 0;
-    background: #0b1117;
+    background: var(--cb-surface-subtle);
     cursor: zoom-in;
     overflow: hidden;
 }
@@ -707,17 +707,17 @@
     min-height: 10rem;
     max-height: 34rem;
     object-fit: contain;
-    background: #0b1117;
+    background: var(--cb-surface-subtle);
 }
 
 .post-rich-gif-badge {
     position: absolute;
     right: 0.55rem;
     bottom: 0.55rem;
-    border: 1px solid rgba(117, 202, 185, 0.34);
+    border: 1px solid rgba(229, 140, 111, 0.45);
     border-radius: 999px;
-    background: rgba(4, 9, 14, 0.84);
-    color: #b8fff0;
+    background: rgba(28, 33, 31, 0.86);
+    color: #edeadf;
     font-size: 0.72rem;
     font-weight: 900;
     letter-spacing: 0;
@@ -748,8 +748,8 @@
     right: 1rem;
     border: 1px solid rgba(255, 255, 255, 0.35);
     border-radius: 0.5rem;
-    background: #050c12;
-    color: #fff;
+    background: var(--cb-surface);
+    color: var(--cb-ink);
     min-width: 2.5rem;
     min-height: 2.5rem;
 }
@@ -762,12 +762,12 @@
     border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     padding: 0.9rem;
-    background: #101820;
-    color: #d7e6ef;
+    background: var(--cb-surface-subtle);
+    color: var(--cb-ink);
 }
 
 .post-image-fallback a {
-    color: #9fe7d8;
+    color: var(--cb-accent);
     font-weight: 800;
 }
 
@@ -782,7 +782,7 @@
 
 .post-rich-card-github:hover,
 .post-rich-card-github:focus-visible {
-    border-color: rgba(32, 91, 118, 0.34);
+    border-color: var(--cb-accent-border);
     background: var(--cb-accent-soft);
     color: var(--cb-ink);
 }
@@ -826,7 +826,7 @@
 
 .post-link-preview:hover,
 .post-link-preview:focus-visible {
-    border-color: rgba(32, 91, 118, 0.34);
+    border-color: var(--cb-accent-border);
     color: var(--cb-ink);
     background: var(--cb-accent-soft);
 }
@@ -1264,7 +1264,7 @@
 }
 
 .void-thread-page {
-    background: var(--cb-bg);
+    background: transparent;
     min-height: 100vh;
 }
 
@@ -1321,8 +1321,10 @@
 
 .void-thread-heading h1 {
     color: var(--cb-ink);
-    font-size: 1.05rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.5rem;
+    font-weight: 400;
+    letter-spacing: -0.02em;
     margin: 0;
 }
 
@@ -1505,7 +1507,7 @@
 
 .void-thread-composer .form-control:focus {
     border-color: var(--cb-accent);
-    box-shadow: 0 0 0 0.2rem rgba(79, 209, 197, 0.16);
+    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--cb-accent) 28%, transparent);
 }
 
 .void-thread-composer-actions {
@@ -1538,8 +1540,9 @@
 
 .void-thread-section-header h2 {
     color: var(--cb-ink);
-    font-size: 1rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.2rem;
+    font-weight: 400;
     margin: 0;
 }
 

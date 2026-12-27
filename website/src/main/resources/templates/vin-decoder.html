@@ -7,9 +7,10 @@
   <th:block th:replace="~{fragments/social-preview :: socialPreview('CB | VIN Decoder', 'Paste a VIN and get a clean NHTSA-backed decode with summary fields and JSON.', 'https://www.christopherbell.dev/vin-decoder', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'The Void preview for christopherbell.dev')}"></th:block>
   <title>VIN Decoder</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+  <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/tools.css" th:href="@{/css/tools.css}"/>
 </head>
-<body class="site-page vin-decoder-page">
+<body class="site-page vin-decoder-page quiet-page">
   <div id="nav"></div>
   <main class="site-main" role="main">
     <section class="site-hero site-hero-vin" aria-labelledby="vinDecoderTitle">
