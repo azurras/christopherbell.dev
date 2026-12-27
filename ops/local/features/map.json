@@ -63,7 +63,7 @@
   ],
   "Void": [
     {
-      "name": "Create and inspect a post and report preview",
+      "name": "Bookmark and topic return to the feed",
       "kind": "happy",
       "args": [
         "social"

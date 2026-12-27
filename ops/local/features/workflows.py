@@ -112,10 +112,14 @@ def restricted(session, page):
 def social(session, page):
     login(session, page)
     visit(page, "/void/explore")
-    expect(page.locator("#voidExploreTitle")).to_be_visible()
+    expect(page).to_have_url(session.origin + "/void")
+    expect(page.locator("#voidSearchInput")).to_be_visible()
     visit(page, "/void/topic/{topic}", topic="testing")
     expect(page.locator("#voidTopicTitle")).to_contain_text("#testing")
-    visit(page, "/void")
+    expect(page.locator('#nav a[href="/void"]')).to_have_attribute("aria-current", "page")
+    page.locator(".void-discovery-back").click()
+    expect(page).to_have_url(session.origin + "/void")
+    expect(page.locator('.feed-filter[data-filter="all"]')).to_have_attribute("aria-pressed", "true")
     text = "Feature check " + token_hex(5)
     page.fill("#postText", text)
     with page.expect_response(lambda response: response.request.method == "POST"

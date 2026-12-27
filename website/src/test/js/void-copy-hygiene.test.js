@@ -4,7 +4,6 @@ import test from 'node:test';
 
 const SCOPED_FILES = [
   'website/src/main/resources/templates/void/index.html',
-  'website/src/main/resources/templates/void/explore.html',
   'website/src/main/resources/templates/void/topic.html',
   'website/src/main/resources/templates/post.html',
   'website/src/main/resources/templates/post-not-found.html',

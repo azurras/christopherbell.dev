@@ -58,6 +58,13 @@ test('discovery rendering uses DOM text nodes for API-provided topic and person 
     'website/src/main/resources/static/js/void-discovery.js', 'utf8');
 
   assert.match(source, /link\.textContent = `#\$\{topic\.display \|\| topic\.canonical\}`/);
-  assert.match(source, /profile\.textContent = `@\$\{person\.username\}`/);
+  const feed = fs.readFileSync('website/src/main/resources/static/js/home-feed.js', 'utf8');
+  assert.match(feed, /link\.textContent = `@\$\{person\.username\}`/);
   assert.doesNotMatch(source, /innerHTML/);
+});
+
+test('topic page returns to the Void feed', () => {
+  const topic = fs.readFileSync('website/src/main/resources/templates/void/topic.html', 'utf8');
+  assert.match(topic, /class="void-discovery-back" href="\/void"/);
+  assert.doesNotMatch(topic, /\/void\/explore/);
 });
