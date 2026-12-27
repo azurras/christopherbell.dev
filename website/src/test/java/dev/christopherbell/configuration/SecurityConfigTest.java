@@ -41,20 +41,22 @@ class SecurityConfigTest {
     }
     assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("HEAD", "/api/site-monitor/v1"))));
   }
-  @Test void monitorOnlyExposesTheGetShell() throws Exception {
-    var matchers = publicMatchers();
-    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", "/site-monitor"))));
-    for (var method : List.of("POST", "DELETE", "PUT")) {
-      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request(method, "/site-monitor"))));
-    }
-    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", "/api/site-monitor/v1"))));
-  }
-
   @Test
-  void retiredOfferKeepsPublicGetAndMutationBoundaries() throws Exception {
+  void removedRoutesAndApisAreNotListedInPublicMatchers() throws Exception {
     var matchers = publicMatchers();
+    for (var path : List.of(
+        "/api/site-monitor/v1",
+        "/api/location/zip/78701",
+        "/api/blog/v1/posts",
+        "/api/blog/v1/posts/post-1",
+        "/api/photo/v1")) {
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))), path);
+    }
+    assertFalse(matchers.stream().anyMatch(
+        matcher -> matcher.matches(request("POST", "/api/vehicles/2026-07-26/vin/decode/batch"))));
+    assertFalse(matchers.stream().anyMatch(
+        matcher -> matcher.matches(request("POST", "/api/vehicles/2026-05-09/vin/decode"))));
     for (var path : List.of("/software-handoff-kit", "/software-handoff-kit/preview")) {
-      assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))));
       assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))));
       assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("PUT", path))));
       assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("DELETE", path))));
@@ -135,36 +137,6 @@ class SecurityConfigTest {
     assertTrue(publicMatchers().stream().anyMatch(
         matcher -> matcher.matches(request("GET", legacyPage))));
     assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("PUT", vote))));
-  }
-
-  @Test
-  void publicMatchers_whenVinBatchDecodeRequested_matchesOnlyExactPost() throws Exception {
-    var path = "/api/vehicles/2026-07-26/vin/decode/batch";
-
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("POST", path))));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("GET", path))));
-    assertFalse(publicMatchers().stream()
-        .anyMatch(matcher -> matcher.matches(request("POST", path + "/extra"))));
-  }
-
-  @Test
-  @DisplayName("Location ZIP coordinate endpoint is public")
-  void publicMatchers_whenLocationZipRequested_matchesWithoutAuthentication() throws Exception {
-    var path = "/api/location/zip/78701";
-    var request = new MockHttpServletRequest("GET", path);
-    request.setServletPath(path);
-
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request)));
-  }
-
-  @Test
-  @DisplayName("ZIP coordinate tool page is public")
-  void publicMatchers_whenZipCoordinateToolRequested_matchesWithoutAuthentication() throws Exception {
-    var path = "/zip-coordinates";
-    var request = new MockHttpServletRequest("GET", path);
-    request.setServletPath(path);
-
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request)));
   }
 
   @Test
@@ -291,12 +263,9 @@ class SecurityConfigTest {
   }
 
   @Test
-  @DisplayName("Only GET public-content APIs and the pinned Bootstrap WebJar are public")
+  @DisplayName("Only the pinned Bootstrap WebJar is public")
   void publicContentMatchersAreGetOnly() throws Exception {
     var paths = List.of(
-        "/api/blog/v1/posts",
-        "/api/blog/v1/posts/post-1",
-        "/api/photo/v1",
         "/webjars/bootstrap/5.3.8/css/bootstrap.min.css",
         "/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js");
 

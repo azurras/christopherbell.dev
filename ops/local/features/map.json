@@ -1,7 +1,7 @@
 {
   "Tools": [
     {
-      "name": "Home navigation rejects malformed ZIP and VIN",
+      "name": "Home navigation shows active tools and removed tools return 404",
       "kind": "negative",
       "args": [
         "tools"
@@ -12,8 +12,8 @@
   ],
   "Content": [
     {
-      "name": "Blog gallery and The Bell render",
-      "kind": "happy",
+      "name": "Removed blog gallery and The Bell routes return 404",
+      "kind": "negative",
       "args": [
         "content"
       ],
@@ -21,7 +21,7 @@
       "contains": "PASS content "
     },
     {
-      "name": "Retired handoff pages return 410",
+      "name": "Retired handoff pages return 404",
       "kind": "regression",
       "args": [
         "retired"
@@ -96,7 +96,7 @@
   ],
   "Administration": [
     {
-      "name": "Inspect user queue and command center",
+      "name": "Inspect user queue without command center",
       "kind": "happy",
       "args": [
         "admin"

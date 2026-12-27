@@ -735,7 +735,6 @@ function Get-AutoDeploySafeSmokeRouteLabel {
     if (-not $rawPath) { $rawPath = '/' }
     $route = switch -CaseSensitive ($rawPath) {
         '/' { 'home'; break }
-        '/blog' { 'blog'; break }
         '/wfl' { 'wfl'; break }
         '/canes-box-tracker' { 'canes-box-tracker'; break }
         '/robots.txt' { 'robots'; break }

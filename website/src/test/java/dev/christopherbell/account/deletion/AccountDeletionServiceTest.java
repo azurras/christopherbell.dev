@@ -6,16 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
-import dev.christopherbell.libs.lease.LeaseGrant;
-import dev.christopherbell.libs.lease.LeaseStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -33,27 +29,12 @@ class AccountDeletionServiceTest {
   @Mock private AccountDeletionJobRepository jobs;
   @Mock private AccountDeletionOperations operations;
   private AccountDeletionService service;
-  @Mock private LeaseStore leases;
 
   @BeforeEach
   void setUp() {
-    var grant = new LeaseGrant("site-monitor-pilot", "test", 1,
-        Instant.now().plusSeconds(180));
-    lenient().when(leases.tryAcquire(any(), any(), any())).thenReturn(Optional.of(grant));
-    lenient().when(leases.renew(any(), any())).thenReturn(Optional.of(grant));
-    service = new AccountDeletionService(jobs, operations, leases, Clock.systemUTC());
+    service = new AccountDeletionService(jobs, operations, Clock.systemUTC());
   }
 
-  @Test void monitorLeaseContentionDoesNotBeginDeletion() {
-    when(leases.tryAcquire(any(), any(), any())).thenReturn(Optional.empty());
-    assertThatThrownBy(() -> service.delete("account-123")).isInstanceOf(ServiceUnavailableException.class);
-    verifyNoInteractions(jobs, operations);
-  }
-  @Test void failedDeletionStillBlocksMonitoring() {
-    when(jobs.findById(AccountDeletionService.pseudonymFor("account-123")))
-        .thenReturn(Optional.of(AccountDeletionJob.started(AccountDeletionService.pseudonymFor("account-123"), STARTED_ON)));
-    assertThat(service.hasStarted("account-123")).isTrue();
-  }
   @Test
   @DisplayName("Deletion executes every privacy step in order and stores only a pseudonym")
   void delete_executesOrderedStepsAndCompletesPseudonymousJob() throws Exception {

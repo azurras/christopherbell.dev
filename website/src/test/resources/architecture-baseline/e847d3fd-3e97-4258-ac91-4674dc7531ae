@@ -14,11 +14,6 @@ account -> sharedfolder | dev.christopherbell.account.deletion.SharedFolderAccou
 account -> sharedfolder | dev.christopherbell.account.deletion.SharedFolderAccountDeletionResourceCleaner -> dev.christopherbell.sharedfolder.upload.SharedFolderUploadService
 admin -> account | dev.christopherbell.admin.activity.AdminActivityService -> dev.christopherbell.account.AccountRepository
 admin -> account | dev.christopherbell.admin.activity.AdminActivityService -> dev.christopherbell.account.model.Account
-admin -> account | dev.christopherbell.admin.commandcenter.CommandCenterAccessService -> dev.christopherbell.account.AccountRepository
-admin -> account | dev.christopherbell.admin.commandcenter.CommandCenterAccessService -> dev.christopherbell.account.model.Account
-admin -> account | dev.christopherbell.admin.commandcenter.action.CommandCenterActionService -> dev.christopherbell.account.AccountRepository
-admin -> account | dev.christopherbell.admin.commandcenter.action.CommandCenterActionService -> dev.christopherbell.account.model.Account
-admin -> configuration | dev.christopherbell.admin.commandcenter.action.CommandCenterActionService -> dev.christopherbell.configuration.ClientIpResolver
 configuration -> account | dev.christopherbell.configuration.PublicSitemapService -> dev.christopherbell.account.AccountRepository
 configuration -> account | dev.christopherbell.configuration.PublicSitemapService -> dev.christopherbell.account.model.Account
 configuration -> account | dev.christopherbell.configuration.mongo.migration.V009MoveSocialRelationshipsToEdges -> dev.christopherbell.account.follow.AccountFollow
@@ -146,8 +141,6 @@ sharedfolder -> configuration | dev.christopherbell.sharedfolder.audit.SharedFol
 sharedfolder -> music | dev.christopherbell.sharedfolder.radio.SharedFolderRadioDurationResolver -> dev.christopherbell.music.catalog.MusicIndexStatus
 sharedfolder -> music | dev.christopherbell.sharedfolder.radio.SharedFolderRadioDurationResolver -> dev.christopherbell.music.catalog.MusicTrack
 sharedfolder -> music | dev.christopherbell.sharedfolder.radio.SharedFolderRadioDurationResolver -> dev.christopherbell.music.catalog.MusicTrackRepository
-vehicle -> configuration | dev.christopherbell.vehicle.VehicleController -> dev.christopherbell.configuration.ClientIpResolver
-vehicle -> configuration | dev.christopherbell.vehicle.nhtsa.decode.VehicleVinDecodeRateLimiter -> dev.christopherbell.configuration.filter.RateLimitBucketStore
 view -> account | dev.christopherbell.view.voidroutes.VoidUserSocialPreviewService -> dev.christopherbell.account.model.dto.AccountProfile
 view -> account | dev.christopherbell.view.voidroutes.VoidUserSocialPreviewService -> dev.christopherbell.account.profile.AccountProfileService
 view -> federation | dev.christopherbell.view.account.AccountViewController -> dev.christopherbell.federation.consent.FederationConsentService

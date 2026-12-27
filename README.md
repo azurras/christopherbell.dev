@@ -31,17 +31,14 @@ this app.
 `-- website/                      # Spring Boot application
     |-- src/main/java/dev/christopherbell/
     |   |-- account/              # Signup, login, profiles, password reset
-    |   |-- admin/                # Back Office activity and admin views
-    |   |-- blog/                 # Config-backed blog content
+    |   |-- admin/                # Back Office activity, health probes, and admin views
     |   |-- canesboxtracker/      # Raising Canes Box Index weekly price tracker
     |   |-- configuration/        # Security, filters, app configuration
     |   |-- location/             # Imported ZIP coordinate reference data
     |   |-- message/              # Direct messages
     |   |-- notification/         # Notifications and mention alerts
-    |   |-- photo/                # Photo gallery data
     |   |-- post/                 # Void posts, replies, likes, feeds
     |   |-- report/               # Post reporting and moderation
-    |   |-- vehicle/              # VIN decoder and vehicle storage
     |   |-- view/                 # Page route controller
     |   `-- whatsforlunch/        # WFL restaurant import and suggestions
     `-- src/main/resources/
@@ -379,10 +376,8 @@ When adding a public API endpoint, update both:
 - Notifications: unread counts, read state, mention notifications.
 - Reports: users can report posts; admins resolve reports in Back Office.
 - Back Office: admin queues and operations.
-- Vehicles: VIN decoding, stored vehicles, NHTSA enrichment.
 - Raising Canes Box Index: verified weekly Box Combo prices across configured metros.
 - What's For Lunch: multi-metro restaurant import and nearby lunch suggestions.
-- Photos and blog: content configured through application properties.
 
 ## Raising Canes Box Index
 
@@ -421,12 +416,9 @@ is empty or missing coordinates.
 
 ## Location ZIP Data
 
-Location owns the reusable Census ZCTA coordinate reference data. Public lookups
-use `GET /api/location/zip/{zipCode}` after an admin imports the bundled Census
-dataset. The payload includes source and source year because the coordinates are
-Census internal points, not USPS delivery geometry.
-
-Import or refresh ZIP coordinates from Back Office or with:
+Location owns the reusable Census ZCTA coordinate reference data consumed by
+Raising Canes Box Index and What's For Lunch through `ZipCoordinateLookup`. An
+admin imports or refreshes the bundled Census dataset with:
 
 ```bash
 curl -X POST \
@@ -646,7 +638,7 @@ uploads the file as an artifact. Review the components, then apply the file
 with the commands in that summary; a person's push reruns the required checks.
 
 Production Watch runs every 15 minutes and on demand. From outside the host it
-checks readiness, `/`, `/blog` and `/actuator/info`, and whether `main` has gone more than 45 minutes without
+checks readiness, `/`, `/void` and `/actuator/info`, and whether `main` has gone more than 45 minutes without
 going live, either after passing CI or because no CI run finished for it. If
 GitHub never starts CI for a `main` commit, run **CI Build** on `main` from the
 Actions tab; auto-deploy accepts that manual run. Failures open or update one `production-alert`

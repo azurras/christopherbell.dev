@@ -94,8 +94,6 @@ class PublicDeliveryConfigurationTest {
         .isEqualTo(14);
     assertThat(configuration.at("/logging/logback/rollingpolicy/total-size-cap").asText())
         .isEqualTo("256MB");
-    assertThat(configuration.at("/command-center/log-path").asText())
-        .isEqualTo("C:/ProgramData/christopherbell.dev/logs/ChristopherBellDev.out.log");
   }
 
   @Test

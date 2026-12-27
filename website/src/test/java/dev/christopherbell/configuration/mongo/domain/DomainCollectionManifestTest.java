@@ -134,13 +134,13 @@ class DomainCollectionManifestTest {
     assertThat(DomainCollectionManifest.forSource("none; created by cutover")).isEmpty();
     assertThat(DomainCollectionManifest.forSource("unknown_source")).isEmpty();
 
-    var pendingActionType = Class.forName(
-        "dev.christopherbell.admin.commandcenter.action.PendingActionDocument");
-    var pendingActionKind = DomainCollectionManifest.forType(pendingActionType);
-    assertThat(pendingActionKind.kind()).isEqualTo("pending_action");
-    assertThat(pendingActionKind.collection()).isEqualTo("admin_activity");
-    assertThat(pendingActionKind.schemaVersion()).isEqualTo(1);
-    assertThat(pendingActionKind.javaType()).isEqualTo(pendingActionType);
+    var adminActivityType = Class.forName(
+        "dev.christopherbell.admin.model.AdminActivity");
+    var adminActivityKind = DomainCollectionManifest.forType(adminActivityType);
+    assertThat(adminActivityKind.kind()).isEqualTo("admin_activity");
+    assertThat(adminActivityKind.collection()).isEqualTo("admin_activity");
+    assertThat(adminActivityKind.schemaVersion()).isEqualTo(1);
+    assertThat(adminActivityKind.javaType()).isEqualTo(adminActivityType);
 
     assertThatThrownBy(() -> DomainCollectionManifest.forType(String.class))
         .isInstanceOf(IllegalArgumentException.class)

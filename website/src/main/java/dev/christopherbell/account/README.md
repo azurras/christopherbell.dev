@@ -13,8 +13,7 @@ subfeature services own the larger account workflows.
 - `auth` owns login validation for active accounts and builds the `LoginTokens`
   bean (`LoginTokensConfiguration`).
 - `api` is the area's published API for other areas: `LoginTokens` issues and
-  verifies seven-day login JWTs, and `MonitorAccountAccess` serves the site
-  monitor.
+  verifies seven-day login JWTs.
 - Login returns one public rejection for unknown, invalid-password, and inactive
   accounts. Legacy PBKDF2 verification is padded to the current work factor and
   successful upgrades reuse the verified salt, so concurrent upgrades produce
@@ -81,10 +80,3 @@ subfeature services own the larger account workflows.
 ## Update This Doc
 
 Update this README when account fields, login behavior, password reset behavior, profile/follow behavior, or account API contracts change.
-
-## Website Monitor account boundary
-
-`api.MonitorAccountAccess` publishes current active identity only. A started or failed
-deletion job blocks monitor reads, writes and fetches. Deletion shares the durable
-monitor lease while publishing its checkpoint and cleaning private workspace rows;
-contention returns a resumable service-unavailable response.

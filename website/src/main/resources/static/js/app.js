@@ -3,7 +3,6 @@
  *
  * Responsibilities:
  * - Mount header and footer web components
- * - Mount optional page widgets (blog, gallery) when containers exist
  * - Handle auth logout pub/sub to clear token and redirect to login
  */
 import './components/nav.js';
@@ -12,7 +11,6 @@ import pubsub from './components/pubsub.js';
 import { API } from './lib/api.js';
 import { loadDiskFeatures } from './lib/disk-features.js';
 import { clearAuthState, fetchJson } from './lib/util.js';
-import { mountLazyComponent } from './lib/lazy-component.js';
 import { resumeSiteMediaIfPresent, stopSiteMediaPlayback } from './lib/site-media-loader.js';
 
 /** Wire core layout and global auth behavior once DOM is ready. */
@@ -38,23 +36,10 @@ async function bootstrapApp() {
         }
     });
 
-    await Promise.all([
-        mountLazyComponent(
-            document.getElementById('blog'),
-            'blog-posts',
-            () => import('./components/blog.js'),
-        ),
-        mountLazyComponent(
-            document.getElementById('gallery'),
-            'photo-gallery',
-            () => import('./components/gallery.js'),
-        ),
-        loadDiskFeatures().then(features => {
-            if (features.music || features.sharedFolder) {
-                return resumeSiteMediaIfPresent();
-            }
-        }),
-    ]);
+    const features = await loadDiskFeatures();
+    if (features.music || features.sharedFolder) {
+        await resumeSiteMediaIfPresent();
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

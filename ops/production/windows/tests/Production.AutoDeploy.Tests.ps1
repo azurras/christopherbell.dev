@@ -2078,7 +2078,7 @@ Describe 'automatic deployment CI gate and GitHub reporting' {
     It 'records a failed deployment with a sanitized description and still surfaces the failure' {
         Mock Get-AutoDeployCiConclusion { 'SUCCESS' } -ModuleName Production.AutoDeploy
         Mock Read-AutoDeployGitHubToken { $script:validToken } -ModuleName Production.AutoDeploy
-        Mock Invoke-ProductionDeploy { throw 'Candidate smoke check failed for /blog.' } `
+        Mock Invoke-ProductionDeploy { throw 'Candidate smoke check failed for /wfl.' } `
             -ModuleName Production.AutoDeploy
 
         { Invoke-AutoDeployOnce $config } | Should -Throw '*Candidate smoke check failed*'

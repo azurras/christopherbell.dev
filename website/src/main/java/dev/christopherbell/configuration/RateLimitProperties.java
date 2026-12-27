@@ -49,8 +49,6 @@ public class RateLimitProperties {
 
   private static List<Rule> defaultRules() {
     var rules = new ArrayList<Rule>();
-    rules.add(new Rule("site-monitor-mutations", 10, Duration.ofMinutes(1),
-        List.of("POST", "DELETE"), List.of("/api/site-monitor/**")));
     rules.add(new Rule(
         "auth-mutations",
         20,
@@ -61,12 +59,6 @@ public class RateLimitProperties {
             "/api/accounts" + APIVersion.V20241215 + "/create",
             "/api/accounts" + APIVersion.V20241215 + "/password-reset/request",
             "/api/accounts" + APIVersion.V20241215 + "/password-reset/confirm")));
-    rules.add(new Rule(
-        "public-vin-decode",
-        60,
-        Duration.ofMinutes(1),
-        List.of("POST"),
-        List.of("/api/vehicles" + APIVersion.V20260509 + "/vin/decode")));
     rules.add(new Rule(
         "canes-zip-lookup",
         20,

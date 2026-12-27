@@ -77,7 +77,7 @@ class RequestCorrelationFilterTest {
   }
 
   private static MockHttpServletRequest requestWithRequestId(String requestId) {
-    var request = new MockHttpServletRequest("GET", "/blog");
+    var request = new MockHttpServletRequest("GET", "/void");
     request.addHeader(RequestCorrelationFilter.REQUEST_ID_HEADER, requestId);
     return request;
   }

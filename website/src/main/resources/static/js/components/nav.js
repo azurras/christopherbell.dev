@@ -67,11 +67,8 @@ export function toolsMenuItems({
         ...(musicEnabled && (isAdmin || hasMusicRead) ? [{ href: '/music', label: 'Music' }] : []),
         { href: '/canes-box-tracker', label: 'Raising Canes Box Index' },
         ...(sharedFolderEnabled && hasSharedFolderRead ? [{ href: '/shared', label: 'Shared Folder' }] : []),
-        { href: '/site-monitor', label: 'Website Monitor' },
         { href: '/survive', label: 'Survive' },
-        { href: '/vin-decoder', label: 'VIN Decoder' },
         { href: '/wfl', label: "What's For Lunch" },
-        { href: '/zip-coordinates', label: 'ZIP Coordinates' },
     ].sort((left, right) => left.label.localeCompare(right.label, 'en'));
 }
 

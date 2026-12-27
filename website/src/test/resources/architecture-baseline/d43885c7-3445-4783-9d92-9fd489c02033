@@ -12,5 +12,3 @@ federation -> configuration | dev.christopherbell.federation.outbound.Federation
 music -> configuration | dev.christopherbell.music.web.MusicEntryService -> dev.christopherbell.configuration.ClientIpResolver
 report -> admin | dev.christopherbell.report.moderation.ReportModerationService -> dev.christopherbell.admin.activity.AdminActivityService
 sharedfolder -> configuration | dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder -> dev.christopherbell.configuration.ClientIpResolver
-vehicle -> configuration | dev.christopherbell.vehicle.VehicleController -> dev.christopherbell.configuration.ClientIpResolver
-vehicle -> configuration | dev.christopherbell.vehicle.nhtsa.decode.VehicleVinDecodeRateLimiter -> dev.christopherbell.configuration.filter.RateLimitBucketStore

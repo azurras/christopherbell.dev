@@ -69,16 +69,12 @@ test('messages nav link sends signed-in users directly to messages', () => {
   assert.equal(messagesNavHref(true), '/messages');
 });
 
-test('tools menu exposes ZIP coordinate lookup', () => {
-  assert.deepEqual(
-    toolsMenuItems().find((item) => item.href === '/zip-coordinates'),
-    { href: '/zip-coordinates', label: 'ZIP Coordinates' }
-  );
-});
-
-test('Tools never promotes the removed handoff offer', () => {
+test('Tools excludes removed tools and handoff offer', () => {
   for (const options of [{}, { hasSharedFolderRead: true, sharedFolderEnabled: true }, { isAdmin: true }]) {
-    assert.equal(toolsMenuItems(options).some((item) => item.href === '/software-handoff-kit'), false);
+    const items = toolsMenuItems(options);
+    for (const removed of ['/software-handoff-kit', '/site-monitor', '/vin-decoder', '/zip-coordinates']) {
+      assert.equal(items.some((item) => item.href === removed), false, removed);
+    }
   }
 });
 
@@ -86,7 +82,7 @@ test('Tools keeps public entries and Shared Folder effective-read gating', () =>
   assert.equal(toolsMenuItems().some((item) => item.href === '/shared'), false);
   assert.deepEqual(
     toolsMenuItems({ hasSharedFolderRead: true, sharedFolderEnabled: true }).map((item) => item.label),
-    ['Raising Canes Box Index', 'Shared Folder', 'Survive', 'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
+    ['Raising Canes Box Index', 'Shared Folder', 'Survive', "What's For Lunch"]
   );
 });
 
@@ -94,12 +90,11 @@ test('Tools gates moved destinations and sorts every visible item alphabetically
   assert.equal(toolsMenuItems().some((item) => item.href === '/music'), false);
   assert.deepEqual(
     toolsMenuItems({ hasMusicRead: true, musicEnabled: true }).map((item) => item.label),
-    ['Music', 'Raising Canes Box Index', 'Survive', 'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
+    ['Music', 'Raising Canes Box Index', 'Survive', "What's For Lunch"]
   );
   assert.deepEqual(
     toolsMenuItems({ isAdmin: true, hasSharedFolderRead: true, sharedFolderEnabled: true, musicEnabled: true }).map((item) => item.label),
-    ['Back Office', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive',
-      'VIN Decoder', 'Website Monitor', "What's For Lunch", 'ZIP Coordinates']
+    ['Back Office', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive', "What's For Lunch"]
   );
 });
 
@@ -141,8 +136,8 @@ test('messages route highlights Messages instead of Feed', () => {
 
 test('tools routes only highlight their matching dropdown item', () => {
   assert.equal(isActiveNavHref('/wfl', '/wfl'), true);
-  assert.equal(isActiveNavHref('/vin-decoder', '/wfl'), false);
-  assert.equal(isActiveNavHref('/zip-coordinates', '/wfl'), false);
+  assert.equal(isActiveNavHref('/canes-box-tracker', '/wfl'), false);
+  assert.equal(isActiveNavHref('/survive', '/wfl'), false);
 });
 
 test('hideNavPanel closes a nav panel and resets the trigger state', () => {

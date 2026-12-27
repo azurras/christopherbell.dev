@@ -25,37 +25,24 @@ def tools(session, page):
     expect(page.locator('.home-tool-card[href="/zip-coordinates"]')).to_have_count(0)
     expect(page.locator('.home-tool-card[href="/vin-decoder"]')).to_have_count(0)
     expect(page.locator('.home-tool-card[href="/site-monitor"]')).to_have_count(0)
-    visit(page, "/zip-coordinates")
-    expect(page).to_have_url(session.origin + "/zip-coordinates")
-    page.fill("#zipCoordinateInput", "abc")
-    page.click("#zipCoordinateButton")
-    expect(page.locator("#zipCoordinateAlert")).to_contain_text("five-digit ZIP")
-    session.capture(page, "zip-validation")
-    visit(page, "/vin-decoder")
-    page.fill("#vinInput", "invalid")
-    page.click("#vinDecodeButton")
-    expect(page.locator("#vinInput:invalid")).to_be_visible()
     visit(page, "/canes-box-tracker/")
     expect(page.locator("#canesBoxTitle")).to_be_visible()
-    visit(page, "/site-monitor")
-    expect(page.locator("#monitorSignedOut")).to_be_visible()
-    session.capture(page, "guest-monitor")
+    expect(page.locator("#canesZipInput")).to_be_visible()
+    for removed in ("/zip-coordinates", "/vin-decoder", "/site-monitor"):
+        status(page, removed, 404)
+    session.capture(page, "canes-box-tracker")
 
 
 def content(session, page):
-    for path, title in (("/blog", "Blog"), ("/photos", "Photography"),
-                        ("/photos/usage", "Usage"), ("/thebell", "The Bell"),
-                        ("/thebell/tony", "Tony")):
+    for path in ("/blog", "/photos", "/photos/usage", "/thebell", "/thebell/tony"):
         session.step = path
-        visit(page, path)
-        expect(page).to_have_title(re.compile(title))
-        expect(page.locator("body")).to_contain_text(re.compile(r"\S"))
-    session.capture(page, "tony")
+        status(page, path, 404)
+    session.capture(page, "removed-content-404")
 
 
 def retired(session, page):
-    status(page, "/software-handoff-kit", 410)
-    status(page, "/software-handoff-kit/preview", 410)
+    status(page, "/software-handoff-kit", 404)
+    status(page, "/software-handoff-kit/preview", 404)
 
 
 def lunch(session, page):
@@ -181,10 +168,9 @@ def admin(session, page):
     page.click("#tab-users")
     expect(page.locator("body")).to_contain_text("User Queue")
     expect(page.locator("body")).to_contain_text("@candidate-admin")
-    visit(page, "/command-center")
-    expect(page).to_have_url(session.origin + "/back-office#command-center")
-    expect(page.locator("#commandLogQuery")).to_be_visible()
-    session.capture(page, "command-center")
+    expect(page.locator("#commandCenterRoot")).to_have_count(0)
+    status(page, "/command-center", 404)
+    session.capture(page, "back-office-users")
 
 
 def shared(session, page):

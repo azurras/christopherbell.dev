@@ -1,17 +1,14 @@
 # Location ZIP
 
-Owns ZIP coordinate lookup and Census Gazetteer imports.
+Owns internal ZIP coordinate lookup and admin Census Gazetteer imports.
 
 ## What Lives Here
 
-- `LocationController` exposes public ZIP lookup and admin Census import endpoints.
+- `LocationController` exposes the admin-only Census import endpoint (`POST /api/location/zip/import/census`).
 - `ZipCoordinateService` validates ZIP input, maps stored coordinates, and refreshes imported Census rows.
+- `ZipCoordinateLookupAdapter` implements `dev.christopherbell.location.api.ZipCoordinateLookup`.
 - `ZipCoordinateGazetteerReader` parses the bundled Census Gazetteer text file before database mutation.
 - `ZipCoordinateRepository` owns MongoDB access for ZIP coordinate documents.
-
-## Design Notes
-
-This package exists because Location may grow beyond ZIP support later. Keep ZIP-specific validation, import parsing, and persistence here so future location features can be added without expanding a flat root package.
 
 ## Update This Doc
 

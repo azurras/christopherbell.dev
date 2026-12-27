@@ -15,7 +15,6 @@ const SCOPED_FILES = [
   'website/src/main/resources/templates/index.html',
   'website/src/main/resources/templates/whatsforlunch.html',
   'website/src/main/resources/templates/restaurant.html',
-  'website/src/main/resources/templates/zip-coordinates.html',
   'website/src/main/resources/templates/canes-box-tracker.html',
   'website/src/main/resources/static/js/home-feed.js',
   'website/src/main/resources/static/js/void-discovery.js',

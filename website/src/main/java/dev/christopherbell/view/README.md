@@ -6,32 +6,16 @@ Owns server-side routing for HTML pages.
 
 - Spring MVC routes that return Thymeleaf templates.
 - `account` serves login, signup, password reset, and Void auth pages.
-- `content` serves the home gateway, blog, photos, reports, Back Office, and The Bell pages.
-- Former `/software-handoff-kit` and `/software-handoff-kit/preview` GET URLs return
-  empty410 Gone responses with no-store/noindex. The offer template and worksheet
-  are removed from the application; navigation and sitemap no longer promote them.
-- Back Office serves one data-free shell for administration and Command Center.
-  The old `/command-center` route redirects to `/back-office#command-center`.
-  The page modules verify the administrator role before they load private data.
-  The private APIs enforce authorization independently.
-- `content` serves `/shared` as another public, data-free shell. Its module redirects unauthenticated
-  visitors and obtains listing data only from the separately protected shared-folder read API after
-  a fresh effective-read check.
-- `tools` serves Raising Canes Box Index, VIN Decoder, and ZIP Coordinates pages.
-- `tools` serves `/survive` and `/survive/`, the public interactive interface to the shared Java survival world.
-- `voidroutes` serves Void, profile, messages, notifications, public user feeds,
-  post pages, the public `/void/explore` discovery page, and normalized public
-  `/void/topic/{topic}` pages.
+- `content` serves the home gateway (`/`), Back Office (`/back-office`), `/shared`, `/music`, and `/report`.
+- Back Office serves one data-free shell for administration. The page module verifies the administrator role before it loads private data, and private APIs enforce authorization independently.
+- `content` serves `/shared` as a public, data-free shell.
+- `tools` serves Raising Canes Box Index (`/canes-box-tracker`) and `/survive`.
+- `voidroutes` serves Void, profile, messages, notifications, public user feeds, post pages, `/void/explore`, and `/void/topic/{topic}`.
 - `wfl` serves What's For Lunch, WFL restaurant profiles, favorites, and the canonical top-liked list; `/wfl/top-rated` permanently redirects to it.
-- Route names used by the frontend navigation.
 - Dynamic public profile routes attach canonical social preview URLs for link unfurlers.
-- Active `/p/{id}` pages derive bounded social metadata only after the post
-  domain confirms the thread is still public. Missing or expired posts return a
-  generic content-free 404 page; infrastructure failures remain server errors.
-- The `/` home route renders `index.html` as a Void gateway, with `/void` as the primary action and a live Signal Rail showing the five most active posts from the public feed.
+- Active `/p/{id}` pages derive bounded social metadata only after the post domain confirms the thread is still public.
 - The shared frontend nav groups tool pages under the Tools dropdown.
 - HTML templates use `templates/fragments/social-preview.html` for Open Graph, Twitter card, canonical URL, and description metadata.
-- The default large social card image lives at `static/images/previews/christopherbell-dev.png` and should stay 1200x630.
 
 ## Update This Doc
 
