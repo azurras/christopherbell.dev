@@ -143,7 +143,7 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Home page renders public tools and a secondary Void link")
+  @DisplayName("Home introduces Christopher Bell and explains the four public destinations")
   void homePageRendersPublicTools() throws Exception {
     mockMvc.perform(get("/"))
         .andExpect(status().isOk())
@@ -160,7 +160,11 @@ public class ViewControllerTest {
         .andExpect(content().string(not(containsString("href=\"/shared\""))))
         .andExpect(content().string(not(containsString("href=\"/music\""))))
         .andExpect(content().string(not(containsString("Small tools"))))
-        .andExpect(content().string(not(containsString("home-tool-description"))))
+        .andExpect(content().string(containsString("Christopher Bell</h1>")))
+        .andExpect(content().string(containsString("Read and share posts")))
+        .andExpect(content().string(containsString("Find a place to eat")))
+        .andExpect(content().string(containsString("Track the price of a Box Combo")))
+        .andExpect(content().string(containsString("Explore a shared island")))
         .andExpect(content().string(not(containsString("when nobody can decide"))))
         .andExpect(content().string(not(containsString("fight alongside other players"))))
         .andExpect(content().string(not(containsString("/js/home.js"))));

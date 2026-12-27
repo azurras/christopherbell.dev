@@ -57,6 +57,22 @@ test('canesBoxChartMarkup renders an empty state without prices', () => {
   assert.match(canesBoxChartMarkup([]), /No weekly prices/);
 });
 
+test('a narrow chart keeps all weekly readouts while thinning date labels to fit', () => {
+  const weeks = Array.from({ length: 12 }, (_, index) => ({
+    weekStartDate: new Date(Date.UTC(2026, 9, 19 + index * 7)).toISOString().slice(0, 10),
+    averagePrice: 12 + index / 10,
+  }));
+  const markup = canesBoxChartMarkup(weeks, 'Weekly price', { width: 334 });
+
+  assert.match(markup, /viewBox="0 0 334 [0-9]+"/);
+  const labels = [...markup.matchAll(/class="canes-box-chart-xlabel" x="([0-9.]+)"/g)];
+  assert.ok(labels.length >= 2);
+  for (let index = 1; index < labels.length; index += 1) {
+    assert.ok(Number(labels[index][1]) - Number(labels[index - 1][1]) >= 64);
+  }
+  assert.equal(markup.match(/class="canes-box-chart-point" tabindex="0"/g).length, weeks.length);
+});
+
 test('canesBoxIndexTrend calculates higher and lower percentage movement', () => {
   assert.deepEqual(
     canesBoxIndexTrend([

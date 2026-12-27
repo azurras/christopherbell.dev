@@ -68,6 +68,9 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
 
 test('feature templates link their versioned dedicated stylesheets', async () => {
   const templates = [
+    ['templates/index.html', 'quiet.css'],
+    ['templates/void/index.html', 'quiet.css'],
+    ['templates/canes-box-tracker.html', 'quiet.css'],
     ['templates/back-office.html', 'command-center.css'],
     ['templates/back-office.html', 'back-office.css'],
     ['templates/messages.html', 'messages.css'],
@@ -117,6 +120,7 @@ test('stylesheet ownership documentation names every split feature file', async 
   const readme = await resource('static/css/README.md');
 
   for (const stylesheet of [
+    'quiet.css',
     'back-office.css',
     'messages.css',
     'tools.css',

@@ -10,6 +10,9 @@ Owns site styling for server-rendered pages and frontend components.
 - `main.css` is the primary shared stylesheet for `--cb-*` tokens, Bootstrap overrides,
   the dark minimalist site shell, navbar, command palette, auth, shared label/pill/empty-state
   primitives, WFL list vote controls, and responsive layout (`<= 45,000` bytes LF).
+- `quiet.css` follows `main.css` on the homepage, Void feed and Box Index. It owns their
+  navigation layout, theme overrides, paper texture and homepage directory. The bell and
+  misty ridges use local masks so their ink follows the selected theme.
 - `void.css` owns Void feed, composer, autocomplete, bookmark, post card, link preview,
   rich embed, thread, skeleton, and keyboard shortcut modal styles using `--cb-*` tokens.
 - `profile.css` owns `/profile` and `/u/{username}` shell, card, chip, stat, detail grid,

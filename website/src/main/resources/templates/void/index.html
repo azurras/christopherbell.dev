@@ -10,14 +10,15 @@
     <title>CB | Void</title>
 
     <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+    <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
     <link rel="stylesheet" type="text/css" href="/css/void.css" th:href="@{/css/void.css}"/>
 </head>
 
-<body class="site-page void-shell-page void-page">
+<body class="site-page void-shell-page void-page quiet-page">
     <div id="nav"></div>
-    <main class="site-main" role="main">
-        <section class="site-hero site-hero-void" aria-labelledby="voidTitle">
-            <div class="container">
+    <main class="site-main void-feed" role="main">
+        <section class="feed-rail" aria-labelledby="voidTitle">
+            <div>
                 <p class="home-kicker" th:if="${postExpirationEnabled}">The temporary social feed</p>
                 <h1 id="voidTitle" th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'Void'}">Void</h1>
                 <p th:if="${postExpirationEnabled}">Every post begins with 24 hours. Keep it alive or let it disappear.</p>
@@ -26,55 +27,47 @@
                     <li>Each keep-alive adds 24 hours.</li>
                     <li>Each reply adds 24 hours to the whole thread.</li>
                 </ol>
+                <div class="feed-toolbar">
+                    <div class="feed-segment" role="group" aria-label="Feed filter">
+                        <button class="feed-filter active" type="button" data-filter="all">All posts</button>
+                        <button class="feed-filter" type="button" data-filter="following">Following</button>
+                        <button class="feed-filter" type="button" data-filter="saved">Saved</button>
+                    </div>
+                    <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
+                    <label class="feed-sort-label" th:if="${postExpirationEnabled}">
+                        <span>Sort</span>
+                        <select id="feedSort" class="form-select form-select-sm">
+                            <option value="newest">Newest</option>
+                            <option value="expiring">Expiring Soon</option>
+                        </select>
+                    </label>
+                </div>
             </div>
         </section>
-        <section class="site-content">
-            <div class="container">
+        <section class="feed-column" aria-label="Posts">
+            <div>
                 <div id="homeAlert" class="alert alert-danger d-none" role="alert"></div>
-                <div id="composer" class="feed-shell">
-                    <div class="card feed-composer-card">
-                        <div class="card-body">
-                            <textarea id="postText" class="form-control feed-composer-input" rows="3" placeholder="What's on your mind?"></textarea>
-                            <div id="composerPreview" class="composer-preview-shell" aria-live="polite"></div>
-                            <div class="feed-composer-actions">
-                                <div class="d-flex align-items-center gap-3">
-                                    <small id="charCount" class="composer-count">0 / 280</small>
-                                    <button id="postBtn" class="btn btn-dark" type="button">Post</button>
-                                </div>
-                            </div>
+                <div id="composer" class="feed-composer">
+                    <textarea id="postText" class="feed-composer-input" rows="2" aria-label="Post text" placeholder="What's on your mind?"></textarea>
+                    <div id="composerPreview" class="composer-preview-shell" aria-live="polite"></div>
+                    <div class="feed-composer-actions">
+                        <small id="charCount">0 / 280</small>
+                        <button id="postBtn" class="feed-submit" type="button">Post</button>
+                    </div>
+                </div>
+                <div id="composerPrompt" class="feed-composer d-none">
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
+                        <div>
+                            <h2 class="h5 mb-1">Sign in to post</h2>
+                            <p class="mb-0 text-muted" th:text="${postExpirationEnabled ? 'Sign in or create an account to post, reply, and keep threads alive.' : 'Sign in or create an account to post, reply, and like.'}">Sign in or create an account to post, reply, and like.</p>
+                        </div>
+                        <div class="d-flex gap-3 flex-shrink-0">
+                            <a href="/login?redirect=/void">Sign in</a>
+                            <a href="/signup?redirect=/void">Sign up</a>
                         </div>
                     </div>
                 </div>
-                <div id="composerPrompt" class="feed-shell d-none">
-                    <div class="card">
-                        <div class="card-body d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
-                            <div>
-                                <h2 class="h5 mb-1">Sign in to post</h2>
-                                <p class="mb-0 text-muted" th:text="${postExpirationEnabled ? 'Sign in or create an account to post, reply, and keep threads alive.' : 'Sign in or create an account to post, reply, and like.'}">Sign in or create an account to post, reply, and like.</p>
-                            </div>
-                            <div class="d-flex gap-2 flex-shrink-0">
-                                <a href="/login?redirect=/void" class="btn btn-primary text-nowrap">Sign in</a>
-                                <a href="/signup?redirect=/void" class="btn btn-outline-secondary text-nowrap">Sign up</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div id="feed" class="feed-shell">
-                    <div class="feed-toolbar" aria-label="Feed controls">
-                        <div class="feed-segment" role="tablist" aria-label="Feed filter">
-                            <button class="feed-filter active" type="button" data-filter="all">All</button>
-                            <button class="feed-filter" type="button" data-filter="following">Following</button>
-                            <button class="feed-filter" type="button" data-filter="saved">Saved</button>
-                        </div>
-                        <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
-                        <label class="feed-sort-label" th:if="${postExpirationEnabled}">
-                            <span>Sort</span>
-                            <select id="feedSort" class="form-select form-select-sm">
-                                <option value="newest">Newest</option>
-                                <option value="expiring">Expiring Soon</option>
-                            </select>
-                        </label>
-                    </div>
+                <div id="feed">
                     <div id="newPostsBanner" class="feed-new-banner d-none" role="status" aria-live="polite">
                         <button id="showNewPostsBtn" class="feed-new-pill" type="button">New posts</button>
                     </div>
