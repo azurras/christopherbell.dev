@@ -1836,6 +1836,7 @@
 
 .void-rail-search-row:focus-within {
     border-bottom-color: var(--cb-accent);
+    box-shadow: 0 1px 0 var(--cb-accent);
 }
 
 .void-rail-search-input {
@@ -1849,10 +1850,15 @@
     padding: 0.35rem 0;
 }
 
+.void-rail-search-input::-webkit-search-cancel-button {
+    display: none;
+}
+
 .void-rail-search-input::placeholder {
     color: var(--cb-ink-secondary);
 }
 
+.quiet-page .void-rail-search-input:focus-visible,
 .void-rail-search-input:focus-visible {
     outline: none;
 }

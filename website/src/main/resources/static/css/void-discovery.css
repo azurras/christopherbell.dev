@@ -249,26 +249,32 @@ body[data-topic] .void-discovery-hero .container {
   margin-top: 1.25rem;
 }
 
-.void-explore-search-input {
+.void-discovery-page .void-explore-search-input {
   flex: 1 1 14rem;
   border: 0;
   border-bottom: 1px solid var(--cb-border-strong);
   border-radius: 0;
   background: transparent;
   color: var(--cb-ink);
-  padding: 0.45rem 0;
+  padding: 0.45rem 0.1rem;
   box-shadow: none;
 }
 
-.void-explore-search-input::placeholder {
+.void-discovery-page .void-explore-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.void-discovery-page .void-explore-search-input::placeholder {
   color: var(--cb-ink-secondary);
 }
 
-.void-explore-search-input:focus {
-  border-color: var(--cb-accent);
+.void-discovery-page .void-explore-search-input:focus,
+.void-discovery-page .void-explore-search-input:focus-visible {
+  border-bottom-color: var(--cb-accent);
   background: transparent;
   color: var(--cb-ink);
-  box-shadow: none;
+  box-shadow: 0 1px 0 var(--cb-accent);
+  outline: none;
 }
 
 .void-explore-search-submit {
