@@ -179,72 +179,17 @@ class SecurityConfigTest {
   }
 
   @Test
-  @DisplayName("Shared folder shell is public while every shared-folder API stays protected")
-  void publicMatchers_whenSharedFolderRequested_onlyMatchesPageShell() throws Exception {
-    var shell = request("GET", "/shared");
-    var entries = request("GET", "/api/shared-folder/2026-07-17/entries");
-    var content = request("HEAD", "/api/shared-folder/2026-07-17/content");
-    var preview = request("GET", "/api/shared-folder/2026-07-17/preview");
-
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(shell)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(entries)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(content)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(preview)));
-  }
-
-  @Test
-  @DisplayName("Music shell and access probe are public while catalog and media stay protected")
-  void publicMatchers_whenMusicRequested_matchesOnlyShellAndExactAccessProbe() throws Exception {
-    var shell = request("GET", "/music");
-    var access = request("GET", "/api/music/2026-07-28/access");
-    var accessPost = request("POST", "/api/music/2026-07-28/access");
-    var catalog = request("GET", "/api/music/2026-07-28/catalog");
-    var stream = request("GET", "/api/music/2026-07-28/tracks/track-1/stream");
-    var download = request("GET", "/api/music/2026-07-28/tracks/track-1/download");
-    var radio = request("GET", "/api/music/2026-07-28/radio");
-    var queueRead = request("GET", "/api/music/2026-07-28/queue");
-    var queueWrite = request("POST", "/api/music/2026-07-28/queue");
-    var playlistsRead = request("GET", "/api/music/2026-07-28/library/playlists");
-    var playlistsWrite = request("POST", "/api/music/2026-07-28/library/playlists");
-    var preferences = request(
-        "PATCH", "/api/music/2026-07-28/library/tracks/track-1/preferences");
-    var history = request("GET", "/api/music/2026-07-28/library/history");
-    var metadata = request("PATCH", "/api/music/2026-07-28/tracks/track-1/metadata");
-    var metadataUndo = request(
-        "POST", "/api/music/2026-07-28/metadata-edits/edit-1/undo");
-
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(shell)));
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(access)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(accessPost)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(catalog)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(stream)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(download)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(radio)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(queueRead)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(queueWrite)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(playlistsRead)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(playlistsWrite)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(preferences)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(history)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(metadata)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(metadataUndo)));
-  }
-
-  @Test
-  @DisplayName("Shared-folder worker bootstrap is public only for its exact anonymous GET")
-  void publicMatchers_whenSharedFolderWorkerRequested_matchesOnlyTheExactGet() throws Exception {
+  @DisplayName("Removed disk-feature API and worker paths require authentication before MVC 404")
+  void publicMatchers_whenRemovedDiskFeaturesRequested_rejectsApiAndWorkerPaths() throws Exception {
+    var diskFeatures = request("GET", "/api/disk-features");
+    var musicAccess = request("GET", "/api/music/2026-07-28/access");
+    var sharedEntries = request("GET", "/api/shared-folder/2026-07-17/entries");
     var worker = request("GET", "/shared-folder-auth-sw.js");
-    worker.setQueryString("cache=1");
-    var post = request("POST", "/shared-folder-auth-sw.js");
-    var extra = request("GET", "/shared-folder-auth-sw.js/extra");
-    var sourceMap = request("GET", "/shared-folder-auth-sw.js.map");
-    var sharedFolderApi = request("GET", "/api/shared-folder/2026-07-17/entries");
 
-    assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(worker)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(post)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(extra)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(sourceMap)));
-    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(sharedFolderApi)));
+    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(diskFeatures)));
+    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(musicAccess)));
+    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(sharedEntries)));
+    assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(worker)));
   }
 
   @Test

@@ -2,8 +2,6 @@ package dev.christopherbell.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.withSettings;
@@ -24,25 +22,6 @@ import dev.christopherbell.location.zip.MongoZipCoordinateImportStateRepository;
 import dev.christopherbell.location.zip.MongoZipCoordinateRepository;
 import dev.christopherbell.location.zip.ZipCoordinateImportStateRepository;
 import dev.christopherbell.location.zip.ZipCoordinateRepository;
-import dev.christopherbell.sharedfolder.audit.MongoSharedFolderAuditRepository;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditEvent;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRepository;
-import dev.christopherbell.sharedfolder.media.MediaJob;
-import dev.christopherbell.sharedfolder.media.MediaJobRepository;
-import dev.christopherbell.sharedfolder.media.MongoMediaJobRepository;
-import dev.christopherbell.sharedfolder.radio.MongoSharedFolderRadioRepository;
-import dev.christopherbell.sharedfolder.radio.SharedFolderRadioDocument;
-import dev.christopherbell.sharedfolder.radio.SharedFolderRadioRepository;
-import dev.christopherbell.sharedfolder.recycle.MongoSharedFolderRecycleRepository;
-import dev.christopherbell.sharedfolder.recycle.SharedFolderRecycleItem;
-import dev.christopherbell.sharedfolder.recycle.SharedFolderRecycleRepository;
-import dev.christopherbell.sharedfolder.service.MongoSharedFolderMutationRecoveryRepository;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecovery;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecoveryRepository;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecoveryState;
-import dev.christopherbell.sharedfolder.upload.MongoSharedFolderUploadSessionRepository;
-import dev.christopherbell.sharedfolder.upload.SharedFolderUploadSession;
-import dev.christopherbell.sharedfolder.upload.SharedFolderUploadSessionRepository;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -58,9 +37,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.Invocation;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -80,66 +57,8 @@ class RemainingDomainRepositoryPortContractTest {
       ZipCoordinateRepository.saveAll(Iterable) => save(entity:ZipCoordinate#first) && save(entity:ZipCoordinate#second)
       ZipCoordinateImportStateRepository.findById(String) => findById(value)
       ZipCoordinateImportStateRepository.save(ZipCoordinateImportState) => save(entity:ZipCoordinateImportState)
-      SharedFolderAuditRepository.save(SharedFolderAuditEvent) => save(entity:SharedFolderAuditEvent)
-      SharedFolderAuditRepository.deleteExpired(Instant,int) => find(query=Document{{expiresAt=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{}};skip=0;limit=0, page=0/1;offset=0;sort=expiresAt: ASC,id: ASC) && remove(query=Document{{id=null, expiresAt=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{}};skip=0;limit=0) && remove(query=Document{{id=null, expiresAt=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{}};skip=0;limit=0)
-      SharedFolderAuditRepository.search(String,String,String,String,Instant,Instant,int) => find(query=Document{{$and=[Document{{accountId=value}}, Document{{action=value}}, Document{{outcome=value}}, Document{{relativePath=value}}, Document{{occurredAt=Document{{$gte=2026-08-11T00:00:00Z, $lte=2026-08-11T00:00:00Z}}}}]}};sort=Document{{}};skip=0;limit=0, page=0/1;offset=0;sort=occurredAt: DESC)
-      MediaJobRepository.cancelActive(String,String,Instant,Instant) => updateFirst(query=Document{{id=value, ownerId=value, status=Document{{$in=[QUEUED, INSPECTING, TRANSCODING, BUFFERING]}}}};sort=Document{{}};skip=0;limit=0, update=Document{{$set=Document{{status=CANCELED, updatedAt=2026-08-11T00:00:00Z, cleanupAfter=2026-08-11T00:00:00Z, artifactsCleaned=false, descriptorPublished=false}}, $unset=Document{{activeCacheKey=1, deleteAt=1}}}})
-      MediaJobRepository.countByOwnerIdAndStatusIn(String,Collection) => count(query=Document{{ownerId=value, status=Document{{$in=[QUEUED, INSPECTING]}}}};sort=Document{{}};skip=0;limit=0)
-      MediaJobRepository.countByStatusIn(Collection) => count(query=Document{{status=Document{{$in=[QUEUED, INSPECTING]}}}};sort=Document{{}};skip=0;limit=0)
-      MediaJobRepository.deleteById(String) => remove(query=Document{{id=value}};sort=Document{{}};skip=0;limit=0)
-      MediaJobRepository.findById(String) => findById(value)
-      MediaJobRepository.findByOwnerIdOrderByIdAsc(String,Pageable) => find(query=Document{{ownerId=value}};sort=Document{{id=1}};skip=0;limit=11, page=unpaged)
-      MediaJobRepository.findByStatusIn(Collection) => find(query=Document{{status=Document{{$in=[QUEUED, INSPECTING]}}}};sort=Document{{}};skip=0;limit=0, page=unpaged)
-      MediaJobRepository.findByStatusInAndCleanupAfterLessThanEqualAndArtifactsCleanedFalseOrderByCleanupAfterAscIdAsc(Collection,Instant,Pageable) => find(query=Document{{status=Document{{$in=[QUEUED, INSPECTING]}}, cleanupAfter=Document{{$lte=2026-08-11T00:00:00Z}}, artifactsCleaned=false}};sort=Document{{cleanupAfter=1, id=1}};skip=0;limit=11, page=unpaged)
-      MediaJobRepository.findByStatusOrderByLastAccessedAtAscIdAsc(MediaJobStatus,Pageable) => find(query=Document{{status=QUEUED}};sort=Document{{lastAccessedAt=1, id=1}};skip=0;limit=11, page=unpaged)
-      MediaJobRepository.findFirstByCacheKeyAndStatusInOrderByCreatedAtAsc(String,Collection) => findOne(query=Document{{cacheKey=value, status=Document{{$in=[QUEUED, INSPECTING]}}}};sort=Document{{createdAt=1}};skip=0;limit=1)
-      MediaJobRepository.findFirstByCacheKeyAndStatusOrderByUpdatedAtDesc(String,MediaJobStatus) => findOne(query=Document{{cacheKey=value, status=QUEUED}};sort=Document{{updatedAt=-1}};skip=0;limit=1)
-      MediaJobRepository.findFirstByDescriptorPublishedTrueAndStatusInOrderByCreatedAtAsc(Collection) => findOne(query=Document{{descriptorPublished=true, status=Document{{$in=[QUEUED, INSPECTING]}}}};sort=Document{{createdAt=1}};skip=0;limit=1)
-      MediaJobRepository.findFirstByStatusAndDescriptorPublishedFalseOrderByCreatedAtAsc(MediaJobStatus) => findOne(query=Document{{status=QUEUED, descriptorPublished=false}};sort=Document{{createdAt=1}};skip=0;limit=1)
-      MediaJobRepository.save(MediaJob) => save(entity:MediaJob)
-      SharedFolderRadioRepository.findById(String) => findById(value)
-      SharedFolderRadioRepository.save(SharedFolderRadioDocument) => save(entity:SharedFolderRadioDocument)
-      SharedFolderRecycleRepository.deleteById(String) => remove(query=Document{{id=value}};sort=Document{{}};skip=0;limit=0)
-      SharedFolderRecycleRepository.findById(String) => findById(value)
-      SharedFolderRecycleRepository.findByStateAndExpiresAtBeforeAndRetryAfterLessThanEqualOrderByExpiresAtAscIdAsc(SharedFolderRecycleState,Instant,Instant,Pageable) => find(query=Document{{state=PREPARING, expiresAt=Document{{$lt=2026-08-11T00:00:00Z}}, retryAfter=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{expiresAt=1, id=1}};skip=0;limit=0, page=0/10;offset=0;sort=UNSORTED)
-      SharedFolderRecycleRepository.findByStateInAndRetryAfterLessThanEqualOrderByDeletedAtAscIdAsc(List,Instant,Pageable) => find(query=Document{{state=Document{{$in=[PREPARING, RECYCLED]}}, retryAfter=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{deletedAt=1, id=1}};skip=0;limit=0, page=0/10;offset=0;sort=UNSORTED)
-      SharedFolderRecycleRepository.findByStateOrderByDeletedAtDescIdDesc(SharedFolderRecycleState,Pageable) => find(query=Document{{state=PREPARING}};sort=Document{{deletedAt=-1, id=-1}};skip=0;limit=11, page=unpaged)
-      SharedFolderRecycleRepository.save(SharedFolderRecycleItem) => save(entity:SharedFolderRecycleItem)
-      SharedFolderMutationRecoveryRepository.acquireOperationLease(String,String,SharedFolderMutationRecoveryState,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, operationLeaseToken=null, state=PREPARED, operationLeaseExpiresAt=null}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderMutationRecoveryRepository.claimExpiredOperationLease(String,String,SharedFolderMutationRecoveryState,String,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, operationLeaseToken=value, state=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderMutationRecoveryRepository.deleteById(String) => remove(query=Document{{id=value}};sort=Document{{}};skip=0;limit=0)
-      SharedFolderMutationRecoveryRepository.findById(String) => findById(value)
-      SharedFolderMutationRecoveryRepository.findTop100ByOrderByUpdatedAtAsc() => find(query=Document{{}};sort=Document{{}};skip=0;limit=0, page=0/100;offset=0;sort=updatedAt: ASC)
-      SharedFolderMutationRecoveryRepository.findTop100ByOwnerIdOrderByUpdatedAtAsc(String) => find(query=Document{{ownerId=value}};sort=Document{{}};skip=0;limit=0, page=0/100;offset=0;sort=updatedAt: ASC)
-      SharedFolderMutationRecoveryRepository.renewOperationLease(String,String,SharedFolderMutationRecoveryState,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, operationLeaseToken=value, state=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderMutationRecoveryRepository.save(SharedFolderMutationRecovery) => save(entity:SharedFolderMutationRecovery)
-      SharedFolderUploadSessionRepository.acquireAppendLease(String,String,long,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=APPENDING, appendLeaseToken=null, appendOffset=1, appendLeaseExpiresAt=null}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.acquireFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=FINALIZING, finalizationLeaseToken=null, finalizationState=PREPARED, finalizationLeaseExpiresAt=null}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.claimExpiredAppendLease(String,String,long,String,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=APPENDING, appendLeaseToken=value, appendOffset=1}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.claimExpiredFinalizationLease(String,String,SharedFolderUploadFinalizationState,String,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=FINALIZING, finalizationLeaseToken=value, finalizationState=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.countByOwnerIdAndStateIn(String,Collection) => count(query=Document{{ownerId=value, state=Document{{$in=[ACTIVE, APPENDING]}}}};sort=Document{{}};skip=0;limit=0)
-      SharedFolderUploadSessionRepository.deferExpiredMaintenance(String,int,Instant,int,Instant) => updateFirst(query=Document{{id=value, state=EXPIRED, $and=[Document{{$or=[Document{{maintenanceAttempts=1}}, Document{{maintenanceAttempts=Document{{$exists=false}}}}]}}]}};sort=Document{{}};skip=0;limit=0, update=Document{{$set=Document{{maintenanceRetryAt=2026-08-11T00:00:00Z, maintenanceAttempts=1, updatedAt=2026-08-11T00:00:00Z}}}})
-      SharedFolderUploadSessionRepository.deleteById(String) => remove(query=Document{{id=value}};sort=Document{{}};skip=0;limit=0)
-      SharedFolderUploadSessionRepository.expireActive(String,Instant,Instant) => updateFirst(query=Document{{id=value, state=ACTIVE, expiresAt=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{}};skip=0;limit=0, update=Document{{$set=Document{{state=EXPIRED, maintenanceRetryAt=2026-08-11T00:00:00Z, maintenanceAttempts=0, updatedAt=2026-08-11T00:00:00Z}}}})
-      SharedFolderUploadSessionRepository.findById(String) => findById(value)
-      SharedFolderUploadSessionRepository.findByOwnerIdOrderByIdAsc(String,Pageable) => find(query=Document{{ownerId=value}};sort=Document{{id=1}};skip=0;limit=11, page=unpaged)
-      SharedFolderUploadSessionRepository.findDueForMaintenance(Instant,Pageable) => find(query=Document{{$or=[Document{{state=ACTIVE, expiresAt=Document{{$lte=2026-08-11T00:00:00Z}}}}, Document{{state=EXPIRED, $and=[Document{{$or=[Document{{maintenanceRetryAt=Document{{$lte=2026-08-11T00:00:00Z}}}}, Document{{maintenanceRetryAt=null}}]}}]}}]}};sort=Document{{}};skip=0;limit=11, page=unpaged)
-      SharedFolderUploadSessionRepository.relinquishAppendLease(String,String,long) => findAndUpdateDatabaseLease(query=Document{{id=value, state=APPENDING, appendLeaseToken=value, appendOffset=1}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.relinquishFinalizationLease(String,String,SharedFolderUploadFinalizationState) => findAndUpdateDatabaseLease(query=Document{{id=value, state=FINALIZING, finalizationLeaseToken=value, finalizationState=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.renewAppendLease(String,String,long,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=APPENDING, appendLeaseToken=value, appendOffset=1}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.renewFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=FINALIZING, finalizationLeaseToken=value, finalizationState=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
-      SharedFolderUploadSessionRepository.save(SharedFolderUploadSession) => save(entity:SharedFolderUploadSession)
       """);
-  private static final Map<String, List<String>> EMPTY_COLLECTION_INVOCATIONS = parseContracts("""
-      MediaJobRepository.countByOwnerIdAndStatusIn(String,Collection) => count(query=Document{{ownerId=value, status=Document{{$in=[]}}}};sort=Document{{}};skip=0;limit=0)
-      MediaJobRepository.countByStatusIn(Collection) => count(query=Document{{status=Document{{$in=[]}}}};sort=Document{{}};skip=0;limit=0)
-      MediaJobRepository.findByStatusIn(Collection) => find(query=Document{{status=Document{{$in=[]}}}};sort=Document{{}};skip=0;limit=0, page=unpaged)
-      MediaJobRepository.findByStatusInAndCleanupAfterLessThanEqualAndArtifactsCleanedFalseOrderByCleanupAfterAscIdAsc(Collection,Instant,Pageable) => find(query=Document{{status=Document{{$in=[]}}, cleanupAfter=Document{{$lte=2026-08-11T00:00:00Z}}, artifactsCleaned=false}};sort=Document{{cleanupAfter=1, id=1}};skip=0;limit=11, page=unpaged)
-      MediaJobRepository.findFirstByCacheKeyAndStatusInOrderByCreatedAtAsc(String,Collection) => findOne(query=Document{{cacheKey=value, status=Document{{$in=[]}}}};sort=Document{{createdAt=1}};skip=0;limit=1)
-      MediaJobRepository.findFirstByDescriptorPublishedTrueAndStatusInOrderByCreatedAtAsc(Collection) => findOne(query=Document{{descriptorPublished=true, status=Document{{$in=[]}}}};sort=Document{{createdAt=1}};skip=0;limit=1)
-      SharedFolderRecycleRepository.findByStateInAndRetryAfterLessThanEqualOrderByDeletedAtAscIdAsc(List,Instant,Pageable) => find(query=Document{{state=Document{{$in=[]}}, retryAfter=Document{{$lte=2026-08-11T00:00:00Z}}}};sort=Document{{deletedAt=1, id=1}};skip=0;limit=0, page=0/10;offset=0;sort=UNSORTED)
-      SharedFolderUploadSessionRepository.countByOwnerIdAndStateIn(String,Collection) => count(query=Document{{ownerId=value, state=Document{{$in=[]}}}};sort=Document{{}};skip=0;limit=0)
-      """);
+  private static final Map<String, List<String>> EMPTY_COLLECTION_INVOCATIONS = Map.of();
 
   private static final List<AdapterDefinition> ADAPTERS = List.of(
       adapter(CanesBoxPriceSnapshotRepository.class, MongoCanesBoxPriceSnapshotRepository.class,
@@ -151,56 +70,11 @@ class RemainingDomainRepositoryPortContractTest {
           "findById(String)", "saveAll(Iterable)"),
       adapter(ZipCoordinateImportStateRepository.class,
           MongoZipCoordinateImportStateRepository.class, ZipCoordinateImportState.class,
-          "findById(String)", "save(ZipCoordinateImportState)"),
-      adapter(SharedFolderAuditRepository.class, MongoSharedFolderAuditRepository.class,
-          SharedFolderAuditEvent.class, "deleteExpired(Instant,int)", "save(SharedFolderAuditEvent)",
-          "search(String,String,String,String,Instant,Instant,int)"),
-      adapter(MediaJobRepository.class, MongoMediaJobRepository.class, MediaJob.class,
-          "cancelActive(String,String,Instant,Instant)", "countByOwnerIdAndStatusIn(String,Collection)",
-          "countByStatusIn(Collection)", "deleteById(String)", "findById(String)",
-          "findByOwnerIdOrderByIdAsc(String,Pageable)", "findByStatusIn(Collection)",
-          "findByStatusInAndCleanupAfterLessThanEqualAndArtifactsCleanedFalseOrderByCleanupAfterAscIdAsc(Collection,Instant,Pageable)",
-          "findByStatusOrderByLastAccessedAtAscIdAsc(MediaJobStatus,Pageable)",
-          "findFirstByCacheKeyAndStatusInOrderByCreatedAtAsc(String,Collection)",
-          "findFirstByCacheKeyAndStatusOrderByUpdatedAtDesc(String,MediaJobStatus)",
-          "findFirstByDescriptorPublishedTrueAndStatusInOrderByCreatedAtAsc(Collection)",
-          "findFirstByStatusAndDescriptorPublishedFalseOrderByCreatedAtAsc(MediaJobStatus)",
-          "save(MediaJob)"),
-      adapter(SharedFolderRadioRepository.class, MongoSharedFolderRadioRepository.class,
-          SharedFolderRadioDocument.class, "findById(String)", "save(SharedFolderRadioDocument)"),
-      adapter(SharedFolderRecycleRepository.class, MongoSharedFolderRecycleRepository.class,
-          SharedFolderRecycleItem.class, "deleteById(String)", "findById(String)",
-          "findByStateAndExpiresAtBeforeAndRetryAfterLessThanEqualOrderByExpiresAtAscIdAsc(SharedFolderRecycleState,Instant,Instant,Pageable)",
-          "findByStateInAndRetryAfterLessThanEqualOrderByDeletedAtAscIdAsc(List,Instant,Pageable)",
-          "findByStateOrderByDeletedAtDescIdDesc(SharedFolderRecycleState,Pageable)",
-          "save(SharedFolderRecycleItem)"),
-      adapter(SharedFolderMutationRecoveryRepository.class,
-          MongoSharedFolderMutationRecoveryRepository.class, SharedFolderMutationRecovery.class,
-          "acquireOperationLease(String,String,SharedFolderMutationRecoveryState,Duration)",
-          "claimExpiredOperationLease(String,String,SharedFolderMutationRecoveryState,String,Duration)",
-          "deleteById(String)", "findById(String)", "findTop100ByOrderByUpdatedAtAsc()",
-          "findTop100ByOwnerIdOrderByUpdatedAtAsc(String)",
-          "renewOperationLease(String,String,SharedFolderMutationRecoveryState,Duration)",
-          "save(SharedFolderMutationRecovery)"),
-      adapter(SharedFolderUploadSessionRepository.class,
-          MongoSharedFolderUploadSessionRepository.class, SharedFolderUploadSession.class,
-          "acquireAppendLease(String,String,long,Duration)",
-          "acquireFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration)",
-          "claimExpiredAppendLease(String,String,long,String,Duration)",
-          "claimExpiredFinalizationLease(String,String,SharedFolderUploadFinalizationState,String,Duration)",
-          "countByOwnerIdAndStateIn(String,Collection)",
-          "deferExpiredMaintenance(String,int,Instant,int,Instant)", "deleteById(String)",
-          "expireActive(String,Instant,Instant)", "findById(String)",
-          "findByOwnerIdOrderByIdAsc(String,Pageable)", "findDueForMaintenance(Instant,Pageable)",
-          "relinquishAppendLease(String,String,long)",
-          "relinquishFinalizationLease(String,String,SharedFolderUploadFinalizationState)",
-          "renewAppendLease(String,String,long,Duration)",
-          "renewFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration)",
-          "save(SharedFolderUploadSession)"));
+          "findById(String)", "save(ZipCoordinateImportState)"));
 
   @Test
   void everyRemainingPortHasExactlyOneExplicitKindScopedAdapterAndFrozenInventory() {
-    assertThat(ADAPTERS).hasSize(9);
+    assertThat(ADAPTERS).hasSize(3);
     ADAPTERS.forEach(definition -> {
       assertThat(definition.port().isInterface()).isTrue();
       assertThat(definition.adapter().getInterfaces()).contains(definition.port());
@@ -295,7 +169,7 @@ class RemainingDomainRepositoryPortContractTest {
             })
             .map(method -> new BulkMethod(definition, method)))
         .toList();
-    assertThat(lookups).hasSize(27);
+    assertThat(lookups).hasSize(6);
 
     for (var item : lookups) {
       var operations = operationsMock(List.of());
@@ -371,28 +245,6 @@ class RemainingDomainRepositoryPortContractTest {
         .isSameAs(malformed)
         .hasMessage("Mongo domain document is malformed.")
         .hasMessageNotContaining("sensitive-id");
-
-    var deleteOperations = typedOperations(MediaJob.class);
-    var rootCause = new IllegalStateException("socket closed");
-    var infrastructure = new DataAccessResourceFailureException("Mongo unavailable", rootCause);
-    when(deleteOperations.remove(any(Query.class))).thenThrow(infrastructure);
-    var thrown = catchThrowable(() -> new MongoMediaJobRepository(
-        factory(MediaJob.class, deleteOperations)).deleteById("job-a"));
-    assertThat(thrown).isSameAs(infrastructure);
-    assertThat(thrown.getCause()).isSameAs(rootCause);
-
-    var mutationOperations = typedOperations(SharedFolderMutationRecovery.class);
-    var stale = new OptimisticLockingFailureException(
-        "Mongo domain document was changed by another writer.");
-    when(mutationOperations.findAndUpdateDatabaseLease(
-        any(Query.class), any(MongoDatabaseLeaseMutation.class)))
-        .thenThrow(stale);
-    assertThatThrownBy(() -> new MongoSharedFolderMutationRecoveryRepository(
-        factory(SharedFolderMutationRecovery.class, mutationOperations))
-        .renewOperationLease("recovery-a", "owner-a",
-            SharedFolderMutationRecoveryState.PREPARED,
-            Duration.ofMinutes(1)))
-        .isSameAs(stale);
   }
 
   private static void assertStaleMutationIsReportedAsNoMatch(
@@ -576,16 +428,6 @@ class RemainingDomainRepositoryPortContractTest {
     var value = mock(type, withSettings().name(label));
     if (value instanceof ZipCoordinate coordinate) {
       when(coordinate.getZipCode()).thenReturn(label.equals("second") ? "75002" : "75001");
-    }
-    if (value instanceof SharedFolderMutationRecovery recovery) {
-      when(recovery.getOperationLeaseExpiresAt())
-          .thenReturn(Instant.parse("2026-08-11T00:01:00Z"));
-    }
-    if (value instanceof SharedFolderUploadSession upload) {
-      when(upload.getAppendLeaseExpiresAt())
-          .thenReturn(Instant.parse("2026-08-11T00:01:00Z"));
-      when(upload.getFinalizationLeaseExpiresAt())
-          .thenReturn(Instant.parse("2026-08-11T00:01:00Z"));
     }
     return value;
   }

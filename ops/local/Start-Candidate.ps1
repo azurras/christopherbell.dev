@@ -8,12 +8,10 @@ Starts mongod on an OS-selected loopback port with a fresh data directory, then 
 website\build\libs\website.jar with exactly profile test, database test, a fresh JWT secret and
 a short JDK socket directory. With -WithTestAdministrator it also generates a username, email and
 random password for the test-profile ADMIN account, passes them only to the candidate, and writes
-them to test-administrator.json inside the disposable MongoDB root, never to the console. With
--EnableSharedFolder it enables the shared folder with its shared and system roots inside that same
-disposable root and a 1GB free-space floor. Waits for readiness and writes a JSON state file that
-Stop-Candidate.ps1 uses to stop and clean up only what this script created. The candidate's
-settings never leak into the caller's environment. Build the jar first with
-.\ops\local\Invoke-Gradle.ps1 :website:bootJar.
+them to test-administrator.json inside the disposable MongoDB root, never to the console. Waits for
+readiness and writes a JSON state file that Stop-Candidate.ps1 uses to stop and clean up only what
+this script created. The candidate's settings never leak into the caller's environment. Build the
+jar first with .\ops\local\Invoke-Gradle.ps1 :website:bootJar.
 
 .EXAMPLE
 .\ops\local\Start-Candidate.ps1 -StateFile $env:TEMP\candidate.json
@@ -24,11 +22,6 @@ param(
     [string]$MongodPath,
     [switch]$EnableFederationDiscovery,
     [switch]$WithTestAdministrator,
-    [switch]$EnableSharedFolder,
-    [switch]$EnableMusic,
-    [string]$MusicMediaToolsRoot,
-    [switch]$DisableDiskFeaturesBackend,
-    [switch]$DisableDiskFeaturesFrontend,
     [int]$ReadinessTimeoutSeconds = 180
 )
 
@@ -103,35 +96,6 @@ try {
         APP_TESTADMINISTRATOR_USERNAME = $null
         APP_TESTADMINISTRATOR_EMAIL = $null
         APP_TESTADMINISTRATOR_PASSWORD = $null
-        APP_DISK_FEATURES_BACKEND_ENABLED = [string](-not $DisableDiskFeaturesBackend)
-        APP_DISK_FEATURES_FRONTEND_ENABLED = [string](-not $DisableDiskFeaturesFrontend)
-        APP_SHARED_FOLDER_ENABLED = [string][bool]$EnableSharedFolder
-        APP_MUSIC_ENABLED = [string][bool]$EnableMusic
-        APP_SHARED_FOLDER_ROOT = Join-Path $testMongoRoot 'shared-folder\shared'
-        APP_SHARED_FOLDER_SYSTEM_ROOT = Join-Path $testMongoRoot 'shared-folder\system'
-        APP_MUSIC_ROOT = $null
-        APP_MUSIC_ARTWORK_CACHE_ROOT = $null
-        APP_MUSIC_MEDIA_TOOLS_ROOT = $null
-        APP_MUSIC_METADATA_PRIVATE_ROOT = $null
-        APP_SHAREDFOLDER_ENABLED = $null
-        APP_SHAREDFOLDER_ROOT = $null
-        APP_SHAREDFOLDER_SYSTEMROOT = $null
-        APP_SHAREDFOLDER_MINIMUMFREESPACE = $null
-    }
-    if (-not $DisableDiskFeaturesBackend -and ($EnableSharedFolder -or $EnableMusic)) {
-        $sharedRoot = $candidateEnvironment.APP_SHARED_FOLDER_ROOT
-        $systemRoot = $candidateEnvironment.APP_SHARED_FOLDER_SYSTEM_ROOT
-        New-Item -ItemType Directory -Path $sharedRoot, $systemRoot -Force | Out-Null
-        if ($EnableMusic) {
-            if (-not $MusicMediaToolsRoot) {
-                throw '-EnableMusic requires -MusicMediaToolsRoot with a published pinned tool set.'
-            }
-            $candidateEnvironment.APP_MUSIC_MEDIA_TOOLS_ROOT = (Resolve-Path -LiteralPath $MusicMediaToolsRoot).Path
-            New-Item -ItemType Directory -Path (Join-Path $sharedRoot 'Music') -Force | Out-Null
-        }
-    }
-    if ($EnableSharedFolder) {
-        $candidateEnvironment.APP_SHAREDFOLDER_MINIMUMFREESPACE = '1GB'
     }
     if ($WithTestAdministrator) {
         $administrator = [ordered]@{

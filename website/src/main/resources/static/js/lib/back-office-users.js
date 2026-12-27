@@ -49,35 +49,3 @@ export function promotedRoleForAction(action) {
   const role = String(action || '').replace(/^PROMOTE_/, '');
   return ['MOD', 'ADMIN'].includes(role) ? role : null;
 }
-
-/**
- * Resolves the Back Office checkbox state while keeping shared-folder write access dependent on
- * read access. ADMINs always retain the role-provided default and therefore cannot be edited.
- */
-export function sharedFolderPermissionState(account, change = {}) {
-  return capabilityPermissionState(
-      account, 'SHARED_FOLDER_READ', 'SHARED_FOLDER_WRITE', change);
-}
-
-/** Resolves Music checkbox state with the same write-implies-read invariant. */
-export function musicPermissionState(account, change = {}) {
-  return capabilityPermissionState(account, 'MUSIC_READ', 'MUSIC_WRITE', change);
-}
-
-function capabilityPermissionState(account, readCapability, writeCapability, change) {
-  const isAdmin = String(account?.role || '').toUpperCase() === 'ADMIN';
-  if (isAdmin) {
-    return { read: true, write: true, disabled: true };
-  }
-
-  const permissions = new Set(account?.permissions || []);
-  const currentRead = permissions.has(readCapability);
-  const currentWrite = permissions.has(writeCapability);
-  if (change.read === false) {
-    return { read: false, write: false, disabled: false };
-  }
-
-  const write = change.write ?? currentWrite;
-  const read = change.read ?? currentRead;
-  return { read: read || write, write, disabled: false };
-}

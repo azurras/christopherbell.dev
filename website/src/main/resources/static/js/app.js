@@ -9,9 +9,7 @@ import './components/nav.js';
 import './components/footer.js';
 import pubsub from './components/pubsub.js';
 import { API } from './lib/api.js';
-import { loadDiskFeatures } from './lib/disk-features.js';
 import { clearAuthState, fetchJson } from './lib/util.js';
-import { resumeSiteMediaIfPresent, stopSiteMediaPlayback } from './lib/site-media-loader.js';
 
 /** Wire core layout and global auth behavior once DOM is ready. */
 async function bootstrapApp() {
@@ -30,16 +28,10 @@ async function bootstrapApp() {
         try {
             await fetchJson(API.accounts.logout, { method: 'POST' });
         } finally {
-            await stopSiteMediaPlayback();
             clearAuthState();
             siteWindow.location.href = '/login';
         }
     });
-
-    const features = await loadDiskFeatures();
-    if (features.music || features.sharedFolder) {
-        await resumeSiteMediaIfPresent();
-    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

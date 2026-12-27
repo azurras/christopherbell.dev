@@ -30,8 +30,6 @@ public final class DomainAccountDeletionStore {
   private final KindScopedMongoOperations<?> archives;
   private final KindScopedMongoOperations<?> reports;
   private final KindScopedMongoOperations<?> adminActivities;
-  private final KindScopedMongoOperations<?> sharedAudit;
-  private final KindScopedMongoOperations<?> recycleItems;
 
   public DomainAccountDeletionStore(DomainMongoOperationsFactory factory) {
     surviveWorlds = factory.forExactKind("survive_world");
@@ -53,8 +51,6 @@ public final class DomainAccountDeletionStore {
     archives = factory.forExactKind("conversation_archive_state");
     reports = factory.forExactKind("post_report");
     adminActivities = factory.forExactKind("admin_activity");
-    sharedAudit = factory.forExactKind("audit_event");
-    recycleItems = factory.forExactKind("recycle_item");
   }
 
   public void anonymizePublicPosts(String accountId, String pseudonym, String tombstone) {
@@ -99,10 +95,6 @@ public final class DomainAccountDeletionStore {
     adminActivities.updateMulti(exact("targetId", accountId), new Update()
         .set("targetId", pseudonym).set("targetLabel", tombstone)
         .set("message", safeMessage).unset("metadata"));
-    sharedAudit.updateMulti(exact("accountId", accountId), new Update()
-        .set("accountId", pseudonym).set("relativePath", tombstone).unset("clientIp"));
-    recycleItems.updateMulti(exact("deletedByAccountId", accountId),
-        new Update().set("deletedByAccountId", pseudonym));
   }
 
   private static void remove(

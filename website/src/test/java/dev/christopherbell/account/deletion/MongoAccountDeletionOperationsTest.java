@@ -23,14 +23,12 @@ import org.springframework.data.mongodb.core.query.UpdateDefinition;
 @ExtendWith(MockitoExtension.class)
 class MongoAccountDeletionOperationsTest {
   @Mock private MongoTemplate mongo;
-  @Mock private AccountDeletionResourceCleaner resources;
   private MongoAccountDeletionOperations operations;
 
   @BeforeEach
   void setUp() {
     operations = new MongoAccountDeletionOperations(
-        DomainMongoOperationsTestFactory.create(mongo),
-        resources);
+        DomainMongoOperationsTestFactory.create(mongo));
   }
 
   @Test
@@ -96,8 +94,6 @@ class MongoAccountDeletionOperationsTest {
         .contains("editAudit", "editorAccountId", "deleted:abcdef012345");
     verify(mongo, times(2)).updateMulti(
         any(Query.class), any(UpdateDefinition.class), eq(Document.class), eq("admin_activity"));
-    verify(mongo, times(2)).updateMulti(
-        any(Query.class), any(UpdateDefinition.class), eq(Document.class), eq("shared_folder"));
   }
 
   @Test
@@ -112,7 +108,7 @@ class MongoAccountDeletionOperationsTest {
   }
 
   @Test
-  @DisplayName("Tombstone is credential-free and shared storage uses its owning cleanup boundary")
+  @DisplayName("Tombstone is credential-free and legacy shared-folder step is a safe no-op")
   void tombstoneAndSharedStorage_useSafeBoundaries() {
     when(mongo.insert(any(Document.class), eq("accounts")))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -124,7 +120,6 @@ class MongoAccountDeletionOperationsTest {
     assertThat(inserted.getValue().toString())
         .contains("deleted-user", "INACTIVE")
         .doesNotContain("passwordHash", "passwordSalt", "loginToken", "passwordResetToken");
-    verify(resources).deleteOwnedResources("account-1");
   }
 
   @Test

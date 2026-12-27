@@ -1,7 +1,6 @@
 package dev.christopherbell.account;
 
 import dev.christopherbell.account.auth.AccountAuthenticationService;
-import dev.christopherbell.account.auth.AccountSessionRevoker;
 import dev.christopherbell.account.deletion.AccountDeletionResult;
 import dev.christopherbell.account.deletion.AccountDeletionService;
 import dev.christopherbell.account.follow.AccountFollowService;
@@ -9,7 +8,6 @@ import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountLoginRequest;
 import dev.christopherbell.account.model.AccountPasswordResetConfirmRequest;
 import dev.christopherbell.account.model.AccountPasswordResetRequest;
-import dev.christopherbell.account.model.AccountPermission;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
 import dev.christopherbell.account.model.dto.AccountCreateRequest;
@@ -18,10 +16,7 @@ import dev.christopherbell.account.model.dto.AccountProfile;
 import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
-import dev.christopherbell.account.model.dto.CapabilityPairUpdate;
 import dev.christopherbell.account.model.dto.FederationConsentStatus;
-import dev.christopherbell.account.model.dto.MusicPermissionUpdate;
-import dev.christopherbell.account.model.dto.SharedFolderPermissionUpdate;
 import dev.christopherbell.account.moderation.AccountModerationService;
 import dev.christopherbell.account.passwordreset.PasswordResetService;
 import dev.christopherbell.account.profile.AccountProfileService;
@@ -34,14 +29,10 @@ import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.security.EmailSanitizer;
 import dev.christopherbell.libs.security.PasswordUtil;
 import dev.christopherbell.libs.security.UsernameSanitizer;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditRecorder;
-import dev.christopherbell.sharedfolder.security.SharedFolderAccessService;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
 import java.time.Clock;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -72,10 +63,7 @@ public class AccountService {
   private final AccountProfileService accountProfileService;
   private final AccountFollowService accountFollowService;
   private final AccountModerationService accountModerationService;
-  private final SharedFolderAuditRecorder sharedFolderAudit;
-  private final SharedFolderAccessService sharedFolderAccess;
   private final FederationConsentService federationConsent;
-  private final AccountSessionRevoker sessionRevoker;
   private final Clock clock;
   /**
    * Creates a new account.
@@ -368,121 +356,5 @@ public class AccountService {
   public AccountDetail updateAccount(AccountUpdateRequest request)
       throws InvalidRequestException, ResourceNotFoundException, ResourceExistsException {
     return accountModerationService.updateAccount(request);
-  }
-
-  /**
-   * Replaces an account's shared-folder capabilities without changing its role.
-   *
-   * @param accountId account whose capabilities are being changed
-   * @param request requested read and write state
-   * @return the saved account detail with its stored capabilities
-   * @throws InvalidRequestException if the request is malformed or enables write without read
-   * @throws ResourceNotFoundException if the account does not exist
-   */
-  public AccountDetail updateSharedFolderPermissions(
-      String accountId,
-      SharedFolderPermissionUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    return replaceCapabilities(accountId, CapabilityFamily.SHARED_FOLDER, request);
-  }
-
-  /** Replaces an account's Music capabilities while preserving unrelated capability families. */
-  public AccountDetail updateMusicPermissions(
-      String accountId,
-      MusicPermissionUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    return replaceCapabilities(accountId, CapabilityFamily.MUSIC, request);
-  }
-
-  /**
-   * Replaces one stored read and write capability pair, revokes the account's sessions when its
-   * stored capabilities change, and audits the outcome.
-   */
-  private AccountDetail replaceCapabilities(
-      String accountId,
-      CapabilityFamily family,
-      CapabilityPairUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    String auditResource = safeAuditAccountId(accountId);
-    try {
-      sharedFolderAccess.requireAdmin();
-      if (request == null || request.read() == null || request.write() == null) {
-        throw new InvalidRequestException(family.label() + " permissions are required.");
-      }
-      if (!request.read() && request.write()) {
-        throw new InvalidRequestException(family.label() + " write requires read.");
-      }
-      var account = accountRepository.findById(accountId)
-          .orElseThrow(() -> new ResourceNotFoundException("Account not found."));
-      var next = account.getPermissions() == null || account.getPermissions().isEmpty()
-          ? EnumSet.noneOf(AccountPermission.class)
-          : EnumSet.copyOf(account.getPermissions());
-      next.remove(family.read());
-      next.remove(family.write());
-      if (request.read()) {
-        next.add(family.read());
-      }
-      if (request.write()) {
-        next.add(family.write());
-      }
-      boolean permissionsChanged = !next.equals(
-          account.getPermissions() == null ? Set.of() : account.getPermissions());
-      account.setPermissions(next);
-      var persisted = accountRepository.save(account);
-      if (permissionsChanged) {
-        sessionRevoker.revokeAll(persisted.getId());
-      }
-      AccountDetail saved = accountMapper.toAccount(persisted);
-      sharedFolderAudit.recordCurrent(family.auditAction(), auditResource, null, "accepted", null);
-      return saved;
-    } catch (InvalidRequestException failure) {
-      sharedFolderAudit.recordRejectedOnce(family.auditAction(), auditResource, "invalid_request");
-      throw failure;
-    } catch (ResourceNotFoundException failure) {
-      sharedFolderAudit.recordRejectedOnce(family.auditAction(), auditResource, "not_found");
-      throw failure;
-    } catch (RuntimeException failure) {
-      sharedFolderAudit.recordFailureOnce(family.auditAction(), auditResource, failure);
-      throw failure;
-    }
-  }
-
-  private String safeAuditAccountId(String accountId) {
-    return accountId != null && accountId.length() <= 128
-        && accountId.matches("[A-Za-z0-9._-]+") ? accountId : "invalid-account";
-  }
-
-  /** One stored read and write capability pair, with the label and audit action it reports. */
-  private enum CapabilityFamily {
-    SHARED_FOLDER("Shared-folder", "PERMISSION_CHANGE",
-        AccountPermission.SHARED_FOLDER_READ, AccountPermission.SHARED_FOLDER_WRITE),
-    MUSIC("Music", "MUSIC_PERMISSION_CHANGE",
-        AccountPermission.MUSIC_READ, AccountPermission.MUSIC_WRITE);
-
-    private final String label;
-    private final String auditAction;
-    private final AccountPermission read;
-    private final AccountPermission write;
-
-    CapabilityFamily(
-        String label, String auditAction, AccountPermission read, AccountPermission write) {
-      this.label = label;
-      this.auditAction = auditAction;
-      this.read = read;
-      this.write = write;
-    }
-
-    String label() {
-      return label;
-    }
-
-    String auditAction() {
-      return auditAction;
-    }
-
-    AccountPermission read() {
-      return read;
-    }
-
-    AccountPermission write() {
-      return write;
-    }
   }
 }

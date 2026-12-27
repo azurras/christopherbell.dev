@@ -105,28 +105,6 @@
       "contains": "PASS admin "
     }
   ],
-  "Shared folder": [
-    {
-      "name": "New folder persists on reload",
-      "kind": "happy",
-      "args": [
-        "shared"
-      ],
-      "exit": 0,
-      "contains": "PASS shared "
-    }
-  ],
-  "Music": [
-    {
-      "name": "Empty library search shows zero tracks",
-      "kind": "boundary",
-      "args": [
-        "music"
-      ],
-      "exit": 0,
-      "contains": "PASS music "
-    }
-  ],
   "Survive": [
     {
       "name": "Move select with F8 and clear selection",

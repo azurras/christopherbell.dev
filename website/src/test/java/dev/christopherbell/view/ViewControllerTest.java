@@ -28,14 +28,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@TestPropertySource(properties = {
-    "app.disk-features.backend-enabled=true", "app.disk-features.frontend-enabled=true",
-    "app.music.enabled=true", "app.shared-folder.enabled=true"
-})
 @WebMvcTest(controllers = {
     AccountViewController.class,
     ContentViewController.class,
@@ -76,7 +71,9 @@ public class ViewControllerTest {
       "/software-handoff-kit/preview",
       "/software-handoff-kit/full",
       "/software-handoff-kit/extra",
-      "/software-handoff-kit/preview/extra"
+      "/software-handoff-kit/preview/extra",
+      "/shared",
+      "/music"
   })
   void removedToolAndLegacyRoutesReturnNotFound(String path) throws Exception {
     mockMvc.perform(get(path)).andExpect(status().isNotFound());
@@ -85,7 +82,7 @@ public class ViewControllerTest {
   @ParameterizedTest
   @ValueSource(strings = {
       "/login", "/signup", "/forgot-password", "/reset-password",
-      "/profile", "/messages", "/notifications", "/report", "/shared", "/music",
+      "/profile", "/messages", "/notifications", "/report",
       "/back-office", "/void/login", "/void/signup"
   })
   void privateAuthenticationAndAdministrativeShellsRenderNoIndex(String route) throws Exception {
@@ -108,7 +105,7 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString(
             "This choice is off until you explicitly enable it. "
                 + "You can change it later from Profile.")))
-        .andExpect(content().string(containsString("Messages, Music, and Shared Folder")));
+        .andExpect(content().string(containsString("Messages are never included.")));
   }
 
   @Test
@@ -456,27 +453,6 @@ public class ViewControllerTest {
         .andExpect(content().string(not(containsString("/js/command-center.js"))))
         .andExpect(content().string(not(containsString("vehicleVinForm"))))
         .andExpect(content().string(not(containsString("blog-load"))));
-  }
-
-  @Test
-  @DisplayName("Shared folder renders only a data-free public shell")
-  public void getSharedFolderPage_rendersDataFreeShell() throws Exception {
-    mockMvc
-        .perform(get("/shared"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"shared-folder-app\"")))
-        .andExpect(content().string(containsString("/js/shared-folder.js")))
-        .andExpect(content().string(not(containsString("A:\\Shared"))));
-  }
-
-  @Test
-  @DisplayName("Music renders a public access-aware library shell")
-  public void getMusicPage_rendersAccessAwareShell() throws Exception {
-    mockMvc
-        .perform(get("/music"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"music-access\"")))
-        .andExpect(content().string(containsString("/js/music.js")));
   }
 
   @Test

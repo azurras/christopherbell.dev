@@ -10,12 +10,6 @@ import com.mongodb.client.MongoClients;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsFactory;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsTestFactory;
 import dev.christopherbell.configuration.mongo.domain.MalformedDomainDocumentException;
-import dev.christopherbell.music.catalog.MongoMusicTrackRepository;
-import dev.christopherbell.music.catalog.MusicIndexStatus;
-import dev.christopherbell.music.catalog.MusicTrack;
-import dev.christopherbell.music.catalog.MusicTrackPreferences;
-import dev.christopherbell.music.metadata.MongoMusicMetadataEditRepository;
-import dev.christopherbell.music.metadata.MusicMetadataEdit;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportPreviewCounts;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportPreviewDocument;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportPreviewStore;
@@ -79,24 +73,6 @@ class MusicAndLunchMutationSafetyMongoTest {
   }
 
   @Test
-  void malformedTrackIsUnchangedWhenPreferenceUpdateIsRejected() {
-    var now = Instant.parse("2026-08-10T20:00:00Z");
-    var track = new MusicTrack(
-        "track-1", "track.mp3", "token", null, "Track", "Artist", "Artist", "Album",
-        1, 1, "Genre", 2026, 90, "mp3", "mp3", null, false, false,
-        MusicIndexStatus.READY, null, now, now, null);
-    insertMalformed("music", track);
-    var before = rawBytes("music", "music_track", "track-1");
-
-    assertThatThrownBy(() -> new MongoMusicTrackRepository(factory)
-        .updatePreferences(
-            "track-1", new MusicTrackPreferences(false, false), new MusicTrackPreferences(true, true)))
-        .isInstanceOf(MalformedDomainDocumentException.class);
-
-    assertThat(rawBytes("music", "music_track", "track-1")).isEqualTo(before);
-  }
-
-  @Test
   void malformedSessionIsUnchangedWhenJoinIsRejected() {
     var now = Instant.parse("2026-08-10T20:00:00Z");
     var session = WhatsForLunchSession.builder()
@@ -144,22 +120,6 @@ class MusicAndLunchMutationSafetyMongoTest {
         .isInstanceOf(MalformedDomainDocumentException.class);
 
     assertThat(rawBytes("whatsforlunch", "import_preview", "token-1")).isEqualTo(before);
-  }
-
-  @Test
-  void malformedMetadataEditIsUnchangedWhenDeleteIsRejected() {
-    var now = Instant.parse("2026-08-10T20:00:00Z");
-    var edit = new MusicMetadataEdit(
-        "edit-1", "track-1", "source", "backup", "hash", "old", "new", "mp3", 90,
-        "account-1", now.minusSeconds(100), now.plusSeconds(600),
-        MusicMetadataEdit.Status.APPLIED, null, null);
-    insertMalformed("music", edit);
-    var before = rawBytes("music", "music_metadata_edit", "edit-1");
-
-    assertThatThrownBy(() -> new MongoMusicMetadataEditRepository(factory).deleteById("edit-1"))
-        .isInstanceOf(MalformedDomainDocumentException.class);
-
-    assertThat(rawBytes("music", "music_metadata_edit", "edit-1")).isEqualTo(before);
   }
 
   private void insertMalformed(String collection, Object value) {

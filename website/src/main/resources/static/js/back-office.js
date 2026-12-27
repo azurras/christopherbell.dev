@@ -3,7 +3,6 @@
  */
 import { API } from './lib/api.js';
 import { confirmDialog, promptDialog } from './lib/ui-feedback.js';
-import { loadDiskFeatures } from './lib/disk-features.js';
 import { canesBoxIndexResultMarkup } from './lib/back-office-canes-box-index.js';
 import { renderAlert } from './lib/status-message.js';
 import {
@@ -11,17 +10,7 @@ import {
   parseAdminAccountPage,
   promotedRoleForAction,
   rolePromotionOptions,
-  musicPermissionState,
-  sharedFolderPermissionState,
 } from './lib/back-office-users.js';
-import {
-  createSharedRecycleActionHandler,
-  sharedAuditFilters,
-  sharedAuditMarkup,
-  sharedRecyclePagination,
-  sharedRecycleButton,
-  sharedRecycleMarkup,
-} from './lib/back-office-shared-folder.js';
 import {
   parseReportPage,
   reportFilterValue,
@@ -34,7 +23,6 @@ import {
   moderationReasonValue,
   parseActivityPage,
 } from './lib/back-office-activity.js';
-import { musicAccessAttemptMarkup } from './lib/back-office-music.js';
 import { authHeaders, fetchJson, formatWhen, isLoggedIn, sanitize } from './lib/util.js';
 
 const content = document.getElementById('backOfficeContent');
@@ -59,8 +47,6 @@ const drawerBody = document.getElementById('drawerBody');
 const drawerClose = document.getElementById('drawerClose');
 const drawerKicker = document.getElementById('drawerKicker');
 const drawerTitle = document.getElementById('drawerTitle');
-const sharedFolderPermissionsTemplate = document.getElementById('sharedFolderPermissionsTemplate');
-const musicPermissionsTemplate = document.getElementById('musicPermissionsTemplate');
 const wflOperationStatus = document.getElementById('wflOperationStatus');
 const wflInventoryFilters = document.getElementById('wflInventoryFilters');
 const wflInventory = document.getElementById('wflInventory');
@@ -68,37 +54,7 @@ const wflInventoryMore = document.getElementById('wflInventoryMore');
 const canesBoxIndexOperationStatus = document.getElementById('canesBoxIndexOperationStatus');
 const canesBoxManualPriceForm = document.getElementById('canesBoxManualPriceForm');
 const locationOperationStatus = document.getElementById('locationOperationStatus');
-const sharedAuditForm = document.getElementById('sharedAuditFilters');
-const sharedAuditList = document.getElementById('sharedAuditList');
-const sharedRecycleList = document.getElementById('sharedRecycleList');
-const sharedRecyclePrevious = document.getElementById('sharedRecyclePrevious');
-const sharedRecycleNext = document.getElementById('sharedRecycleNext');
-const sharedRecyclePage = document.getElementById('sharedRecyclePage');
-const musicAccessAuditList = document.getElementById('musicAccessAuditList');
 
-/** The account capability pairs edited from the user drawer. */
-const CAPABILITY_FAMILIES = Object.freeze({
-  sharedFolder: Object.freeze({
-    hostId: 'sharedFolderPermissions',
-    template: sharedFolderPermissionsTemplate,
-    dataAttribute: 'shared-folder-permission',
-    datasetKey: 'sharedFolderPermission',
-    stateOf: sharedFolderPermissionState,
-    updateUrl: API.accounts.updateSharedFolderPermissions,
-    failureMessage: 'Failed to update shared-folder permissions.',
-  }),
-  music: Object.freeze({
-    hostId: 'musicPermissions',
-    template: musicPermissionsTemplate,
-    dataAttribute: 'music-permission',
-    datasetKey: 'musicPermission',
-    stateOf: musicPermissionState,
-    updateUrl: API.accounts.updateMusicPermissions,
-    failureMessage: 'Failed to update Music permissions.',
-  }),
-});
-
-let diskFeatures = {};
 let accounts = [];
 let accountQuery = {
   page: 0,
@@ -145,10 +101,6 @@ let restaurantInventoryQuery = { name: '', city: '', state: '', cursor: '', size
 let restaurantInventoryNextCursor = '';
 let restaurantInventoryTotal = 0;
 let duplicatePreviewCursor = '';
-let sharedAuditEvents = [];
-let sharedRecycleItems = [];
-let sharedRecyclePageNumber = 0;
-let sharedRecycleHasNext = false;
 
 function showAlert(message) {
   renderAlert(alertBox, message);
@@ -165,9 +117,6 @@ function setLoading() {
   renderOperationResult(wflOperationStatus, 'Restaurant counts have not been loaded yet.');
   renderOperationResult(canesBoxIndexOperationStatus, 'Raising Canes Box Index has not been pulled in this session.');
   renderOperationResult(locationOperationStatus, 'Census ZIP coordinates have not been imported in this session.');
-  renderState(sharedAuditList, 'Loading shared-folder audit…');
-  renderState(sharedRecycleList, 'Loading recycle items…');
-  renderState(musicAccessAuditList, 'Loading denied Music access…');
 }
 
 function renderState(container, message) {
@@ -512,14 +461,6 @@ function openDrawer(type, id) {
       ? `${item.reason || 'Report'}`
       : `@${item.username || 'user'}`;
   drawerBody.innerHTML = type === 'report' ? reportDetails(item) : userDetails(item);
-  if (type === 'user') {
-    if (diskFeatures.sharedFolder) {
-      renderCapabilityPermissions(item, CAPABILITY_FAMILIES.sharedFolder);
-    }
-    if (diskFeatures.music) {
-      renderCapabilityPermissions(item, CAPABILITY_FAMILIES.music);
-    }
-  }
   drawer.classList.remove('d-none');
   drawer.setAttribute('aria-hidden', 'false');
 }
@@ -577,33 +518,12 @@ function userDetails(account) {
       ${detailRow('Updated', account.lastUpdatedOn ? formatWhen(account.lastUpdatedOn) : '—')}
       ${detailRow('ID', account.id)}
     </div>
-    <div id="sharedFolderPermissions"></div>
-    <div id="musicPermissions"></div>
     <div class="detail-section">
       ${userActionSelect(account)}
       <button type="button" class="btn btn-outline-secondary btn-sm" data-user-posts="${sanitize(account.id || '')}">Load User Posts</button>
       <div id="drawerUserPosts" class="operation-result">Posts have not been loaded.</div>
     </div>
   `;
-}
-
-function renderCapabilityPermissions(account, family) {
-  const host = document.getElementById(family.hostId);
-  if (!host || !family.template) {
-    return;
-  }
-
-  const state = family.stateOf(account);
-  const fragment = family.template.content.cloneNode(true);
-  const read = fragment.querySelector(`[data-${family.dataAttribute}="read"]`);
-  const write = fragment.querySelector(`[data-${family.dataAttribute}="write"]`);
-  [read, write].forEach(input => {
-    input.dataset.account = account.id || '';
-    input.disabled = state.disabled;
-  });
-  read.checked = state.read;
-  write.checked = state.write;
-  host.replaceChildren(fragment);
 }
 
 async function resolveReport(reportId, resolution, reason) {
@@ -619,14 +539,6 @@ async function updateAccount(accountId, patch) {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify({ id: accountId, ...patch }),
-  });
-}
-
-async function updateCapabilityPermissions(family, accountId, { read, write }) {
-  return fetchJson(family.updateUrl(accountId), {
-    method: 'PATCH',
-    headers: authHeaders(),
-    body: JSON.stringify({ read, write }),
   });
 }
 
@@ -647,16 +559,6 @@ async function refreshDashboard() {
   renderUserNavigation();
   renderActivity();
   renderActivityNavigation();
-  try {
-    await refreshSharedAdministration();
-  } catch (error) {
-    if (error?.status === 401 || error?.status === 403) {
-      throw error;
-    }
-    renderState(sharedAuditList, 'Shared-folder audit is temporarily unavailable.');
-    renderState(sharedRecycleList, 'Recycle administration is temporarily unavailable.');
-    showAlert(error?.message || 'Shared-folder administration is temporarily unavailable.');
-  }
 }
 
 async function refreshReports() {
@@ -685,66 +587,6 @@ async function refreshAccounts() {
   renderUsers();
   renderUserNavigation();
 }
-
-async function refreshSharedAdministration(filters = sharedAuditFilters(sharedAuditForm)) {
-  const { sharedFolder, music } = await loadDiskFeatures();
-  if (!sharedFolder && !music) {
-    return;
-  }
-  const [auditEvents, recyclePage, musicAttempts] = await Promise.all([
-    sharedFolder && fetchJson(API.sharedFolder.admin.audit(filters), { headers: authHeaders() }),
-    sharedFolder && fetchJson(API.sharedFolder.admin.recycle(sharedRecyclePageNumber), { headers: authHeaders() }),
-    music && fetchJson(API.music.admin.accessAttempts(), { headers: authHeaders() })
-        .catch(error => ({ error })),
-  ]);
-  sharedAuditEvents = auditEvents || [];
-  sharedRecycleItems = Array.isArray(recyclePage?.items) ? recyclePage.items : [];
-  sharedRecycleHasNext = recyclePage?.hasNext === true;
-  if (Number.isInteger(recyclePage?.page) && recyclePage.page >= 0) {
-    sharedRecyclePageNumber = recyclePage.page;
-  }
-  sharedAuditList.innerHTML = sharedAuditMarkup(sharedAuditEvents || []);
-  sharedRecycleList.innerHTML = sharedRecycleMarkup(sharedRecycleItems || []);
-  if (musicAttempts?.error) {
-    if ([401, 403].includes(musicAttempts.error.status)) {
-      throw musicAttempts.error;
-    }
-    renderState(musicAccessAuditList, 'Denied Music access is temporarily unavailable.');
-  } else {
-    musicAccessAuditList.innerHTML = musicAccessAttemptMarkup(musicAttempts || []);
-  }
-  const pagination = sharedRecyclePagination(sharedRecyclePageNumber, sharedRecycleHasNext);
-  if (sharedRecyclePage) {
-    sharedRecyclePage.textContent = pagination.label;
-  }
-  if (sharedRecyclePrevious) {
-    sharedRecyclePrevious.disabled = pagination.previousDisabled;
-  }
-  if (sharedRecycleNext) {
-    sharedRecycleNext.disabled = pagination.nextDisabled;
-  }
-}
-
-const handleSharedRecycleAction = createSharedRecycleActionHandler({
-  api: API.sharedFolder.admin,
-  fetchJson,
-  authHeaders,
-  refresh: refreshSharedAdministration,
-  clearAlert,
-  showAlert,
-  confirmReplace: () => confirmDialog({
-    title: 'Replace item',
-    message: 'Replace the current item at the original path?',
-    confirmLabel: 'Replace',
-    danger: true,
-  }),
-  promptPurge: id => promptDialog({
-    title: 'Permanent purge',
-    message: `Type PURGE ${id} to permanently delete this recycled item.`,
-    confirmLabel: 'Purge',
-    maxLength: 120,
-  }),
-});
 
 function wflCountsMarkup() {
   const withCoordinates = restaurants.filter(restaurant =>
@@ -1104,29 +946,6 @@ async function handleUserAction(target) {
   }
 }
 
-async function handleCapabilityPermissionChange(target, family) {
-  const accountId = target.dataset.account;
-  const permission = target.dataset[family.datasetKey];
-  const account = accounts.find(candidate => candidate.id === accountId);
-  if (!account || !permission) {
-    return;
-  }
-
-  const state = family.stateOf(account, { [permission]: target.checked });
-  const controls = drawerBody?.querySelectorAll(`[data-${family.dataAttribute}]`) || [];
-  controls.forEach(control => {
-    control.disabled = true;
-  });
-  try {
-    await updateCapabilityPermissions(family, accountId, state);
-    await refreshDashboard();
-    openDrawer('user', accountId);
-  } catch (error) {
-    showAlert(error.message || family.failureMessage);
-    renderCapabilityPermissions(account, family);
-  }
-}
-
 async function handleOperation(button) {
   const operation = button.getAttribute('data-operation');
   clearAlert();
@@ -1295,12 +1114,6 @@ function wireEvents() {
       return;
     }
 
-    const recycleButton = sharedRecycleButton(action, HTMLButtonElement);
-    if (recycleButton) {
-      void handleSharedRecycleAction(recycleButton);
-      return;
-    }
-
     const canesReviewButton = action.closest?.('[data-canes-box-review]');
     if (canesReviewButton instanceof HTMLButtonElement) {
       reviewCanesBoxMetro(canesReviewButton).catch(error => showAlert(error.message || 'Failed to review price.'));
@@ -1341,11 +1154,7 @@ function wireEvents() {
 
   document.addEventListener('change', async (event) => {
     const target = event.target;
-    if (target instanceof HTMLInputElement && target.dataset.sharedFolderPermission) {
-      await handleCapabilityPermissionChange(target, CAPABILITY_FAMILIES.sharedFolder);
-    } else if (target instanceof HTMLInputElement && target.dataset.musicPermission) {
-      await handleCapabilityPermissionChange(target, CAPABILITY_FAMILIES.music);
-    } else if (target instanceof HTMLSelectElement && target.classList.contains('report-action')) {
+    if (target instanceof HTMLSelectElement && target.classList.contains('report-action')) {
       await handleReportAction(target);
     } else if (target instanceof HTMLSelectElement && target.classList.contains('user-action')) {
       await handleUserAction(target);
@@ -1359,41 +1168,6 @@ function wireEvents() {
       await saveManualCanesBoxPrice(canesBoxManualPriceForm);
     } catch (error) {
       showAlert(error.message || 'Failed to save manual price.');
-    }
-  });
-
-  sharedAuditForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearAlert();
-    try {
-      await refreshSharedAdministration(sharedAuditFilters(sharedAuditForm));
-    } catch (error) {
-      showAlert(error.message || 'Failed to load shared-folder administration.');
-    }
-  });
-
-  sharedRecyclePrevious?.addEventListener('click', async () => {
-    if (sharedRecyclePageNumber === 0) {
-      return;
-    }
-    sharedRecyclePageNumber--;
-    try {
-      await refreshSharedAdministration();
-    } catch (error) {
-      sharedRecyclePageNumber++;
-      showAlert(error?.message || 'Failed to load the previous recycle page.');
-    }
-  });
-  sharedRecycleNext?.addEventListener('click', async () => {
-    if (!sharedRecycleHasNext) {
-      return;
-    }
-    sharedRecyclePageNumber++;
-    try {
-      await refreshSharedAdministration();
-    } catch (error) {
-      sharedRecyclePageNumber--;
-      showAlert(error?.message || 'Failed to load the next recycle page.');
     }
   });
 
@@ -1415,15 +1189,6 @@ async function gateBackOffice() {
     }
 
     localStorage.setItem('cbellRole', role);
-    diskFeatures = await loadDiskFeatures();
-    const { sharedFolder, music } = diskFeatures;
-    const mediaTab = document.getElementById('tab-shared-folder');
-    if (mediaTab) {
-      mediaTab.hidden = !sharedFolder && !music;
-    }
-    sharedAuditList?.closest('section')?.toggleAttribute('hidden', !sharedFolder);
-    sharedRecycleList?.closest('section')?.toggleAttribute('hidden', !sharedFolder);
-    musicAccessAuditList?.closest('section')?.toggleAttribute('hidden', !music);
     content?.classList.remove('d-none');
     setLoading();
     wireEvents();

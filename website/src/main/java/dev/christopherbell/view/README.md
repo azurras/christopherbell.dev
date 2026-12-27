@@ -6,7 +6,7 @@ Owns server-side routing for HTML pages.
 
 - Spring MVC routes that return Thymeleaf templates.
 - `account` serves login, signup, password reset, and Void auth pages.
-- `content` serves the home gateway (`/`), Back Office (`/back-office`), `/shared`, `/music`, and `/report`.
+- `content` serves the home gateway (`/`), Back Office (`/back-office`), and `/report`.
 - Back Office serves one data-free shell for administration. The page module verifies the administrator role before it loads private data, and private APIs enforce authorization independently.
 - `content` serves `/shared` as a public, data-free shell.
 - `tools` serves Raising Canes Box Index (`/canes-box-tracker`) and `/survive`.

@@ -41,23 +41,17 @@ const {
   toolsMenuItems
 } = await import('../../main/resources/static/js/components/nav.js');
 
-test('navigation access defaults closed and derives every capability from one account snapshot', () => {
+test('navigation access defaults closed and derives admin state from one account snapshot', () => {
   assert.deepEqual(accountNavigationAccess(null), {
     isAdmin: false,
-    hasMusicRead: false,
-    hasSharedFolderRead: false,
   });
   assert.deepEqual(accountNavigationAccess({ role: 'ADMIN', permissions: [] }), {
     isAdmin: true,
-    hasMusicRead: true,
-    hasSharedFolderRead: true,
   });
   assert.deepEqual(accountNavigationAccess({
     role: 'USER', permissions: ['MUSIC_WRITE', 'SHARED_FOLDER_READ'],
   }), {
     isAdmin: false,
-    hasMusicRead: true,
-    hasSharedFolderRead: true,
   });
 });
 
@@ -69,32 +63,25 @@ test('messages nav link sends signed-in users directly to messages', () => {
   assert.equal(messagesNavHref(true), '/messages');
 });
 
-test('Tools excludes removed tools and handoff offer', () => {
-  for (const options of [{}, { hasSharedFolderRead: true, sharedFolderEnabled: true }, { isAdmin: true }]) {
+test('Tools excludes removed tools, disk features, and handoff offer', () => {
+  for (const options of [{}, { isAdmin: true }]) {
     const items = toolsMenuItems(options);
-    for (const removed of ['/software-handoff-kit', '/site-monitor', '/vin-decoder', '/zip-coordinates']) {
+    for (const removed of [
+      '/software-handoff-kit', '/site-monitor', '/vin-decoder', '/zip-coordinates', '/music', '/shared',
+    ]) {
       assert.equal(items.some((item) => item.href === removed), false, removed);
     }
   }
 });
 
-test('Tools keeps public entries and Shared Folder effective-read gating', () => {
-  assert.equal(toolsMenuItems().some((item) => item.href === '/shared'), false);
+test('Tools keeps public entries and sorts every visible item alphabetically', () => {
   assert.deepEqual(
-    toolsMenuItems({ hasSharedFolderRead: true, sharedFolderEnabled: true }).map((item) => item.label),
-    ['Raising Canes Box Index', 'Shared Folder', 'Survive', "What's For Lunch"]
-  );
-});
-
-test('Tools gates moved destinations and sorts every visible item alphabetically', () => {
-  assert.equal(toolsMenuItems().some((item) => item.href === '/music'), false);
-  assert.deepEqual(
-    toolsMenuItems({ hasMusicRead: true, musicEnabled: true }).map((item) => item.label),
-    ['Music', 'Raising Canes Box Index', 'Survive', "What's For Lunch"]
+    toolsMenuItems().map((item) => item.label),
+    ['Raising Canes Box Index', 'Survive', "What's For Lunch"]
   );
   assert.deepEqual(
-    toolsMenuItems({ isAdmin: true, hasSharedFolderRead: true, sharedFolderEnabled: true, musicEnabled: true }).map((item) => item.label),
-    ['Back Office', 'Music', 'Raising Canes Box Index', 'Shared Folder', 'Survive', "What's For Lunch"]
+    toolsMenuItems({ isAdmin: true }).map((item) => item.label),
+    ['Back Office', 'Raising Canes Box Index', 'Survive', "What's For Lunch"]
   );
 });
 
@@ -166,10 +153,4 @@ test('hideNavPanel closes a nav panel and resets the trigger state', () => {
 
   assert.equal(classes.has('show'), false);
   assert.equal(triggerAttributes['aria-expanded'], 'false');
-});
-
-test('disk-backed navigation stays hidden even with administrator permissions', () => {
-  const tools = toolsMenuItems({ isAdmin: true, hasMusicRead: true, hasSharedFolderRead: true });
-  assert.equal(tools.some(({ href }) => ['/music', '/shared'].includes(href)), false);
-  assert.equal(tools.some(({ href }) => href === '/back-office'), true);
 });

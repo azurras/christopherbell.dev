@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 
-import dev.christopherbell.sharedfolder.recycle.SharedFolderRecycleService;
-import dev.christopherbell.sharedfolder.service.SharedFolderMutationService;
 import dev.christopherbell.whatsforlunch.restaurant.importing.RestaurantImportWorkflowService;
 import java.time.Duration;
 import java.util.stream.Stream;
@@ -19,8 +17,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 class ReadOnlyCandidateStartupTest {
   static Stream<Arguments> recoveryListeners() {
     return Stream.of(
-        Arguments.of(SharedFolderMutationService.class, "reconcileStartup"),
-        Arguments.of(SharedFolderRecycleService.class, "reconcilePending"),
         Arguments.of(RestaurantImportWorkflowService.class, "runMissedMonthlyOpenStreetMapImport"));
   }
 

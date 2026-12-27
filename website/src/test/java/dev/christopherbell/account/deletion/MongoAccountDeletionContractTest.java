@@ -29,7 +29,7 @@ class MongoAccountDeletionContractTest implements AccountDeletionParityContract 
         new MongoTemplate(client, "test"));
     accounts = new MongoAccountRepository(factory);
     jobs = new MongoAccountDeletionJobRepository(factory);
-    operations = new MongoAccountDeletionOperations(factory, accountId -> {});
+    operations = new MongoAccountDeletionOperations(factory);
   }
 
   @AfterAll

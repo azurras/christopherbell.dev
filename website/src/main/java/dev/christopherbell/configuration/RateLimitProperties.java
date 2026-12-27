@@ -65,49 +65,6 @@ public class RateLimitProperties {
         Duration.ofMinutes(1),
         List.of("GET"),
         List.of("/api/canes-box-tracker" + APIVersion.V20260604 + "/nearby/zip/**")));
-    rules.add(new Rule(
-        "shared-upload",
-        240,
-        Duration.ofMinutes(1),
-        List.of("POST", "PUT", "PATCH"),
-        List.of("/api/shared-folder" + APIVersion.V20260717 + "/uploads/**")));
-    rules.add(new Rule(
-        "shared-mutation",
-        60,
-        Duration.ofMinutes(1),
-        List.of("POST", "PUT", "PATCH", "DELETE"),
-        List.of(
-            "/api/shared-folder" + APIVersion.V20260717 + "/mutations/**",
-            "/api/shared-folder" + APIVersion.V20260717 + "/recycle/**",
-            "/api/shared-folder" + APIVersion.V20260717 + "/folders",
-            "/api/shared-folder" + APIVersion.V20260717 + "/entries",
-            "/api/shared-folder" + APIVersion.V20260717 + "/entries/**",
-            "/api/shared-folder" + APIVersion.V20260717 + "/admin/recycle/**")));
-    rules.add(new Rule(
-        "shared-transcode",
-        10,
-        Duration.ofMinutes(1),
-        List.of("POST"),
-        List.of(
-            "/api/shared-folder" + APIVersion.V20260717 + "/media/jobs",
-            "/api/shared-folder" + APIVersion.V20260717 + "/media/fallback")));
-    rules.add(new Rule(
-        "music-metadata-mutation",
-        10,
-        Duration.ofMinutes(1),
-        List.of("POST", "PATCH"),
-        List.of(
-            "/api/music" + APIVersion.V20260728 + "/tracks/*/metadata",
-            "/api/music" + APIVersion.V20260728 + "/metadata-edits/*/undo")));
-    rules.add(new Rule(
-        "music-library-mutation",
-        120,
-        Duration.ofMinutes(1),
-        List.of("POST", "PUT", "PATCH", "DELETE"),
-        List.of(
-            "/api/music" + APIVersion.V20260728 + "/library/**",
-            "/api/music" + APIVersion.V20260728 + "/queue",
-            "/api/music" + APIVersion.V20260728 + "/queue/**")));
     // At two pulses per second, twenty survivors on one network offer forty per second.
     rules.add(new Rule("survive-movement", 250, Duration.ofSeconds(5),
         List.of("POST"), List.of("/api/survive/v1/movement")));

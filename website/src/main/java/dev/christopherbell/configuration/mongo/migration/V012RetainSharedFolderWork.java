@@ -1,9 +1,6 @@
 package dev.christopherbell.configuration.mongo.migration;
 
-import dev.christopherbell.sharedfolder.api.SharedFolderMediaProperties;
-import dev.christopherbell.sharedfolder.api.SharedFolderProperties;
 import dev.christopherbell.configuration.persistence.MongoBackendComponent;
-import dev.christopherbell.sharedfolder.media.MediaJobStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,17 +24,17 @@ public final class V012RetainSharedFolderWork implements ApplicationMigration {
   private static final String RADIO = "shared_folder_radio";
   private static final List<String> TERMINAL_MEDIA = List.of(
       "FAILED", "CANCELED", "INSUFFICIENT_SPACE", "TIMED_OUT");
+  private static final Duration COMPLETED_UPLOAD_RETENTION = Duration.ofDays(7);
+  private static final Duration FAILED_CLEANUP_DELAY = Duration.ofHours(1);
+  private static final Duration CANCELED_CLEANUP_DELAY = Duration.ofMinutes(15);
+  private static final Duration INSUFFICIENT_SPACE_CLEANUP_DELAY = Duration.ofHours(1);
+  private static final Duration TIMED_OUT_CLEANUP_DELAY = Duration.ofHours(1);
   private static final String CHECKSUM =
       "20b57d9152f4ea8b78f3de3b808325d195a9a864a5ace222c66954066228396a";
 
-  private final SharedFolderProperties folders;
-  private final SharedFolderMediaProperties media;
   private final Clock clock;
 
-  public V012RetainSharedFolderWork(
-      SharedFolderProperties folders, SharedFolderMediaProperties media, Clock clock) {
-    this.folders = folders;
-    this.media = media;
+  public V012RetainSharedFolderWork(Clock clock) {
     this.clock = clock;
   }
 
@@ -85,7 +82,7 @@ public final class V012RetainSharedFolderWork implements ApplicationMigration {
           Instant completed = timestamp(document, "updatedAt", "createdAt");
           mongo.updateFirst(Query.query(Criteria.where("_id").is(document.getString("_id"))
                   .and("state").is("COMPLETED").and("deleteAt").exists(false)),
-              new Update().set("deleteAt", completed.plus(folders.completedUploadRetention())),
+              new Update().set("deleteAt", completed.plus(COMPLETED_UPLOAD_RETENTION)),
               UPLOADS);
         });
   }
@@ -95,7 +92,7 @@ public final class V012RetainSharedFolderWork implements ApplicationMigration {
         .and("artifactsCleaned").ne(true).and("cleanupAfter").exists(false), document -> {
           String status = document.getString("status");
           Instant terminalAt = timestamp(document, "updatedAt", "createdAt");
-          Duration delay = media.cleanupDelay(MediaJobStatus.valueOf(status));
+          Duration delay = cleanupDelay(status);
           mongo.updateFirst(Query.query(Criteria.where("_id").is(document.getString("_id"))
                   .and("status").is(status).and("artifactsCleaned").ne(true)
                   .and("cleanupAfter").exists(false)),
@@ -103,6 +100,17 @@ public final class V012RetainSharedFolderWork implements ApplicationMigration {
                   .set("artifactsCleaned", false).unset("deleteAt"),
               MEDIA);
         });
+  }
+
+  private static Duration cleanupDelay(String status) {
+    return switch (status) {
+      case "FAILED" -> FAILED_CLEANUP_DELAY;
+      case "CANCELED" -> CANCELED_CLEANUP_DELAY;
+      case "INSUFFICIENT_SPACE" -> INSUFFICIENT_SPACE_CLEANUP_DELAY;
+      case "TIMED_OUT" -> TIMED_OUT_CLEANUP_DELAY;
+      default -> throw new IllegalArgumentException(
+          "Unsupported terminal media job status: " + status);
+    };
   }
 
   private void resetLegacyRadioDuration(MongoTemplate mongo) {

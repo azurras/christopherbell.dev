@@ -15,15 +15,12 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
-import org.springframework.util.unit.DataSize;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Servlet filter that rejects requests exceeding a configured maximum size, with a separate
- * limit for streamed shared-folder upload chunks.
+ * Servlet filter that rejects requests exceeding a configured maximum size.
  */
 public class RequestSizeLimitFilter extends OncePerRequestFilter {
 
@@ -31,72 +28,49 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
   private static final String REQUEST_TOO_LARGE_DESCRIPTION =
       "The request body exceeds the allowed size.";
 
-  private static final Pattern SHARED_UPLOAD_CHUNK = Pattern.compile(
-      "^/api/shared-folder/2026-07-17/uploads/[^/]+/chunks/[0-9]+$");
-
   private final long maxSizeBytes;
-  private final long sharedUploadChunkMaxSizeBytes;
   private final ApiErrorResponseWriter errors;
 
-  /** Creates route-aware limits for ordinary requests and streamed shared-folder chunks. */
-  public RequestSizeLimitFilter(long maxSizeBytes, long sharedUploadChunkMaxSizeBytes) {
-    this(
-        maxSizeBytes,
-        sharedUploadChunkMaxSizeBytes,
-        new ApiErrorResponseWriter(new ObjectMapper()));
+  /** Creates a size limit filter for incoming HTTP requests. */
+  public RequestSizeLimitFilter(long maxSizeBytes) {
+    this(maxSizeBytes, new ApiErrorResponseWriter(new ObjectMapper()));
   }
 
-  private RequestSizeLimitFilter(
-      long maxSizeBytes,
-      long sharedUploadChunkMaxSizeBytes,
-      ApiErrorResponseWriter errors
-  ) {
-    if (maxSizeBytes <= 0 || sharedUploadChunkMaxSizeBytes <= 0) {
-      throw new IllegalArgumentException("request size limits must be positive");
+  private RequestSizeLimitFilter(long maxSizeBytes, ApiErrorResponseWriter errors) {
+    if (maxSizeBytes <= 0) {
+      throw new IllegalArgumentException("request size limit must be positive");
     }
-    if (maxSizeBytes >= Integer.MAX_VALUE || sharedUploadChunkMaxSizeBytes >= Integer.MAX_VALUE) {
-      throw new IllegalArgumentException("request size limits must be smaller than 2 GB");
+    if (maxSizeBytes >= Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("request size limit must be smaller than 2 GB");
     }
     this.maxSizeBytes = maxSizeBytes;
-    this.sharedUploadChunkMaxSizeBytes = sharedUploadChunkMaxSizeBytes;
     this.errors = errors;
   }
 
-  /** Creates route-aware typed limits for ordinary requests and shared-folder chunks. */
+  /** Creates a typed size limit filter from request size properties. */
   public RequestSizeLimitFilter(
-      RequestSizeProperties properties,
-      DataSize sharedUploadChunkMax,
-      ApiErrorResponseWriter errors
-  ) {
-    this(properties.defaultMax().toBytes(), sharedUploadChunkMax.toBytes(), errors);
+      RequestSizeProperties properties, ApiErrorResponseWriter errors) {
+    this(properties.defaultMax().toBytes(), errors);
   }
 
   @Override
   protected void doFilterInternal(HttpServletRequest request,
       HttpServletResponse response,
       FilterChain filterChain) throws ServletException, IOException {
-    boolean sharedUploadChunk = isSharedUploadChunk(request);
-    long limit = sharedUploadChunk
-        ? sharedUploadChunkMaxSizeBytes : maxSizeBytes;
     long contentLength = request.getContentLengthLong();
-    if (contentLength > limit) {
+    if (contentLength > maxSizeBytes) {
       reject(request, response);
       return;
     }
 
     try {
-      HttpServletRequest boundedRequest = contentLength < 0 && !sharedUploadChunk
-          ? cacheUnknownLengthBody(request, limit)
-          : new SizeLimitedRequestWrapper(request, limit);
+      HttpServletRequest boundedRequest = contentLength < 0
+          ? cacheUnknownLengthBody(request, maxSizeBytes)
+          : new SizeLimitedRequestWrapper(request, maxSizeBytes);
       filterChain.doFilter(boundedRequest, response);
     } catch (RequestPayloadTooLargeException tooLarge) {
       reject(request, response);
     }
-  }
-
-  private boolean isSharedUploadChunk(HttpServletRequest request) {
-    return "PUT".equalsIgnoreCase(request.getMethod())
-        && SHARED_UPLOAD_CHUNK.matcher(request.getRequestURI()).matches();
   }
 
   private HttpServletRequest cacheUnknownLengthBody(HttpServletRequest request, long limit)

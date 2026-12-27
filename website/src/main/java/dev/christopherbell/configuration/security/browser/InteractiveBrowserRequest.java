@@ -11,7 +11,7 @@ public class InteractiveBrowserRequest {
   public boolean matches(HttpServletRequest request) {
     String method = request.getMethod();
     String path = request.getRequestURI();
-    if (isBackground(method, path) || isStaticAsset(path)) {
+    if (path == null || isStaticAsset(path)) {
       return false;
     }
     if ("GET".equalsIgnoreCase(method)) {
@@ -22,19 +22,6 @@ public class InteractiveBrowserRequest {
         || "PUT".equalsIgnoreCase(method)
         || "PATCH".equalsIgnoreCase(method)
         || "DELETE".equalsIgnoreCase(method);
-  }
-
-  private boolean isBackground(String method, String path) {
-    if (path == null) {
-      return true;
-    }
-    var sharedFolderBackground = path.startsWith("/api/shared-folder/")
-        && (path.contains("/media/") || path.endsWith("/radio/duration"));
-    var musicBackground = path.startsWith("/api/music/")
-        && (path.contains("/stream")
-            || path.contains("/artwork")
-            || ("GET".equalsIgnoreCase(method) && path.contains("/radio")));
-    return sharedFolderBackground || musicBackground;
   }
 
   private boolean isStaticAsset(String path) {

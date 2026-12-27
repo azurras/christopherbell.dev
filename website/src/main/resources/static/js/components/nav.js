@@ -7,7 +7,6 @@
  */
 import pubsub from './pubsub.js';
 import { API } from '../lib/api.js';
-import { loadDiskFeatures } from '../lib/disk-features.js';
 import {
     applyTheme,
     isSystemLight,
@@ -17,10 +16,6 @@ import {
     subscribeSystemThemeChanges,
 } from '../lib/theme.js';
 import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, sanitize } from '../lib/util.js';
-import {
-    accountHasMusicRead,
-    accountHasSharedFolderRead,
-} from '../lib/account-capabilities.js';
 import {
     browserNotificationsToShow,
     notificationTargetUrl,
@@ -47,26 +42,16 @@ export function messagesNavHref(isAuthenticated) {
 export function accountNavigationAccess(account) {
     return Object.freeze({
         isAdmin: account?.role === 'ADMIN',
-        hasMusicRead: accountHasMusicRead(account),
-        hasSharedFolderRead: accountHasSharedFolderRead(account),
     });
 }
 
 /** Secondary tools shown under the Tools dropdown. */
-export function toolsMenuItems({
-    hasMusicRead = false,
-    hasSharedFolderRead = false,
-    isAdmin = false,
-    musicEnabled = false,
-    sharedFolderEnabled = false,
-} = {}) {
+export function toolsMenuItems({ isAdmin = false } = {}) {
     return [
         ...(isAdmin ? [
             { href: '/back-office', label: 'Back Office' },
         ] : []),
-        ...(musicEnabled && (isAdmin || hasMusicRead) ? [{ href: '/music', label: 'Music' }] : []),
         { href: '/canes-box-tracker', label: 'Raising Canes Box Index' },
-        ...(sharedFolderEnabled && hasSharedFolderRead ? [{ href: '/shared', label: 'Shared Folder' }] : []),
         { href: '/survive', label: 'Survive' },
         { href: '/wfl', label: "What's For Lunch" },
     ].sort((left, right) => left.label.localeCompare(right.label, 'en'));
@@ -139,12 +124,6 @@ class AppNav extends HTMLElement {
                 });
             }
         }
-        void loadDiskFeatures().then(features => {
-            this.diskFeatures = features;
-            if (this.isConnected) {
-                this.render();
-            }
-        });
         this.notifications = this.notifications || [];
         this.notificationPreferences = this.notificationPreferences || null;
         this.unreadNotifications = this.unreadNotifications || 0;
@@ -494,17 +473,10 @@ class AppNav extends HTMLElement {
         const storedName = (localStorage.getItem('cbellUsername') || '').trim();
         const initials = storedName ? storedName[0].toUpperCase() : 'C';
         const loginHref = loginRedirectUrl();
-        const { isAdmin, hasMusicRead, hasSharedFolderRead } =
-            this.navigationAccess || accountNavigationAccess(null);
+        const { isAdmin } = this.navigationAccess || accountNavigationAccess(null);
         const unread = Number(this.unreadNotifications || 0);
         const currentPath = window.location.pathname;
-        const toolsItems = toolsMenuItems({
-            hasMusicRead,
-            hasSharedFolderRead,
-            isAdmin,
-            musicEnabled: this.diskFeatures?.music,
-            sharedFolderEnabled: this.diskFeatures?.sharedFolder,
-        });
+        const toolsItems = toolsMenuItems({ isAdmin });
         const toolsActive = toolsItems.some(item => isActiveNavHref(item.href, currentPath));
         this.innerHTML = `
 <nav class="navbar navbar-expand-lg ${navToneClass} void-console-nav">

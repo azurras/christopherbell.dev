@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * Creates one ADMIN account for local candidate verification on the isolated test database.
  *
  * <p>Account creation always assigns {@link Role#USER} and no route promotes an account, so
- * runtime checks of admin routes and shared-folder grants need this fixture. It exists only
+ * runtime checks of admin routes need this fixture. It exists only
  * under profile {@code test}, does nothing unless all three {@code app.test-administrator}
  * settings are present, and writes only after {@link IsolatedTestDatabase} proves the profile
  * is exactly {@code test} on the loopback {@code test} database. Any failure stops startup.

@@ -26,12 +26,10 @@ final class LegacyModuleDependencyRules {
       "federation",
       "location",
       "message",
-      "music",
       "notification",
       "permission",
       "post",
       "report",
-      "sharedfolder",
       "survive",
       "view",
       "whatsforlunch");

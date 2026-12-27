@@ -7,8 +7,6 @@ import dev.christopherbell.configuration.mongo.runtime.MongoApplicationLeaseStor
 import dev.christopherbell.configuration.mongo.runtime.MongoScheduledCollectorRunStore;
 import dev.christopherbell.libs.mongo.lease.MongoLeaseStore;
 import dev.christopherbell.libs.lease.ScheduledCollectorRunStore;
-import dev.christopherbell.sharedfolder.audit.SharedFolderAuditQueryService;
-import dev.christopherbell.sharedfolder.maintenance.SharedFolderMaintenanceLeaseStore;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -25,22 +23,13 @@ class RemainingManualMongoPortContractTest {
         "tryAcquire(String,String,Instant,Instant)"));
     assertThat(signatures(ScheduledCollectorRunStore.class))
         .isEqualTo(Set.of("save(ScheduledCollectorRun)"));
-    assertThat(signatures(SharedFolderMaintenanceLeaseStore.class)).isEqualTo(Set.of(
-        "release(LeaseGrant)", "renew(LeaseGrant,Duration)",
-        "tryAcquire(String,Duration)"));
     assertThat(publicDeclaredSignatures(MigrationStateStore.class)).isEqualTo(Set.of(
         "complete(String,String,Instant)", "fail(String,String,Instant,String)",
         "find(String)", "start(ApplicationMigration,String,Instant)"));
-    assertThat(publicDeclaredSignatures(SharedFolderAuditQueryService.class))
-        .isEqualTo(Set.of("search(SharedFolderAuditFilter)"));
 
     assertThat(MongoApplicationLeaseStore.class.getInterfaces()).contains(MongoLeaseStore.class);
     assertThat(MongoScheduledCollectorRunStore.class.getInterfaces())
         .contains(ScheduledCollectorRunStore.class);
-    var maintenanceAdapter = Class.forName(
-        "dev.christopherbell.sharedfolder.maintenance.MongoSharedFolderMaintenanceLeaseStore");
-    assertThat(maintenanceAdapter.getInterfaces())
-        .contains(SharedFolderMaintenanceLeaseStore.class);
   }
 
   private static Set<String> signatures(Class<?> type) {

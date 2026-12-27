@@ -2,7 +2,6 @@ package dev.christopherbell.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -249,39 +248,6 @@ public class RateLimitFilterTest {
   }
 
   @Test
-  public void sharedFolderUploadMutationAndTranscodeRulesPrecedeTheGenericApiMutationRule() {
-    var rules = new RateLimitProperties().getRules();
-    int apiMutations = indexOf(rules, "api-mutations");
-
-    assertTrue(indexOf(rules, "shared-upload") < apiMutations);
-    assertTrue(indexOf(rules, "shared-mutation") < apiMutations);
-    assertTrue(indexOf(rules, "shared-transcode") < apiMutations);
-    var upload = rules.stream().filter(rule -> "shared-upload".equals(rule.getName()))
-        .findFirst().orElseThrow();
-    assertEquals(240, upload.getCapacity());
-    assertEquals(List.of("POST", "PUT", "PATCH"), upload.getMethods());
-    assertEquals(List.of("/api/shared-folder/2026-07-17/uploads/**"), upload.getPaths());
-    var mutation = rules.stream().filter(rule -> "shared-mutation".equals(rule.getName()))
-        .findFirst().orElseThrow();
-    assertEquals(60, mutation.getCapacity());
-    assertEquals(List.of("POST", "PUT", "PATCH", "DELETE"), mutation.getMethods());
-    assertEquals(List.of(
-        "/api/shared-folder/2026-07-17/mutations/**",
-        "/api/shared-folder/2026-07-17/recycle/**",
-        "/api/shared-folder/2026-07-17/folders",
-        "/api/shared-folder/2026-07-17/entries",
-        "/api/shared-folder/2026-07-17/entries/**",
-        "/api/shared-folder/2026-07-17/admin/recycle/**"), mutation.getPaths());
-    var transcode = rules.stream().filter(rule -> "shared-transcode".equals(rule.getName()))
-        .findFirst().orElseThrow();
-    assertEquals(10, transcode.getCapacity());
-    assertEquals(List.of("POST"), transcode.getMethods());
-    assertEquals(List.of(
-        "/api/shared-folder/2026-07-17/media/jobs",
-        "/api/shared-folder/2026-07-17/media/fallback"), transcode.getPaths());
-  }
-
-  @Test
   void surgeOfSurviveMovementLeavesRoomForActionsAndLeaving() throws Exception {
     var properties = new RateLimitProperties();
     for (var rule : properties.getRules()) {
@@ -318,43 +284,6 @@ public class RateLimitFilterTest {
   }
 
   @Test
-  void musicMutationsUseDedicatedLimitsWhilePlaybackReadsRemainOutsideThem() throws Exception {
-    var rules = new RateLimitProperties().getRules();
-    int apiMutations = indexOf(rules, "api-mutations");
-
-    assertTrue(indexOf(rules, "music-library-mutation") < apiMutations);
-    assertTrue(indexOf(rules, "music-metadata-mutation") < apiMutations);
-    assertUsesDedicatedBucket(
-        "POST", "/api/music/2026-07-28/library/playlists", "music-library-mutation");
-    assertUsesDedicatedBucket(
-        "PATCH", "/api/music/2026-07-28/tracks/id/metadata", "music-metadata-mutation");
-    assertReadDoesNotUseDedicatedBucket(
-        "GET", "/api/music/2026-07-28/tracks/id/stream", "music-metadata-mutation");
-  }
-
-  @Test
-  public void sharedFolderUploadRequestsConsumeTheFirstMatchingDedicatedBucket()
-      throws ServletException, IOException {
-    var properties = new RateLimitProperties();
-    properties.getRules().stream().filter(rule -> "shared-upload".equals(rule.getName()))
-        .findFirst().orElseThrow().setCapacity(1);
-    RateLimitFilter filter = new RateLimitFilter(
-        new ClientIpResolver(new ClientIpProperties()), properties);
-    FilterChain chain = mock(FilterChain.class);
-    MockHttpServletResponse response = null;
-    for (int count = 0; count < 2; count++) {
-      response = new MockHttpServletResponse();
-      filter.doFilter(request(
-          "PUT", "/api/shared-folder/2026-07-17/uploads/session/chunks/0"), response, chain);
-    }
-    MockHttpServletResponse genericResponse = new MockHttpServletResponse();
-    filter.doFilter(request("POST", "/api/ordinary/2026-07-17/action"), genericResponse, chain);
-
-    assertEquals(429, response.getStatus());
-    assertEquals(200, genericResponse.getStatus());
-  }
-
-  @Test
   void trustedProxyClientsReceiveIndependentBuckets() throws Exception {
     var clientIp = new ClientIpProperties();
     clientIp.setTrustedProxies(List.of("10.0.0.10"));
@@ -364,11 +293,11 @@ public class RateLimitFilterTest {
     RateLimitFilter filter = new RateLimitFilter(supplier, new ClientIpResolver(clientIp));
     FilterChain chain = mock(FilterChain.class);
 
-    var first = request("POST", "/api/shared-folder/2026-07-17/media/fallback");
+    var first = request("POST", "/api/ordinary/2026-07-17/action");
     first.setRemoteAddr("10.0.0.10");
     first.addHeader("X-Forwarded-For", "203.0.113.10");
     filter.doFilter(first, new MockHttpServletResponse(), chain);
-    var second = request("POST", "/api/shared-folder/2026-07-17/media/fallback");
+    var second = request("POST", "/api/ordinary/2026-07-17/action");
     second.setRemoteAddr("10.0.0.10");
     second.addHeader("X-Forwarded-For", "203.0.113.11");
     var response = new MockHttpServletResponse();
@@ -377,70 +306,6 @@ public class RateLimitFilterTest {
     assertEquals(200, response.getStatus());
     verify(chain, times(2))
         .doFilter(any(HttpServletRequest.class), any(HttpServletResponse.class));
-  }
-
-  @Test
-  void progressiveAndRangeReadsDoNotConsumeTheTranscodeMutationBucket() throws Exception {
-    var properties = new RateLimitProperties();
-    properties.setRules(List.of(
-        rule("shared-transcode", 1, List.of("POST"),
-            List.of("/api/shared-folder/2026-07-17/media/jobs")),
-        rule("default", 10, List.of(), List.of("/**"))));
-    RateLimitFilter filter = new RateLimitFilter(
-        new ClientIpResolver(new ClientIpProperties()), properties);
-    FilterChain chain = mock(FilterChain.class);
-
-    filter.doFilter(request("POST", "/api/shared-folder/2026-07-17/media/jobs"),
-        new MockHttpServletResponse(), chain);
-    var range = request("GET", "/api/shared-folder/2026-07-17/media/jobs/job/stream");
-    range.addHeader("Range", "bytes=0-1023");
-    filter.doFilter(range, new MockHttpServletResponse(), chain);
-    filter.doFilter(request("GET", "/api/shared-folder/2026-07-17/media/jobs/job/stream"),
-        new MockHttpServletResponse(), chain);
-    var deniedMutation = new MockHttpServletResponse();
-    filter.doFilter(request("POST", "/api/shared-folder/2026-07-17/media/jobs"),
-        deniedMutation, chain);
-
-    assertEquals(429, deniedMutation.getStatus());
-    verify(chain, times(3))
-        .doFilter(any(HttpServletRequest.class), any(HttpServletResponse.class));
-  }
-
-  @Test
-  void everyDeployedSharedFolderMutationRouteUsesItsDedicatedFirstMatchRule() throws Exception {
-    assertUsesDedicatedBucket("POST", "/api/shared-folder/2026-07-17/folders",
-        "shared-mutation");
-    assertUsesDedicatedBucket("PATCH", "/api/shared-folder/2026-07-17/entries/rename",
-        "shared-mutation");
-    assertUsesDedicatedBucket("POST", "/api/shared-folder/2026-07-17/entries/move",
-        "shared-mutation");
-    assertUsesDedicatedBucket("DELETE", "/api/shared-folder/2026-07-17/entries",
-        "shared-mutation");
-    assertUsesDedicatedBucket(
-        "POST", "/api/shared-folder/2026-07-17/admin/recycle/item/restore",
-        "shared-mutation");
-    assertUsesDedicatedBucket(
-        "DELETE", "/api/shared-folder/2026-07-17/admin/recycle/item",
-        "shared-mutation");
-    assertUsesDedicatedBucket("POST", "/api/shared-folder/2026-07-17/media/fallback",
-        "shared-transcode");
-  }
-
-  @Test
-  void deployedUploadMethodsUseTheUploadRuleAndReadMethodsRemainExcluded() throws Exception {
-    assertUsesDedicatedBucket("POST", "/api/shared-folder/2026-07-17/uploads",
-        "shared-upload");
-    assertUsesDedicatedBucket(
-        "PUT", "/api/shared-folder/2026-07-17/uploads/item/chunks/0", "shared-upload");
-    assertUsesDedicatedBucket(
-        "POST", "/api/shared-folder/2026-07-17/uploads/item/complete", "shared-upload");
-
-    assertReadDoesNotUseDedicatedBucket(
-        "GET", "/api/shared-folder/2026-07-17/uploads/item", "shared-upload");
-    assertReadDoesNotUseDedicatedBucket(
-        "HEAD", "/api/shared-folder/2026-07-17/content", "shared-mutation");
-    assertReadDoesNotUseDedicatedBucket(
-        "GET", "/api/shared-folder/2026-07-17/media/jobs/item/stream", "shared-transcode");
   }
 
   private int indexOf(List<RateLimitProperties.Rule> rules, String name) {

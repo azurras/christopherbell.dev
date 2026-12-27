@@ -11,26 +11,6 @@ import com.mongodb.client.model.IndexOptions;
 import dev.christopherbell.configuration.mongo.domain.DomainCollectionManifest;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsFactory;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsTestFactory;
-import dev.christopherbell.music.catalog.MongoMusicCatalogQueryRepository;
-import dev.christopherbell.music.catalog.MongoMusicTrackRepository;
-import dev.christopherbell.music.catalog.MusicCatalog;
-import dev.christopherbell.music.catalog.MusicIndexStatus;
-import dev.christopherbell.music.catalog.MusicQuery;
-import dev.christopherbell.music.catalog.MusicTrack;
-import dev.christopherbell.music.catalog.MusicTrackPreferences;
-import dev.christopherbell.music.library.MongoMusicPlaylistRepository;
-import dev.christopherbell.music.library.MusicPlaylist;
-import dev.christopherbell.music.metadata.MongoMusicMetadataEditRepository;
-import dev.christopherbell.music.metadata.MusicMetadataEdit;
-import dev.christopherbell.music.radio.MongoMusicRadioHistoryRepository;
-import dev.christopherbell.music.radio.MongoMusicRuntimeStateRepository;
-import dev.christopherbell.music.radio.MusicQueueState;
-import dev.christopherbell.music.radio.MusicRadioHistoryEvent;
-import dev.christopherbell.music.radio.MusicRadioState;
-import dev.christopherbell.music.radio.MusicRuntimeStateStore;
-import dev.christopherbell.music.security.MongoMusicAccessAttemptRepository;
-import dev.christopherbell.music.security.MusicAccessAuditQueryService;
-import dev.christopherbell.music.security.MusicAccessAuditRecorder;
 import dev.christopherbell.whatsforlunch.restaurant.MongoDailyLunchPicksRepository;
 import dev.christopherbell.whatsforlunch.restaurant.MongoRestaurantImportStateRepository;
 import dev.christopherbell.whatsforlunch.restaurant.MongoRestaurantRepository;
@@ -55,7 +35,6 @@ import dev.christopherbell.whatsforlunch.restaurant.session.MongoWhatsForLunchSe
 import dev.christopherbell.whatsforlunch.restaurant.session.WhatsForLunchSessionMutationStore;
 import dev.christopherbell.whatsforlunch.restaurant.vote.MongoRestaurantVoteRepository;
 import dev.christopherbell.whatsforlunch.restaurant.vote.RestaurantVoteQueryRepository;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +52,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.auditing.IsNewAwareAuditingHandler;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -118,45 +96,6 @@ class MusicAndLunchMongoContractTest {
   @AfterAll
   static void closeClient() {
     client.close();
-  }
-
-  @Test
-  void queueAndRadioHaveIndependentCasWinnersAndStaleLosers() {
-    var states = new MusicRuntimeStateStore(new MongoMusicRuntimeStateRepository(factory));
-    var queue = states.saveQueue(queue(null, "entry-1"));
-    var radio = states.saveRadio(radio(null, 1));
-    var staleQueue = states.findQueue().orElseThrow();
-    var staleRadio = states.findRadio().orElseThrow();
-
-    var queueWinner = states.saveQueue(queue(queue.version(), "entry-2"));
-    var radioWinner = states.saveRadio(radio(radio.version(), 2));
-
-    assertThatThrownBy(() -> states.saveQueue(queue(staleQueue.version(), "stale")))
-        .isInstanceOf(OptimisticLockingFailureException.class);
-    assertThatThrownBy(() -> states.saveRadio(radio(staleRadio.version(), 99)))
-        .isInstanceOf(OptimisticLockingFailureException.class);
-    assertThat(states.findQueue()).contains(queueWinner);
-    assertThat(states.findRadio()).contains(radioWinner);
-  }
-
-  @Test
-  void sameLegacyIdIsIsolatedAcrossMusicKinds() {
-    var tracks = new MongoMusicTrackRepository(factory);
-    var playlists = new MongoMusicPlaylistRepository(factory);
-    var sharedId = "shared-id";
-    var track = new MusicTrack(
-        sharedId, "folder/track.mp3", "token", null, "Track", "Artist", "Artist", "Album",
-        1, 1, "Genre", 2026, 90, "mp3", "mp3", null, false, false,
-        MusicIndexStatus.READY, null, Instant.EPOCH, Instant.EPOCH, null);
-    var playlist = new MusicPlaylist(
-        sharedId, "playlist", "Playlist", List.of(sharedId), null, "account-1", Instant.EPOCH);
-
-    tracks.save(track);
-    var savedPlaylist = playlists.save(playlist);
-
-    assertThat(tracks.findById(sharedId)).contains(track);
-    assertThat(playlists.findById(sharedId)).contains(savedPlaylist);
-    assertThat(mongo.getCollection("music").countDocuments()).isEqualTo(2);
   }
 
   @Test
@@ -271,85 +210,6 @@ class MusicAndLunchMongoContractTest {
         now.plusSeconds(3));
     assertThat(stale.status()).isEqualTo(WhatsForLunchSessionMutationStore.Status.CHANGED);
     assertThat(stale.session().getRevision()).isEqualTo(10);
-  }
-
-  @Test
-  void allMusicRepositoryPortsPreserveQueriesOrderingUpdatesAndDeletes() {
-    var now = Instant.parse("2026-08-10T20:00:00Z");
-    var tracks = new MongoMusicTrackRepository(factory);
-    var firstTrack = track("track-1", "b.mp3", "Beta", now);
-    var secondTrack = track("track-2", "a.mp3", "Alpha", now);
-    tracks.save(firstTrack);
-    tracks.save(secondTrack);
-    assertThat(tracks.findByPath("a.mp3")).contains(secondTrack);
-    assertThat(tracks.findAllByMissingSinceIsNull()).hasSize(2);
-    assertThat(tracks.updatePreferences("track-1",
-        new MusicTrackPreferences(false, false), new MusicTrackPreferences(true, true))).isTrue();
-    assertThat(tracks.findById("track-1")).get().satisfies(updated -> {
-      assertThat(updated.favorite()).isTrue();
-      assertThat(updated.excludedFromRadio()).isTrue();
-    });
-
-    var playlists = new MongoMusicPlaylistRepository(factory);
-    var beta = playlists.save(new MusicPlaylist(
-        "playlist-b", "beta", "Beta", List.of(), null, "account-1", now));
-    playlists.save(new MusicPlaylist(
-        "playlist-a", "alpha", "Alpha", List.of(), null, "account-1", now));
-    assertThat(playlists.count()).isEqualTo(2);
-    assertThat(playlists.findTop100ByOrderByNormalizedNameAsc())
-        .extracting(MusicPlaylist::normalizedName).containsExactly("alpha", "beta");
-    playlists.delete(beta);
-    assertThat(playlists.findById(beta.id())).isEmpty();
-
-    var edits = new MongoMusicMetadataEditRepository(factory);
-    var expired = edits.save(new MusicMetadataEdit(
-        "edit-1", "track-1", "source", "backup", "hash", "old", "new", "mp3", 90,
-        "account-1", now.minusSeconds(100), now.minusSeconds(1),
-        MusicMetadataEdit.Status.APPLIED, null, null));
-    assertThat(edits.findById(expired.id())).contains(expired);
-    assertThat(edits.findTop100ByExpiresAtBeforeOrderByExpiresAtAsc(now)).containsExactly(expired);
-    edits.delete(expired);
-    assertThat(edits.findById(expired.id())).isEmpty();
-    var deleteById = edits.save(new MusicMetadataEdit(
-        "edit-2", "track-2", "source", "backup", "hash-2", "old", "new", "mp3", 90,
-        "account-1", now.minusSeconds(100), now.minusSeconds(1),
-        MusicMetadataEdit.Status.APPLIED, null, null));
-    edits.deleteById(deleteById.id());
-    assertThat(edits.findById(deleteById.id())).isEmpty();
-
-    var history = new MongoMusicRadioHistoryRepository(factory);
-    var older = new MusicRadioHistoryEvent(
-        "history-1", 1, "track-1", "token", "Alpha", MusicRadioState.Source.RADIO,
-        MusicRadioHistoryEvent.Outcome.PLAYED, now.minusSeconds(10));
-    var newer = new MusicRadioHistoryEvent(
-        "history-2", 2, "track-2", "token", "Beta", MusicRadioState.Source.RADIO,
-        MusicRadioHistoryEvent.Outcome.PLAYED, now);
-    history.save(older);
-    history.save(newer);
-    assertThat(history.existsById("history-1")).isTrue();
-    assertThat(history.findTop100ByOrderByStationSequenceDesc())
-        .extracting(MusicRadioHistoryEvent::id).containsExactly("history-2", "history-1");
-  }
-
-  @Test
-  void musicManualReadModelsUseOnlyTheMusicKinds() {
-    var now = Instant.parse("2026-08-10T20:00:00Z");
-    var tracks = new MongoMusicTrackRepository(factory);
-    tracks.save(track("track-1", "a.mp3", "Alpha", now));
-    tracks.save(track("track-2", "b.mp3", "Beta", now));
-    var catalog = new MusicCatalog(new MongoMusicCatalogQueryRepository(factory), tracks);
-
-    var result = catalog.search(new MusicQuery(null, null, null, null, null, null, 0, 50));
-    assertThat(result.tracks()).extracting(MusicTrack::id).containsExactly("track-1", "track-2");
-    assertThat(result.facets().artists()).containsExactly("Alpha", "Beta");
-    assertThat(catalog.radioCandidates(1)).extracting(MusicTrack::id)
-        .containsExactly("track-1");
-
-    var attempts = new MongoMusicAccessAttemptRepository(factory);
-    var recorder = new MusicAccessAuditRecorder(attempts, Clock.systemUTC());
-    var attempt = recorder.deniedIp("203.0.113.7", "SIGN_IN_REQUIRED");
-    assertThat(attempt.count()).isEqualTo(1);
-    assertThat(new MusicAccessAuditQueryService(attempts).recent(100)).contains(attempt);
   }
 
   @Test
@@ -469,28 +329,12 @@ class MusicAndLunchMongoContractTest {
   }
 
   @Test
-  void remainingMusicAndLunchIndexesEnforceUniquenessAndPreviewTtlMetadata() {
-    var trackIndex = indexByKey("music_track", "payload.path");
-    var playlistIndex = indexByKey("music_playlist", "payload.normalizedName");
+  void remainingLunchIndexesEnforceUniquenessAndPreviewTtlMetadata() {
     var favoriteIndex = indexByKey("favorite", "payload.accountId");
     var previewTtl = index("import_preview", "import_preview__restaurant_import_preview_expiry");
-    createIndex(trackIndex);
-    createIndex(playlistIndex);
     createIndex(favoriteIndex);
     createIndex(previewTtl);
     var now = Instant.parse("2026-08-10T20:00:00Z");
-
-    var tracks = new MongoMusicTrackRepository(factory);
-    tracks.save(track("track-1", "same.mp3", "Alpha", now));
-    assertThatThrownBy(() -> tracks.save(track("track-2", "same.mp3", "Beta", now)))
-        .isInstanceOf(DuplicateKeyException.class);
-
-    var playlists = new MongoMusicPlaylistRepository(factory);
-    playlists.save(new MusicPlaylist(
-        "playlist-1", "same", "Same", List.of(), null, "account-1", now));
-    assertThatThrownBy(() -> playlists.save(new MusicPlaylist(
-        "playlist-2", "same", "Same 2", List.of(), null, "account-1", now)))
-        .isInstanceOf(DuplicateKeyException.class);
 
     var favorites = new MongoRestaurantFavoriteRepository(factory);
     favorites.save(RestaurantFavorite.builder().id("favorite-1")
@@ -551,12 +395,6 @@ class MusicAndLunchMongoContractTest {
         .build();
   }
 
-  private static MusicTrack track(String id, String path, String artist, Instant now) {
-    return new MusicTrack(
-        id, path, "token-" + id, null, id, artist, artist, "Album", 1, 1, "Genre", 2026,
-        90, "mp3", "mp3", null, false, false, MusicIndexStatus.READY, null, now, now, null);
-  }
-
   private static Restaurant restaurant(String id, String name, String dedupeKey) {
     return Restaurant.builder()
         .id(id).name(name).normalizedName(id).dedupeKey(dedupeKey)
@@ -584,19 +422,5 @@ class MusicAndLunchMongoContractTest {
         .createdOn(now)
         .lastUpdatedOn(now)
         .build();
-  }
-
-  private static MusicQueueState queue(Long version, String entryId) {
-    return new MusicQueueState(
-        MusicQueueState.ID,
-        List.of(new MusicQueueState.Entry(
-            entryId, "track-1", "token-1", "account-1", Instant.EPOCH)),
-        version);
-  }
-
-  private static MusicRadioState radio(Long version, long sequence) {
-    return new MusicRadioState(
-        MusicRadioState.ID, sequence, "track-1", "token-1", Instant.EPOCH, 90,
-        MusicRadioState.Source.RADIO, null, version);
   }
 }

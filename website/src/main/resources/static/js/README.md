@@ -132,59 +132,10 @@ Owns browser-side behavior for server-rendered pages.
 - `user-feed.js` renders public profiles and exposes signed-in mute/block
   actions for other users.
 - `back-office.js` gates the Back Office to admins, renders report/user queues
-  with repeat-report context, supports user status changes/role
-  promotion and shared-folder capability controls, and exposes practical admin operations such as Location Census ZIP
+  with repeat-report context, supports user status changes and role
+  promotion, and exposes practical admin operations such as Location Census ZIP
   coordinate import, paged/searchable WFL inventory and duplicate previews,
   WFL import, and Raising Canes Box Index collection and datapoint review.
-- `shared-folder.js` owns the Shared Folder shell: it redirects visitors without a browser session marker,
-  checks the current account's effective shared read capability, renders relative-path breadcrumbs
-  and accessible button controls, copies same-origin `/shared?path=` links with actionable
-  live-status feedback when the Clipboard API is unavailable or rejects the write, starts native
-  attachment downloads and hands audio/video selections to the site-wide player without Blob buffering,
-  and inserts text previews only
-  with `textContent`. Before assigning a protected native URL it waits for the root-scoped
-  shared-folder service worker to control the page; 401 redirects to login and 403/revocation is
-  shown inline. The worker handles only the exact versioned shared-folder API prefix and forwards the original
-  cookie-authenticated request with its `Range` and credentials mode intact and
-  `cache: 'no-store'`; it never receives, stores, or attaches a bearer token.
-  Folder navigation replaces only the breadcrumbs, toolbar, and entry list. Its semantic global-search form validates the
-  recursive response before rendering, labels each result with its parent path as text, reports server-side result caps,
-  cancels stale requests, and restores the active folder when cleared. Browser history restores folders without a page
-  reload, and a navigation generation guard prevents slower stale responses from replacing the
-  latest folder.
-  Text and native-stream 401/403 responses use one actionable
-  access-loss handler. Its root bootstrap script is intentionally public for exact anonymous
-  `GET /shared-folder-auth-sw.js` so installation can happen before login; all
-  shared-folder API requests stay protected. Write-capable users can create folders, rename, move,
-  explicitly replace, and delete entries with observed tokens. The same module owns resumable
-  8 MiB chunk uploads, SHA-256 chunk digests, progress, cancel, drag/drop, explicit replacement,
-  and refresh recovery from non-secret local session metadata; terminal sessions clear that local
-  record. The shared nav adds Shared Folder to the alphabetized Tools menu only after the
-  current-account API reports effective read access.
-- `components/site-media-player.js` owns the single audio/video element in the top document. It
-  renders accessible adaptive controls in a fixed bottom bar, shows video pixels there, and reuses
-  the existing authenticated direct-stream and progressive transcoding paths. It stores only the
-  current file descriptor, timestamp, play state, speed, mute state, and volume in same-tab
-  `sessionStorage`; it never stores a token or prepared stream URL. Refresh restores and seeks the
-  secure source before attempting to continue playback. If autoplay policy blocks that attempt,
-  the next page gesture resumes it without losing the saved playing intent. Audio tags provide an
-  optional title, artist, album, embedded cover, and Media Session presentation; missing or invalid
-  tags leave the filename and music-note fallback intact. Radio completion immediately syncs and
-  starts the server-selected next track; close, item completion, logout, malformed state, and
-  access loss clear the record. While media is active, ordinary
-  same-origin link clicks load a full-page content frame above the original document, so existing
-  server-rendered pages and their scripts keep working without replacing the player. The top URL,
-  title, Back/Forward history, logout, and access-revocation behavior remain synchronized. External,
-  download, new-tab, modifier, hash-only, and API links retain browser-owned behavior.
-- `music.js` and `lib/music.js` own the access-aware `/music` hub. They validate catalog, queue,
-  and playlist responses before rendering; expose catalog playback, the global station and queue,
-  favorites, radio exclusions, shared playlists/history, and writer-only metadata editing with
-  undo; fetch All Music, Favorites, and playlists as stable 50-track server pages with full-result
-  totals and facets; and delegate every track to the existing top-document media owner. Catalog
-  page changes replace only result DOM and never constrain the server-owned radio pool or replace
-  the active media node. The player expands on
-  `/music` and compacts on other routes by changing presentation only, so the active media node is
-  never replaced during navigation.
 
 ## Design Notes
 
