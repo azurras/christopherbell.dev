@@ -16,8 +16,7 @@ Owns browser-side behavior for server-rendered pages.
   suppresses it with reduced motion. Damage between polls can coalesce into one visible response.
 
 - Page entry modules such as `home-feed.js`, `messages.js`, `profile.js`,
-  `post.js`, `user-feed.js`, `vin-decoder.js`, `zip-coordinates.js`, and
-  `whats-for-lunch.js`.
+  `post.js`, `user-feed.js`, and `whats-for-lunch.js`.
 - `app.js`, which wires shared page chrome and auth-aware behavior.
 - `components`, which contains reusable web components and cross-page UI pieces,
   including the auth-aware nav where Messages stays visible and routes signed-out
@@ -102,13 +101,6 @@ Owns browser-side behavior for server-rendered pages.
   HTTP(S) website links on the server. `restaurant-profile.js` makes no
   anonymous detail request; for signed-in visitors it progressively adds only
   personal vote and favorite controls, with failures isolated to that panel.
-- `zip-coordinates.js` renders the Tools ZIP coordinate lookup page around
-  `GET /api/location/zip/{zipCode}`, including ZIP normalization, inline errors,
-  result fields, and copyable API/curl output. Clipboard failures are reported
-  in the page alert region.
-- `vin-decoder.js` validates VIN length and allowed characters in the browser
-  before sending a decode request, then renders summary, JSON, and curl output.
-  Its JSON/curl copy controls report clipboard failures in the page alert region.
 - `canes-box-tracker.js` renders the Tools Raising Canes Box Index page around
   the public history API, including month-over-month and year-over-year percent
   indexes, verified latest average price, data-quality counts, metro sample
@@ -143,28 +135,7 @@ Owns browser-side behavior for server-rendered pages.
   with repeat-report context, supports user status changes/role
   promotion and shared-folder capability controls, and exposes practical admin operations such as Location Census ZIP
   coordinate import, paged/searchable WFL inventory and duplicate previews,
-  WFL import, Raising Canes Box Index collection and
-  datapoint review, and vehicle VIN maintenance.
-- `command-center.js` verifies the account role before it reveals the Command
-  Center section in Back Office. The bookmark scroll waits for both page modules.
-  The module renders protected host metrics, explicit
-  stale/unavailable states, 15-minute sparklines, delayed logs, and challenged
-  fixed recovery actions. It polls at five seconds with bounded backoff, pauses
-  while the tab is hidden, serializes overlapping requests, and uses abortable
-  generations so stale snapshot or log responses cannot overwrite newer state.
-- Command-center log filters invalidate the cursor generation; literal search is
-  debounced, pause suppresses log reads, and clear affects only visible rows.
-  Logs are appended with DOM `textContent`, copied from visible row text, and
-  never rendered as HTML. Server reset responses replace the visible tail.
-- The native action dialog obtains a fresh challenge before opening and clears
-  the password, confirmation phrase, required phrase, status, and challenge on
-  every close or cancel path. Only restart site, restart computer, and shut down
-  computer are challenge buttons; cancellation appears only for a cancellable
-  pending machine action.
-- `lib/command-center.js` owns pure metric formatting, unavailable semantics,
-  polling/backoff decisions, cursor-generation decisions, text-only log copying,
-  dialog clearing, and countdown helpers. Any 401 or 403 tears down and hides
-  the console, including replies from stale requests. Back Office owns page denial.
+  WFL import, and Raising Canes Box Index collection and datapoint review.
 - `shared-folder.js` owns the Shared Folder shell: it redirects visitors without a browser session marker,
   checks the current account's effective shared read capability, renders relative-path breadcrumbs
   and accessible button controls, copies same-origin `/shared?path=` links with actionable
@@ -229,14 +200,6 @@ Owns browser-side behavior for server-rendered pages.
 
 Update this README when browser module ownership, shared entry behavior, or
 frontend directory structure changes.
-
-## Website Monitor
-
-`site-monitor.js` owns the private pilot workspace at `/site-monitor`, using
-`API.siteMonitor` and shared auth/CSRF fetch helpers. Remote labels and observations
-are escaped, mutation controls retain disabled states after failures, and reports
-use protected plain-text attachment routes. The public shell explains pilot caps,
-bounded coverage, dashboard-only results and deferred billing/email delivery.
 
 ### Survive island
 

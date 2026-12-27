@@ -3,7 +3,6 @@ package dev.christopherbell.view;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.TestPropertySource;
@@ -63,42 +61,24 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString("github.com/azurras/survive")));
   }
 
-  @Test
-  void siteMonitorPilotExplainsRecurringChecksAndHonestCoverage() throws Exception {
-    mockMvc.perform(get("/site-monitor"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("Website Monitor")))
-        .andExpect(content().string(containsString("Daily checks")))
-        .andExpect(content().string(containsString("Free pilot")))
-        .andExpect(content().string(containsString("Email alerts are not included")))
-        .andExpect(content().string(containsString("id=\"monitorWorkspace\"")));
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"/software-handoff-kit", "/software-handoff-kit/preview"})
-  void removedOfferReturnsGoneWithoutContentOrDownload(String path) throws Exception {
-    mockMvc.perform(get(path))
-        .andExpect(status().isGone())
-        .andExpect(content().string(""))
-        .andExpect(header().doesNotExist("Content-Disposition"))
-        .andExpect(header().string("Cache-Control", "no-store"))
-        .andExpect(header().string("X-Robots-Tag", "noindex"));
-  }
-
-  @Test
-  void removedOfferResourcesAreNotPackaged() {
-    assertFalse(new ClassPathResource(
-        "templates/resources/software-handoff-kit.html").exists());
-    assertFalse(new ClassPathResource(
-        "products/software-handoff-kit-preview.md").exists());
-  }
-
   @ParameterizedTest
   @ValueSource(strings = {
-      "/software-handoff-kit/full", "/software-handoff-kit/extra",
+      "/site-monitor",
+      "/vin-decoder",
+      "/zip-coordinates",
+      "/blog",
+      "/photos",
+      "/photos/usage",
+      "/thebell",
+      "/thebell/tony",
+      "/command-center",
+      "/software-handoff-kit",
+      "/software-handoff-kit/preview",
+      "/software-handoff-kit/full",
+      "/software-handoff-kit/extra",
       "/software-handoff-kit/preview/extra"
   })
-  void neighboringHandoffPathsDoNotExposeContent(String path) throws Exception {
+  void removedToolAndLegacyRoutesReturnNotFound(String path) throws Exception {
     mockMvc.perform(get(path)).andExpect(status().isNotFound());
   }
 
@@ -453,16 +433,6 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("ZIP coordinate tool renders the lookup app mount")
-  public void getZipCoordinatesPage_rendersLookupMount() throws Exception {
-    mockMvc
-        .perform(get("/zip-coordinates"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("CB | ZIP Coordinates")))
-        .andExpect(content().string(containsString("id=\"zipCoordinateForm\"")));
-  }
-
-  @Test
   @DisplayName("Notifications page renders the notification list app mount")
   public void getNotificationsPage_rendersNotificationListMount() throws Exception {
     mockMvc
@@ -474,26 +444,18 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Back Office renders both hidden admin workspaces")
-  void getBackOfficePage_rendersBothAdminWorkspaces() throws Exception {
+  @DisplayName("Back Office renders the lean admin workspace without Command Center")
+  void getBackOfficePage_rendersLeanAdminWorkspace() throws Exception {
     mockMvc
         .perform(get("/back-office"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("id=\"backOfficeContent\"")))
-        .andExpect(content().string(containsString("href=\"#command-center\"")))
         .andExpect(content().string(containsString("/js/back-office.js")))
-        .andExpect(content().string(containsString("id=\"commandCenterRoot\"")))
-        .andExpect(content().string(containsString("d-none")))
-        .andExpect(content().string(not(containsString("applicationVersion"))))
-        .andExpect(content().string(containsString("/js/command-center.js")));
-  }
-
-  @Test
-  void oldCommandCenterUrlRedirectsToBackOfficeSection() throws Exception {
-    mockMvc.perform(get("/command-center"))
-        .andExpect(status().isFound())
-        .andExpect(header().string("Location", "/back-office#command-center"))
-        .andExpect(header().string("X-Robots-Tag", "noindex"));
+        .andExpect(content().string(not(containsString("href=\"#command-center\""))))
+        .andExpect(content().string(not(containsString("id=\"commandCenterRoot\""))))
+        .andExpect(content().string(not(containsString("/js/command-center.js"))))
+        .andExpect(content().string(not(containsString("vehicleVinForm"))))
+        .andExpect(content().string(not(containsString("blog-load"))));
   }
 
   @Test
@@ -561,20 +523,6 @@ public class ViewControllerTest {
         .andExpect(content().string(containsString("Page not found")))
         .andExpect(content().string(containsString("noindex,nofollow")))
         .andExpect(content().string(not(containsString("SECRET_ACCOUNT"))));
-  }
-
-  @Test
-  @DisplayName("Photography usage page is public and linked from the gallery")
-  void getPhotographyUsagePage_rendersUsageContract() throws Exception {
-    mockMvc
-        .perform(get("/photos"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("href=\"/photos/usage\"")));
-    mockMvc
-        .perform(get("/photos/usage"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("Photography Usage")))
-        .andExpect(content().string(containsString("<h1>Photography Usage</h1>")));
   }
 
   @Test

@@ -23,13 +23,6 @@ export const API = {
     tradeReply: '/api/survive/v1/trades/reply',
     party: '/api/survive/v1/party',
   },
-  siteMonitor: {
-    workspace: '/api/site-monitor/v1',
-    sites: '/api/site-monitor/v1/sites',
-    action: (id, action) => `/api/site-monitor/v1/sites/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
-    site: (id) => `/api/site-monitor/v1/sites/${encodeURIComponent(id)}`,
-    report: (id, reportId) => `/api/site-monitor/v1/sites/${encodeURIComponent(id)}/reports/${encodeURIComponent(reportId)}`,
-  },
   admin: {
     activity: '/api/admin/activity/2026-05-09',
     activityPage: ({ page = 0, size = 25, action = '', targetType = '', actor = '',
@@ -51,13 +44,6 @@ export const API = {
         params.set('to', String(to));
       }
       return `/api/admin/activity/2026-07-26?${params}`;
-    },
-    commandCenter: {
-      snapshot: '/api/admin/command-center/2026-07-12/snapshot',
-      logs: '/api/admin/command-center/2026-07-12/logs',
-      challenges: '/api/admin/command-center/2026-07-12/action-challenges',
-      actions: '/api/admin/command-center/2026-07-12/actions',
-      cancel: '/api/admin/command-center/2026-07-12/actions/cancel',
     },
   },
   canesBoxTracker: {
@@ -295,7 +281,6 @@ export const API = {
     },
   },
   location: {
-    zipCoordinate: (zipCode) => `/api/location/zip/${encodeURIComponent(zipCode)}`,
     importCensusZipCoordinates: '/api/location/zip/import/census',
   },
   messages: {
@@ -386,18 +371,5 @@ export const API = {
     },
     dedupeNamesApply: '/api/whatsforlunch/restaurant/2026-07-26/dedupe-names/apply',
     freshness: '/api/whatsforlunch/restaurant/2026-07-26/freshness',
-  },
-  vehicles: {
-    base: '/api/vehicles/2026-05-09',
-    createFromVin: '/api/vehicles/2026-05-09/vin',
-    createFromVins: '/api/vehicles/2026-05-09/vins',
-    dataCollectionState: '/api/vehicles/2026-05-09/data-collection-state',
-    decodeVin: '/api/vehicles/2026-05-09/vin/decode',
-  },
-  blog: {
-    posts: '/api/blog/v1/posts',
-  },
-  photos: {
-    images: '/api/photo/v1',
   },
 };

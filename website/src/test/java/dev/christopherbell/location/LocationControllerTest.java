@@ -2,9 +2,6 @@ package dev.christopherbell.location;
 
 import dev.christopherbell.configuration.security.ControllerSliceMethodSecurityTestConfig;
 import dev.christopherbell.libs.api.controller.ControllerExceptionHandler;
-import dev.christopherbell.libs.api.exception.InvalidRequestException;
-import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
-import dev.christopherbell.location.model.ZipCoordinateDetail;
 import dev.christopherbell.location.model.ZipCoordinateImportResult;
 import dev.christopherbell.location.zip.LocationController;
 import dev.christopherbell.location.zip.ZipCoordinateService;
@@ -20,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,44 +34,12 @@ class LocationControllerTest {
   @MockitoBean private ZipCoordinateService zipCoordinateService;
 
   @Test
-  void publicZipLookupReturnsCoordinates() throws Exception {
-    when(zipCoordinateService.findCoordinateForZip(eq("78701")))
-        .thenReturn(ZipCoordinateDetail.builder()
-            .zipCode("78701")
-            .latitude(30.271128)
-            .longitude(-97.743699)
-            .source("Census Gazetteer ZCTA")
-            .sourceYear(2025)
-            .build());
-
-    mockMvc.perform(get("/api/location/zip/78701"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.zipCode").value("78701"))
-        .andExpect(jsonPath("$.payload.latitude").value(30.271128))
-        .andExpect(jsonPath("$.payload.longitude").value(-97.743699))
-        .andExpect(jsonPath("$.payload.source").value("Census Gazetteer ZCTA"))
-        .andExpect(jsonPath("$.payload.sourceYear").value(2025));
-
-    verify(zipCoordinateService).findCoordinateForZip(eq("78701"));
-  }
-
-  @Test
-  void publicZipLookupRejectsMalformedZipCodes() throws Exception {
-    when(zipCoordinateService.findCoordinateForZip(eq("bad")))
-        .thenThrow(new InvalidRequestException("ZIP code must be valid."));
-
-    mockMvc.perform(get("/api/location/zip/bad"))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
-  void publicZipLookupReturnsNotFoundForMissingImportedZipCodes() throws Exception {
-    when(zipCoordinateService.findCoordinateForZip(eq("78701")))
-        .thenThrow(new ResourceNotFoundException("ZIP coordinate not found."));
-
+  @WithMockUser(authorities = {"USER"})
+  void removedPublicZipLookupEndpointReturnsNotFound() throws Exception {
     mockMvc.perform(get("/api/location/zip/78701"))
         .andExpect(status().isNotFound());
+
+    verifyNoInteractions(zipCoordinateService);
   }
 
   @Test

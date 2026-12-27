@@ -43,18 +43,6 @@ import dev.christopherbell.sharedfolder.service.SharedFolderMutationRecoveryStat
 import dev.christopherbell.sharedfolder.upload.MongoSharedFolderUploadSessionRepository;
 import dev.christopherbell.sharedfolder.upload.SharedFolderUploadSession;
 import dev.christopherbell.sharedfolder.upload.SharedFolderUploadSessionRepository;
-import dev.christopherbell.vehicle.core.MongoVehicleRepository;
-import dev.christopherbell.vehicle.core.VehicleRepository;
-import dev.christopherbell.vehicle.model.Vehicle;
-import dev.christopherbell.vehicle.model.VehicleVinDecodeCache;
-import dev.christopherbell.vehicle.nhtsa.decode.MongoVehicleVinDecodeCacheRepository;
-import dev.christopherbell.vehicle.nhtsa.decode.VehicleVinDecodeCacheRepository;
-import dev.christopherbell.vehicle.nhtsa.enrichment.MongoNhtsaVinImportStateRepository;
-import dev.christopherbell.vehicle.nhtsa.enrichment.NhtsaVinImportStateRepository;
-import dev.christopherbell.vehicle.nhtsa.model.NhtsaVinImportState;
-import dev.christopherbell.vehicle.randomvin.importing.MongoRandomVinImportStateRepository;
-import dev.christopherbell.vehicle.randomvin.importing.RandomVinImportStateRepository;
-import dev.christopherbell.vehicle.randomvin.model.RandomVinImportState;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -141,21 +129,6 @@ class RemainingDomainRepositoryPortContractTest {
       SharedFolderUploadSessionRepository.renewAppendLease(String,String,long,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=APPENDING, appendLeaseToken=value, appendOffset=1}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
       SharedFolderUploadSessionRepository.renewFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration) => findAndUpdateDatabaseLease(query=Document{{id=value, state=FINALIZING, finalizationLeaseToken=value, finalizationState=PREPARED}};sort=Document{{}};skip=0;limit=0, databaseLeaseMutation)
       SharedFolderUploadSessionRepository.save(SharedFolderUploadSession) => save(entity:SharedFolderUploadSession)
-      VehicleRepository.delete(Vehicle) => remove(query=Document{{id=vehicle-a}};sort=Document{{}};skip=0;limit=0)
-      VehicleRepository.existsByVin(String) => exists(query=Document{{vin=value}};sort=Document{{}};skip=0;limit=0)
-      VehicleRepository.findAllByOrderByMakeAscModelAscYearDesc() => find(query=Document{{}};sort=Document{{make=1, model=1, year=-1}};skip=0;limit=0, page=unpaged)
-      VehicleRepository.findById(String) => findById(value)
-      VehicleRepository.findByMakeIgnoreCase(String) => find(query=Document{{make=^\\Qvalue\\E$}};sort=Document{{}};skip=0;limit=0, page=unpaged)
-      VehicleRepository.findByNotes(String) => find(query=Document{{notes=value}};sort=Document{{}};skip=0;limit=0, page=unpaged)
-      VehicleRepository.findByVinIsNotNull() => find(query=Document{{vin=Document{{$ne=null}}}};sort=Document{{}};skip=0;limit=0, page=unpaged)
-      VehicleRepository.save(Vehicle) => save(entity:Vehicle)
-      VehicleRepository.saveAll(Iterable) => save(entity:Vehicle#first) && save(entity:Vehicle#second)
-      VehicleVinDecodeCacheRepository.findById(String) => findById(value)
-      VehicleVinDecodeCacheRepository.save(VehicleVinDecodeCache) => save(entity:VehicleVinDecodeCache)
-      NhtsaVinImportStateRepository.findById(String) => findById(value)
-      NhtsaVinImportStateRepository.save(NhtsaVinImportState) => save(entity:NhtsaVinImportState)
-      RandomVinImportStateRepository.findById(String) => findById(value)
-      RandomVinImportStateRepository.save(RandomVinImportState) => save(entity:RandomVinImportState)
       """);
   private static final Map<String, List<String>> EMPTY_COLLECTION_INVOCATIONS = parseContracts("""
       MediaJobRepository.countByOwnerIdAndStatusIn(String,Collection) => count(query=Document{{ownerId=value, status=Document{{$in=[]}}}};sort=Document{{}};skip=0;limit=0)
@@ -223,23 +196,11 @@ class RemainingDomainRepositoryPortContractTest {
           "relinquishFinalizationLease(String,String,SharedFolderUploadFinalizationState)",
           "renewAppendLease(String,String,long,Duration)",
           "renewFinalizationLease(String,String,SharedFolderUploadFinalizationState,Duration)",
-          "save(SharedFolderUploadSession)"),
-      adapter(VehicleRepository.class, MongoVehicleRepository.class, Vehicle.class,
-          "delete(Vehicle)", "existsByVin(String)",
-          "findAllByOrderByMakeAscModelAscYearDesc()", "findById(String)",
-          "findByMakeIgnoreCase(String)", "findByNotes(String)", "findByVinIsNotNull()",
-          "save(Vehicle)", "saveAll(Iterable)"),
-      adapter(VehicleVinDecodeCacheRepository.class,
-          MongoVehicleVinDecodeCacheRepository.class, VehicleVinDecodeCache.class,
-          "findById(String)", "save(VehicleVinDecodeCache)"),
-      adapter(NhtsaVinImportStateRepository.class, MongoNhtsaVinImportStateRepository.class,
-          NhtsaVinImportState.class, "findById(String)", "save(NhtsaVinImportState)"),
-      adapter(RandomVinImportStateRepository.class, MongoRandomVinImportStateRepository.class,
-          RandomVinImportState.class, "findById(String)", "save(RandomVinImportState)"));
+          "save(SharedFolderUploadSession)"));
 
   @Test
   void everyRemainingPortHasExactlyOneExplicitKindScopedAdapterAndFrozenInventory() {
-    assertThat(ADAPTERS).hasSize(13);
+    assertThat(ADAPTERS).hasSize(9);
     ADAPTERS.forEach(definition -> {
       assertThat(definition.port().isInterface()).isTrue();
       assertThat(definition.adapter().getInterfaces()).contains(definition.port());
@@ -334,7 +295,7 @@ class RemainingDomainRepositoryPortContractTest {
             })
             .map(method -> new BulkMethod(definition, method)))
         .toList();
-    assertThat(lookups).hasSize(35);
+    assertThat(lookups).hasSize(27);
 
     for (var item : lookups) {
       var operations = operationsMock(List.of());
@@ -367,8 +328,7 @@ class RemainingDomainRepositoryPortContractTest {
             .map(method -> new BulkMethod(definition, method)))
         .toList();
     assertThat(bulkMethods).extracting(item -> signature(item.method()))
-        .containsExactlyInAnyOrder("deleteAll(Iterable)", "saveAll(Iterable)",
-            "saveAll(Iterable)");
+        .containsExactlyInAnyOrder("deleteAll(Iterable)", "saveAll(Iterable)");
 
     for (var item : bulkMethods) {
       var operations = operationsMock(List.of(
@@ -616,9 +576,6 @@ class RemainingDomainRepositoryPortContractTest {
     var value = mock(type, withSettings().name(label));
     if (value instanceof ZipCoordinate coordinate) {
       when(coordinate.getZipCode()).thenReturn(label.equals("second") ? "75002" : "75001");
-    }
-    if (value instanceof Vehicle vehicle) {
-      when(vehicle.getId()).thenReturn(label.equals("second") ? "vehicle-b" : "vehicle-a");
     }
     if (value instanceof SharedFolderMutationRecovery recovery) {
       when(recovery.getOperationLeaseExpiresAt())

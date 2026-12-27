@@ -31,20 +31,12 @@ public class PublicSitemapService {
   private static final String PUBLIC_ROOT = "https://www.christopherbell.dev";
   private static final List<String> STATIC_URLS = List.of(
       PUBLIC_ROOT + "/",
-      PUBLIC_ROOT + "/blog",
       PUBLIC_ROOT + "/canes-box-tracker",
-      PUBLIC_ROOT + "/photos",
-      PUBLIC_ROOT + "/photos/usage",
-      PUBLIC_ROOT + "/site-monitor",
       PUBLIC_ROOT + "/survive",
-      PUBLIC_ROOT + "/thebell",
-      PUBLIC_ROOT + "/thebell/tony",
-      PUBLIC_ROOT + "/vin-decoder",
       PUBLIC_ROOT + "/void",
       PUBLIC_ROOT + "/void/explore",
       PUBLIC_ROOT + "/wfl",
-      PUBLIC_ROOT + "/wfl/top-liked",
-      PUBLIC_ROOT + "/zip-coordinates");
+      PUBLIC_ROOT + "/wfl/top-liked");
 
   private final AccountRepository accounts;
   private final PostRepository posts;

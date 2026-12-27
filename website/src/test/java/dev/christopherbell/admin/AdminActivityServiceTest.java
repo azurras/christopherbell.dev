@@ -145,16 +145,16 @@ class AdminActivityServiceTest {
     var result = service.recordForActor(
         "account-5",
         "captured-admin",
-        "COMMAND_CENTER_ACTION_LAUNCHED",
-        "command-center",
-        "RESTART_SITE",
-        "RESTART_SITE",
-        "%s launched a protected action.",
-        Map.of("outcome", "launched"));
+        "CANES_MANUAL_PRICE_RECORDED",
+        "canes-box-tracker",
+        "Austin",
+        "Austin",
+        "%s recorded a manual price.",
+        Map.of("outcome", "recorded"));
 
     assertEquals("account-5", result.getActorAccountId());
     assertEquals("captured-admin", result.getActorUsername());
-    assertEquals("captured-admin launched a protected action.", result.getMessage());
+    assertEquals("captured-admin recorded a manual price.", result.getMessage());
     assertEquals(NOW, result.getCreatedOn());
     verify(adminActivityRepository).save(any(AdminActivity.class));
     verifyNoMoreInteractions(accountRepository, adminActivityRepository, permissionService);

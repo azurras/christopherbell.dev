@@ -68,10 +68,6 @@ const wflInventoryMore = document.getElementById('wflInventoryMore');
 const canesBoxIndexOperationStatus = document.getElementById('canesBoxIndexOperationStatus');
 const canesBoxManualPriceForm = document.getElementById('canesBoxManualPriceForm');
 const locationOperationStatus = document.getElementById('locationOperationStatus');
-const vehicleOperationStatus = document.getElementById('vehicleOperationStatus');
-const contentOperationStatus = document.getElementById('contentOperationStatus');
-const vehicleVinForm = document.getElementById('vehicleVinForm');
-const vehicleVinBatchForm = document.getElementById('vehicleVinBatchForm');
 const sharedAuditForm = document.getElementById('sharedAuditFilters');
 const sharedAuditList = document.getElementById('sharedAuditList');
 const sharedRecycleList = document.getElementById('sharedRecycleList');
@@ -149,8 +145,6 @@ let restaurantInventoryQuery = { name: '', city: '', state: '', cursor: '', size
 let restaurantInventoryNextCursor = '';
 let restaurantInventoryTotal = 0;
 let duplicatePreviewCursor = '';
-let vehicles = [];
-let blogPosts = [];
 let sharedAuditEvents = [];
 let sharedRecycleItems = [];
 let sharedRecyclePageNumber = 0;
@@ -171,8 +165,6 @@ function setLoading() {
   renderOperationResult(wflOperationStatus, 'Restaurant counts have not been loaded yet.');
   renderOperationResult(canesBoxIndexOperationStatus, 'Raising Canes Box Index has not been pulled in this session.');
   renderOperationResult(locationOperationStatus, 'Census ZIP coordinates have not been imported in this session.');
-  renderOperationResult(vehicleOperationStatus, 'Vehicle state has not been loaded yet.');
-  renderOperationResult(contentOperationStatus, 'Content data has not been loaded yet.');
   renderState(sharedAuditList, 'Loading shared-folder audit…');
   renderState(sharedRecycleList, 'Loading recycle items…');
   renderState(musicAccessAuditList, 'Loading denied Music access…');
@@ -1021,69 +1013,6 @@ async function importZipCoordinates(button) {
   }
 }
 
-function vehicleStateMarkup(state) {
-  return `<pre class="operation-pre">${sanitize(JSON.stringify(state || {}, null, 2))}</pre>`;
-}
-
-async function loadVehicleState() {
-  const state = await fetchJson(API.vehicles.dataCollectionState, { headers: authHeaders() });
-  renderOperationResult(vehicleOperationStatus, vehicleStateMarkup(state), 'success');
-}
-
-async function loadVehicleCount() {
-  vehicles = await fetchJson(API.vehicles.base, { headers: authHeaders() }) || [];
-  renderOperationResult(vehicleOperationStatus, `
-    <div class="operation-stat-grid">
-      <span><strong>${vehicles.length}</strong>Stored vehicles</span>
-    </div>
-  `, 'success');
-}
-
-async function createVehicleFromVin(vin) {
-  const vehicle = await fetchJson(API.vehicles.createFromVin, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ vin }),
-  });
-  renderOperationResult(vehicleOperationStatus, `
-    <p class="operation-message">Vehicle created.</p>
-    ${detailRow('VIN', vehicle.vin)}
-    ${detailRow('Vehicle', [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' '))}
-    ${detailRow('ID', vehicle.id)}
-  `, 'success');
-}
-
-async function createVehiclesFromVins(vins) {
-  const created = await fetchJson(API.vehicles.createFromVins, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ vins }),
-  });
-  renderOperationResult(vehicleOperationStatus, `
-    <p class="operation-message">Batch import complete.</p>
-    <div class="operation-stat-grid">
-      <span><strong>${created?.length || 0}</strong>Created vehicles</span>
-    </div>
-  `, 'success');
-}
-
-async function loadBlogPosts() {
-  const response = await fetchJson(API.blog.posts, { headers: authHeaders() });
-  blogPosts = response?.posts || [];
-  const postList = blogPosts.slice(0, 5).map(post => `
-    <li>
-      <strong>${sanitize(post.title || post.id || 'Untitled')}</strong>
-      <span>${sanitize(post.id || '')}</span>
-    </li>
-  `).join('');
-  renderOperationResult(contentOperationStatus, `
-    <div class="operation-stat-grid">
-      <span><strong>${blogPosts.length}</strong>Blog posts</span>
-    </div>
-    ${postList ? `<ul class="operation-list">${postList}</ul>` : ''}
-  `, 'success');
-}
-
 async function loadUserPosts(accountId) {
   const target = document.getElementById('drawerUserPosts');
   if (!target) {
@@ -1213,15 +1142,6 @@ async function handleOperation(button) {
       await collectCanesBoxIndex(button);
     } else if (operation === 'location-zip-import') {
       await importZipCoordinates(button);
-    } else if (operation === 'vehicle-state') {
-      button.disabled = true;
-      await loadVehicleState();
-    } else if (operation === 'vehicle-load') {
-      button.disabled = true;
-      await loadVehicleCount();
-    } else if (operation === 'blog-load') {
-      button.disabled = true;
-      await loadBlogPosts();
     }
   } catch (error) {
     showAlert(error.message || 'Operation failed.');
@@ -1432,22 +1352,6 @@ function wireEvents() {
     }
   });
 
-  vehicleVinForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearAlert();
-    const input = vehicleVinForm.querySelector('[name="vin"]');
-    const vin = input?.value?.trim();
-    if (!vin) {
-      return;
-    }
-    try {
-      await createVehicleFromVin(vin);
-      vehicleVinForm.reset();
-    } catch (error) {
-      showAlert(error.message || 'Failed to create vehicle.');
-    }
-  });
-
   canesBoxManualPriceForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     clearAlert();
@@ -1455,25 +1359,6 @@ function wireEvents() {
       await saveManualCanesBoxPrice(canesBoxManualPriceForm);
     } catch (error) {
       showAlert(error.message || 'Failed to save manual price.');
-    }
-  });
-
-  vehicleVinBatchForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearAlert();
-    const input = vehicleVinBatchForm.querySelector('[name="vins"]');
-    const vins = (input?.value || '')
-        .split(/\s+/)
-        .map(value => value.trim())
-        .filter(Boolean);
-    if (!vins.length) {
-      return;
-    }
-    try {
-      await createVehiclesFromVins(vins);
-      vehicleVinBatchForm.reset();
-    } catch (error) {
-      showAlert(error.message || 'Failed to create vehicle batch.');
     }
   });
 

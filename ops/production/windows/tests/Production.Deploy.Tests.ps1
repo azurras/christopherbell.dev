@@ -386,7 +386,7 @@ Describe 'native Windows deployment' {
             Test-ProductionEndpoints -Config $configuration -Port 8080
 
             $expectedPaths = @(
-                '/', '/blog', '/wfl', '/canes-box-tracker', '/robots.txt', '/sitemap.xml',
+                '/', '/wfl', '/canes-box-tracker', '/robots.txt', '/sitemap.xml',
                 '/favicon.ico', '/actuator/health/liveness', '/actuator/health/readiness',
                 '/.well-known/nodeinfo', '/nodeinfo/2.1'
             )

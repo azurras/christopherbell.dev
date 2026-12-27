@@ -53,36 +53,6 @@ logging:
     root: INFO
     org.springframework: INFO
     dev.christopherbell: INFO
-command-center:
-  enabled: true
-  sample-interval: 5s
-  history-duration: 15m
-  provider-timeout: 2s
-  cpu-temperature-refresh-interval: 30s
-  cpu-temperature-process-timeout: 20s
-  log-path: logs/application.log
-  max-log-lines: 250
-  max-log-bytes: 65536
-  production-port: 8080
-  production-service-name: ChristopherBellDev
-  commit-identifier: ${GIT_COMMIT:unknown}
-  actions:
-    mode: SIMULATED
-    win-sw-executable: ChristopherBellDev.exe
-    shutdown-executable: shutdown.exe
-    challenge-ttl: 2m
-    cooldown: 2m
-    power-delay: 60s
-    command-result-timeout: 5s
-    failed-attempts: 3
-    failed-attempt-window: 15m
-    max-challenges-per-actor: 8
-    max-challenges-total: 64
-  thresholds:
-    cpu-warning-percent: 90
-    cpu-temperature-warning-celsius: 85
-    gpu-temperature-warning-celsius: 80
-    disk-free-warning-percent: 10
 rate-limit:
   max-buckets: ${RATE_LIMIT_MAX_BUCKETS:10000}
 app:
@@ -684,45 +654,6 @@ canes-box-tracker:
       restaurant-name: "Raising Cane's #1081"
       address: 1298 Silas Deane HWY, Wethersfield, CT 06109
       source-url: https://order.raisingcanes.com/location/raising-canes-1081-mob/menu
-vehicles:
-  nhtsa-vin:
-    enabled: true
-    url: https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVINValuesBatch
-    initial-delay: 1m
-    fixed-delay: 1h
-    lease-duration: 2m
-    connect-timeout: 10s
-    request-timeout: 20s
-    cooldown: 24h
-    batch-size: 50
-    max-batch-size: 50
-    state-id: nhtsa
-    state-note: VIN enrichment data sourced from NHTSA vPIC
-  random-vin:
-    enabled: false
-    url: https://randomvin.com/getvin.php?type=real
-    initial-delay: 1m
-    fixed-delay: 10m
-    minimum-safe-delay: 1m
-    lease-duration: 2m
-    robots-url: https://randomvin.com/robots.txt
-    path: /getvin.php
-    user-agent: vinner
-    connect-timeout: 10s
-    request-timeout: 15s
-    cooldown: 24h
-    max-calls-per-day: 144
-    robots-fail-closed: true
-    state-id: randomvin
-    state-note: VIN data sourced from randomvin.com
-    legacy-import-note: Imported from randomvin.com
-  vin-decoder:
-    rate-limit-capacity: 20
-    rate-limit-window: 1m
-    maximum-buckets: 10000
-    decoder-version: vpic-2026-07
-    cache-ttl: 30d
-    max-batch-size: 20
 wfl:
   sessions:
     max-members: 20
@@ -764,67 +695,3 @@ wfl:
           bounds: { south: 32.45, west: -97.35, north: 33.15, east: -96.35 }
 reports:
   to: report@christopherbell.dev
-blog-properties:
-  posts: []
-photo-properties:
-  photos:
-    - name: "The River Walk - San Antonio"
-      id: "18e1e89a-b739-4dab-9cf9-4d3bebc1f928"
-      path: "/images/photos/IMG_0072.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Gardens - Denver"
-      id: "3a592438-de79-4842-a0b1-9aed06605486"
-      path: "/images/photos/IMG_0130.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Strip - Las Vegas"
-      id: "8f9fce4e-8093-4e73-a632-aba3e1ee1cf9"
-      path: "/images/photos/IMG_0257.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Lake - New Orleans"
-      id: "15edb715-6483-4a2f-b2fb-0b222c030b79"
-      path: "/images/photos/IMG_0390.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Austin Skyline - Austin"
-      id: "83bc23a3-ffd4-4892-b507-a7e8b1f02915"
-      path: "/images/photos/IMG_0691.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "Parakeet Eats - New Orleans"
-      id: "12263e26-7e86-4d0d-b034-f879544bbc7f"
-      path: "/images/photos/IMG_0947.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Beach - Miami Beach"
-      id: "e7d02bf8-a44d-4d49-8ca4-69353560bff0"
-      path: "/images/photos/IMG_1614.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Colorado River - Austin"
-      id: "84718af6-6621-4a83-93a7-f96235091cce"
-      path: "/images/photos/IMG_1666.JPG"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "The Austin Skyline 2 - Austin"
-      id: "224bd926-1937-4a27-96cb-97246b0a88e1"
-      path: "/images/photos/IMG_1668.JPG"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "NA Miata - Austin"
-      id: "c80bb479-4e2e-4352-928a-f44afe1c163a"
-      path: "/images/photos/IMG_1350.jpeg"
-      description: n/a
-      date-added: 8-31-2021
-    - name: "Denver Botanic Gardens - Outside Tropical Plants Enclosure"
-      id: "9c8f4cb5-33c1-462b-8f15-8a1ea9da4968"
-      path: "/images/photos/IMG_1854.jpeg"
-      description: "The outside view of the building that contains the Tropical Plants from the Denver Botanic Gardens."
-      date-added: 10-24-2021
-    - name: "Denver Botanic Gardens"
-      id: "551d3fd2-addc-4b7f-9921-eec9b4c2158c"
-      path: "/images/photos/IMG_1836.jpeg"
-      description: n/a
-      date-added: 10-24-2021

@@ -20,20 +20,16 @@ Owns site styling for server-rendered pages and frontend components.
 - `back-office.css` owns the Back Office workspace, queues, metrics, activity audit, and
   detail drawer styles.
 - `messages.css` owns the Messages Signal Bridge and Notifications center views.
-- `tools.css` owns the public VIN Decoder, ZIP Coordinates, Raising Canes Box Index, and
-  Website Monitor styles.
+- `tools.css` owns the public Raising Canes Box Index styles.
 - `void-discovery.css` owns the public Void Explore and topic discovery surfaces using `--cb-*` tokens.
 - `whats-for-lunch.css` owns the `/wfl` decision console, `/wfl/list` secondary nav and legacy
   lunch layout rules, accessible binary vote controls, and public restaurant-profile presentation
   using `--cb-*` tokens; `.wfl-list-card .lunch-vote-*` remains in `main.css`.
-- `command-center.css` owns the Command Center controls within Back Office using `--cb-*` tokens.
-  `main.css` supplies the shared page shell.
 - `shared-folder.css` owns the authenticated Shared Folder explorer using `--cb-*` tokens.
 - `site-media-player.css` owns the persistent site media player and navigation
   frame using `--cb-*` tokens; its loader adds the stylesheet only when the player runtime is needed.
 - `music.css` owns the three-pane desktop and stacked mobile Music hub using `--cb-*` tokens,
   including its track, playlist, queue, filter, numbered pagination, dialog, and notification surfaces.
-- `thebell.css` styles the archived The Bell pages.
 
 ## How It Works
 
@@ -70,19 +66,11 @@ Owns site styling for server-rendered pages and frontend components.
   Picks and restaurant profiles use `.lunch-void-*`, `.lunch-vote-*`, and scoped
   rules from `whats-for-lunch.css`; long vote totals wrap instead of widening
   mobile cards, without changing neighboring pages.
-- ZIP Coordinates and Website Monitor use `.zip-coordinate-*` classes in `tools.css` for their
-  lookup shell, result grid, and copyable endpoint output.
 - Raising Canes Box Index uses `.canes-box-*` classes in `tools.css` for its
   public Tool shell, red/green month-over-month and year-over-year index cards,
   latest-price summary, responsive data-quality summary grids, chart panels,
   selected-metro trend panel, official API curl verification block, and
   clickable metro sample table.
-- The `.command-*` classes in `command-center.css` style the initially hidden
-  Command Center controls, the responsive telemetry grid, explicit
-  available/stale/unavailable states, 15-minute sparklines, alert strip, delayed
-  text log console, pending-action countdown, native accessible challenge dialog,
-  and visually separate danger zone. Its responsive rules preserve readable log
-  controls and action targets on narrow screens.
 - Void-related templates opt into `void-shell-page`; `main.css` defines shared
   `--cb-*` dark minimalist default tokens (`#0f1115` canvas, `#161a20` surfaces,
   `#1e232b` subtle surfaces, `#f3f4f6` ink, `#262c36` borders, `#4fd1c5` accent,
@@ -90,7 +78,7 @@ Owns site styling for server-rendered pages and frontend components.
   light minimalist overrides (`#fafafa`, `#ffffff`, `#111827`, `#0f766e`).
   Every split feature stylesheet consumes these `--cb-*` tokens so the theme toggle
   updates the entire site cleanly while `/survive` stays dark.
-- Bare-body templates (`error/404.html`, `photo/usage.html`, `void/login.html`,
+- Bare-body templates (`error/404.html`, `void/login.html`,
   `void/sign_up.html`) inherit the dark minimalist `body` canvas and ink from
   `main.css`.
 - Shared Void controls have explicit `:focus-visible` outlines so feed actions,

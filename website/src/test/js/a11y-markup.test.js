@@ -31,32 +31,10 @@ test('image lightbox keeps keyboard behavior in its module', () => {
   assert.match(script, /keyEvent\.key !== 'Tab'/);
 });
 
-test('command center shell exposes labelled regions and an accessible action dialog', () => {
-  const html = fs.readFileSync('website/src/main/resources/templates/fragments/command-center.html', 'utf8');
-  const css = fs.readFileSync(
-    'website/src/main/resources/static/css/command-center.css', 'utf8');
-
-  assert.match(html, /id="commandCenterRoot"[^>]*class="[^"]*d-none/);
-  assert.match(html, /aria-labelledby="commandCenterTitle"/);
-  assert.match(html, /id="commandCenterUnavailable"[^>]+role="status"[^>]+hidden/);
-  assert.match(html, /aria-live="polite"/);
-  assert.match(html, /aria-live="assertive"/);
-  assert.match(html, /<dialog[^>]+id="commandActionDialog"/);
-  assert.match(html, /<label[^>]+for="commandActionPassword"/);
-  assert.match(html, /<label[^>]+for="commandActionPhrase"/);
-  assert.match(html, /id="commandDialogStatus"[^>]+aria-live="assertive"/);
-  assert.match(html, /aria-label="Server log level"/);
-  assert.match(html, /aria-label="Search server logs literally"/);
-  assert.match(html, /id="commandDangerZone"/);
-  assert.match(html, /<div class="command-center-health">\s*<div[^>]+aria-live="polite"[^>]*>\s*<span id="commandHealthBadge"[\s\S]*?<\/div>\s*<span id="commandSampleAge"/);
-  assert.match(css, /\.command-center-section button:focus-visible/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-});
-
-test('back office links admins to in-page Command Center controls', () => {
+test('back office keeps a single main landmark without Command Center', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/back-office.html', 'utf8');
 
-  assert.match(html, /href="#command-center"/);
+  assert.doesNotMatch(html, /command-center/);
   assert.equal((html.match(/<main\b/g) || []).length, 1);
 });
 
@@ -182,17 +160,6 @@ test('every button declares its intended type explicitly', () => {
     2,
     'dialog Cancel submitters must bypass unrelated required-field validation'
   );
-});
-
-test('The Bell archive pages expose one main landmark and one page heading', () => {
-  for (const name of ['index', 'tony']) {
-    const html = fs.readFileSync(`website/src/main/resources/templates/thebell/${name}.html`, 'utf8');
-    assert.equal((html.match(/<main\b/g) || []).length, 1);
-    assert.equal((html.match(/<h1\b/g) || []).length, 1);
-    for (const link of html.matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) {
-      assert.match(link[0], /rel="noopener noreferrer"/);
-    }
-  }
 });
 
 test('authentication forms provide stable names and autocomplete purposes', () => {

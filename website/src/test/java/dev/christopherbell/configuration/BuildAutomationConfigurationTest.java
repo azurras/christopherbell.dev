@@ -35,16 +35,16 @@ class BuildAutomationConfigurationTest {
   }
 
   @Test
-  void sensorPreparationUsesVerifiedOfflineCacheAndBoundedDownload() throws IOException {
+  void sensorDownloadsAndOshiDependencyAreRemoved() throws IOException {
     var script = Files.readString(REPOSITORY_ROOT.resolve("website/build.gradle.kts"));
 
-    assertThat(script).contains(
-        "gradleUserHomeDir",
-        "isOffline",
-        "connectTimeout",
-        "readTimeout",
-        "verifySensorArchiveResolution");
-    assertThat(script).doesNotContain(".toURL().openStream()");
+    assertThat(script).doesNotContain(
+        "oshi-core",
+        "LibreHardwareMonitor",
+        "prepareSensorResources",
+        "verifySensorArchiveResolution",
+        "verifySensorRuntime");
+    assertThat(script).contains("net.java.dev.jna:jna-platform-jpms");
   }
 
   @Test

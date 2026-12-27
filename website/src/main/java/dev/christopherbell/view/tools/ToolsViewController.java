@@ -11,21 +11,14 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Controller
 public class ToolsViewController {
+  private static final int MAX_METRO_QUERY_LENGTH = 80;
+  private static final String CANES_CANONICAL_URL = "https://www.christopherbell.dev/canes-box-tracker";
 
   /** Serves the public browser interface for the shared Java survival world. */
   @GetMapping({"/survive", "/survive/"})
   public String getSurvivePage() {
     return "survive.html";
   }
-
-  /** Serves the public, data-free monitor pilot shell; customer APIs stay protected. */
-  @GetMapping("/site-monitor")
-  public String getSiteMonitorPage() {
-    return "site-monitor.html";
-  }
-
-  private static final int MAX_METRO_QUERY_LENGTH = 80;
-  private static final String CANES_CANONICAL_URL = "https://www.christopherbell.dev/canes-box-tracker";
 
   /**
    * Serves the Cane's Box Tracker tool with optional metro-specific Open Graph preview tags.
@@ -69,25 +62,5 @@ public class ToolsViewController {
       return withoutControls.substring(0, MAX_METRO_QUERY_LENGTH).trim();
     }
     return withoutControls;
-  }
-
-  /**
-   * Serves the VIN decoder tool.
-   *
-   * @return {@code vin-decoder.html}
-   */
-  @GetMapping(value = "/vin-decoder")
-  public String getVinDecoderPage() {
-    return "vin-decoder.html";
-  }
-
-  /**
-   * Serves the ZIP coordinate lookup tool.
-   *
-   * @return {@code zip-coordinates.html}
-   */
-  @GetMapping(value = "/zip-coordinates")
-  public String getZipCoordinatesPage() {
-    return "zip-coordinates.html";
   }
 }

@@ -2,7 +2,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:ProductionSmokePaths = @(
     '/',
-    '/blog',
     '/wfl',
     '/canes-box-tracker',
     '/robots.txt',

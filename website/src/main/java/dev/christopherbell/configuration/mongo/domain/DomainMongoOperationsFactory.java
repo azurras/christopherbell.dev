@@ -34,14 +34,6 @@ public final class DomainMongoOperationsFactory {
       return new MongoKindScopedOperations<>(mongo, SURVIVE_KINDS.require(
           "survive_world", 1, javaType), callbacks);
     }
-    if (javaType.getName().equals(MONITOR_WORKSPACE_TYPE)) {
-      return new MongoKindScopedOperations<>(mongo, MONITOR_KINDS.require(
-          "site_monitor_workspace", 1, javaType), callbacks);
-    }
-    if (javaType.getName().equals(MONITOR_SCHEDULE_TYPE)) {
-      return new MongoKindScopedOperations<>(mongo, MONITOR_KINDS.require(
-          "site_monitor_schedule", 1, javaType), callbacks);
-    }
     return new MongoKindScopedOperations<>(
         mongo, DomainCollectionManifest.forType(javaType), callbacks);
   }
@@ -50,18 +42,11 @@ public final class DomainMongoOperationsFactory {
   private static final String SURVIVE_WORLD_TYPE = "dev.christopherbell.survive.model.SurviveSavedWorld";
   private static final DomainDocumentKindRegistry SURVIVE_KINDS = DomainDocumentKindRegistry.of(
       Map.of("survive_world", "application_runtime"));
-  private static final String MONITOR_WORKSPACE_TYPE =
-      "dev.christopherbell.sitemonitor.model.MonitorWorkspace";
-  private static final String MONITOR_SCHEDULE_TYPE =
-      "dev.christopherbell.sitemonitor.model.MonitorSchedule";
-  private static final DomainDocumentKindRegistry MONITOR_KINDS = DomainDocumentKindRegistry.of(
-      Map.of("site_monitor_workspace", "application_runtime",
-          "site_monitor_schedule", "application_runtime"));
 
   KindScopedMongoOperations<?> forExactKind(String kind) {
-    if ("site_monitor_workspace".equals(kind) || "survive_world".equals(kind)) {
+    if ("survive_world".equals(kind)) {
       try {
-        return forUnknownType(Class.forName("survive_world".equals(kind) ? SURVIVE_WORLD_TYPE : MONITOR_WORKSPACE_TYPE));
+        return forUnknownType(Class.forName(SURVIVE_WORLD_TYPE));
       } catch (ClassNotFoundException failure) {
         throw new IllegalStateException("Additive runtime owner type is unavailable.", failure);
       }

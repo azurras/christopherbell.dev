@@ -29,10 +29,6 @@ Owns application-wide Spring and web infrastructure.
   immutable public caching; direct unversioned paths use a bounded one-hour
   cache. Operators normally leave `ASSET_VERSION` unset; it is available only
   as an explicit emergency cache-namespace override.
-- Public tool pages such as `/zip-coordinates`.
-- The public `/command-center` route redirects to the data-free Back Office shell.
-  Each `/api/admin/command-center/**` method requires ADMIN JWT authority and a
-  fresh persisted ADMIN, ACTIVE account.
 - Public read-only WFL routes, including nearby restaurant lookup by browser
   coordinates or ZIP code.
 - JWT authentication filter wiring under `security`. Explicit bearer headers
@@ -63,7 +59,7 @@ Owns application-wide Spring and web infrastructure.
   well-formed inbound ID (8 to 64 letters, digits, `.`, `_` or `-`) and replaces anything
   else, so untrusted text never reaches headers or logs. Console logs show the ID through
   `logging.pattern.correlation`; production also writes ECS JSON lines to
-  `application.json.log` beside the plain WinSW log that Mission Control reads.
+  `application.json.log`.
 - `/actuator/info` is public and returns only `build` data. Its `build.version` is
   `0.0.0-dev.<commit>` for main builds, which lets Production Watch confirm the live
   commit. The env, java, os, process and ssl info contributors stay disabled; do not
@@ -103,36 +99,4 @@ Owns application-wide Spring and web infrastructure.
   environment-overridable dedicated Windows roots.
 - Other cross-cutting configuration that should not belong to a single feature package.
 
-## Command Center Configuration
-
-`command-center.enabled` gates host sampling and action acceptance;
-`sample-interval`, `history-duration`, and `provider-timeout` control cached host
-sampling. `cpu-temperature-refresh-interval` and `cpu-temperature-process-timeout`
-separately bound the privileged CPU sensor without delaying other providers. `log-path`,
-`max-log-lines`, and `max-log-bytes` define the server-owned fixed log boundary.
-Threshold properties control warning evaluation without changing raw readings.
-
-`command-center.actions.mode` defaults to `SIMULATED`. The local profile keeps
-that mode explicitly. The production profile opts into `WINDOWS` and supplies
-the fixed WinSW and `shutdown.exe` paths; callers cannot override them. Challenge
-TTL, cooldown, failed-attempt limits, and their window are configurable abuse
-controls. The profiles retain `power-delay: 60s` as an operator-visible statement
-of the contract, while both the scheduled pending-action time and Windows command
-mapping independently enforce the fixed 60-second delay.
-
-Production computer power actions remain disabled unless
-`COMMAND_CENTER_POWER_ACTIONS_ENABLED=true`; `GIT_COMMIT` supplies the optional safe commit label.
-The production sensor library directory is fixed beneath the service-owned `config` directory;
-local/default profiles do not enable native sensor loading.
-
-## Update This Doc
-
-Update this README when public/private routes, security rules, JWT behavior, rate limits, or request limits change.
-
-## Additive Website Monitor runtime approvals
-
-`DomainMongoOperationsFactory` explicitly approves `site_monitor_workspace` and
-`site_monitor_schedule` in `application_runtime` outside the historical cutover
-manifest. The immutable manifest digest and indexes are unchanged. Workspace
-access uses ten fixed identities with indexed point reads; scheduling uses one
-fixed identity. Account deletion removes matching private workspace identities.
+  Update this README when public/private routes, security rules, JWT behavior, rate limits, or request limits change.

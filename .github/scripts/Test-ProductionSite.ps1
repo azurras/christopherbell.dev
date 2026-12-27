@@ -273,7 +273,7 @@ function Get-ProductionWatchVerdict {
         [datetimeoffset]$Now = [datetimeoffset]::UtcNow
     )
     $checks = [Collections.Generic.List[object]]::new()
-    foreach ($routePath in @('/actuator/health/readiness', '/', '/blog')) {
+    foreach ($routePath in @('/actuator/health/readiness', '/', '/void')) {
         $checks.Add((Test-SiteRoute -SiteUrl $SiteUrl -RoutePath $routePath `
             -Attempts $ProbeAttempts -RetryDelaySeconds $ProbeRetryDelaySeconds).Check)
     }

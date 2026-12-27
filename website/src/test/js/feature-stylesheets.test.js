@@ -20,7 +20,6 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     messages,
     tools,
     voidDiscovery,
-    commandCenter,
     sharedFolder,
     siteMediaPlayer,
     whatsForLunch,
@@ -32,7 +31,6 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     resource('static/css/messages.css'),
     resource('static/css/tools.css'),
     resource('static/css/void-discovery.css'),
-    resource('static/css/command-center.css'),
     resource('static/css/shared-folder.css'),
     resource('static/css/site-media-player.css'),
     resource('static/css/whats-for-lunch.css'),
@@ -43,10 +41,7 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     ['.admin-dashboard-grid', backOffice],
     ['.void-messages-page', messages],
     ['.canes-box-index-grid', tools],
-    ['.vin-decoder-shell', tools],
-    ['.zip-coordinate-main', tools],
     ['.void-discovery-hero', voidDiscovery],
-    ['.command-center-section', commandCenter],
     ['.shared-folder-main', sharedFolder],
     ['.site-media-player-host', siteMediaPlayer],
     ['.lunch-void-page', whatsForLunch],
@@ -64,6 +59,8 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     assert.doesNotMatch(main, new RegExp(selector.replace('.', '\\.')));
     assert.match(owner, new RegExp(selector.replace('.', '\\.')));
   }
+  assert.doesNotMatch(tools, /\.vin-decoder-/);
+  assert.doesNotMatch(tools, /\.zip-coordinate-/);
 });
 
 test('feature templates link their versioned dedicated stylesheets', async () => {
@@ -87,21 +84,13 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/report.html', 'quiet.css'],
     ['templates/void/explore.html', 'quiet.css'],
     ['templates/void/topic.html', 'quiet.css'],
-    ['templates/blog.html', 'quiet.css'],
     ['templates/back-office.html', 'quiet.css'],
     ['templates/shared-folder.html', 'quiet.css'],
     ['templates/music.html', 'quiet.css'],
-    ['templates/site-monitor.html', 'quiet.css'],
-    ['templates/vin-decoder.html', 'quiet.css'],
-    ['templates/zip-coordinates.html', 'quiet.css'],
-    ['templates/back-office.html', 'command-center.css'],
     ['templates/back-office.html', 'back-office.css'],
     ['templates/messages.html', 'messages.css'],
     ['templates/notifications.html', 'messages.css'],
-    ['templates/vin-decoder.html', 'tools.css'],
-    ['templates/zip-coordinates.html', 'tools.css'],
     ['templates/canes-box-tracker.html', 'tools.css'],
-    ['templates/site-monitor.html', 'tools.css'],
     ['templates/shared-folder.html', 'shared-folder.css'],
     ['templates/void/explore.html', 'void-discovery.css'],
     ['templates/void/topic.html', 'void-discovery.css'],
@@ -128,17 +117,6 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
   }
 });
 
-test('command center preserves the shared Void shell cascade', async () => {
-  const source = await resource('templates/back-office.html');
-  const featureStylesheet = source.indexOf('href="/css/command-center.css"');
-  const sharedStylesheet = source.indexOf('href="/css/main.css"');
-
-  assert.ok(featureStylesheet >= 0);
-  assert.ok(sharedStylesheet >= 0);
-  assert.ok(featureStylesheet < sharedStylesheet,
-    'command-center.css must precede main.css so shared Void shell rules remain effective');
-});
-
 test('stylesheet ownership documentation names every split feature file', async () => {
   const readme = await resource('static/css/README.md');
 
@@ -147,7 +125,6 @@ test('stylesheet ownership documentation names every split feature file', async 
     'back-office.css',
     'messages.css',
     'tools.css',
-    'command-center.css',
     'shared-folder.css',
     'site-media-player.css',
     'void-discovery.css',
@@ -167,7 +144,7 @@ test('main.css stays within the 45,000 byte LF budget and drops legacy light bor
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
 });
 
-test('all 23 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
+test('all 19 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
   const extendedTemplates = [
     'templates/post.html',
     'templates/post-vanished.html',
@@ -185,13 +162,9 @@ test('all 23 extended templates load quiet.css after main.css with quiet-page an
     'templates/report.html',
     'templates/void/explore.html',
     'templates/void/topic.html',
-    'templates/blog.html',
     'templates/back-office.html',
     'templates/shared-folder.html',
     'templates/music.html',
-    'templates/site-monitor.html',
-    'templates/vin-decoder.html',
-    'templates/zip-coordinates.html',
   ];
 
   for (const template of extendedTemplates) {

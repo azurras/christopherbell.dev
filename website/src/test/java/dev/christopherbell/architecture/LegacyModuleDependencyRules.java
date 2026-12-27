@@ -21,7 +21,6 @@ final class LegacyModuleDependencyRules {
   private static final Set<String> APPLICATION_AREAS = Set.of(
       "account",
       "admin",
-      "blog",
       "canesboxtracker",
       "configuration",
       "federation",
@@ -30,13 +29,10 @@ final class LegacyModuleDependencyRules {
       "music",
       "notification",
       "permission",
-      "photo",
       "post",
       "report",
       "sharedfolder",
-      "sitemonitor",
       "survive",
-      "vehicle",
       "view",
       "whatsforlunch");
   private static final Set<String> ORCHESTRATION_AREAS =
