@@ -37,9 +37,11 @@ const {
   isActiveNavHref,
   messagesNavHref,
   profileMenuItems,
+  safeNotificationTarget,
   topLevelNavItems,
   toolsMenuItems
 } = await import('../../main/resources/static/js/components/nav.js');
+const { safeRedirectTarget } = await import('../../main/resources/static/js/lib/util.js');
 
 test('navigation access defaults closed and derives admin state from one account snapshot', () => {
   assert.deepEqual(accountNavigationAccess(null), {
@@ -153,4 +155,24 @@ test('hideNavPanel closes a nav panel and resets the trigger state', () => {
 
   assert.equal(classes.has('show'), false);
   assert.equal(triggerAttributes['aria-expanded'], 'false');
+});
+
+test('safeRedirectTarget allows same-origin relative paths and rejects unsafe targets', () => {
+  assert.equal(safeRedirectTarget('/wfl?session=abc', '/notifications'), '/wfl?session=abc');
+  assert.equal(safeRedirectTarget('/p/123', '/notifications'), '/p/123');
+  assert.equal(safeRedirectTarget('javascript:alert(1)', '/notifications'), '/notifications');
+  assert.equal(safeRedirectTarget('//evil.example', '/notifications'), '/notifications');
+  assert.equal(safeRedirectTarget('https://evil.example', '/notifications'), '/notifications');
+  assert.equal(safeRedirectTarget('/\\evil.example', '/notifications'), '/notifications');
+});
+
+test('safeNotificationTarget resolves only from known in-memory notifications', () => {
+  const notifications = [
+    { id: 'n-1', notificationType: 'WFL_SESSION', whatsForLunchSessionId: 'abc' },
+    { id: 'n-2', notificationType: 'MENTION', postId: '123' },
+  ];
+  assert.equal(safeNotificationTarget(notifications, 'n-1'), '/wfl?session=abc');
+  assert.equal(safeNotificationTarget(notifications, 'n-2'), '/p/123');
+  assert.equal(safeNotificationTarget(notifications, 'missing'), '/notifications');
+  assert.equal(safeNotificationTarget(notifications, 'javascript:alert(1)'), '/notifications');
 });

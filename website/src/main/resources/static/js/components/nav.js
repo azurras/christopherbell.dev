@@ -15,7 +15,7 @@ import {
     resolveTheme,
     subscribeSystemThemeChanges,
 } from '../lib/theme.js';
-import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, sanitize } from '../lib/util.js';
+import { authHeaders, fetchJson, formatWhen, isLoggedIn, loginRedirectUrl, safeRedirectTarget, sanitize } from '../lib/util.js';
 import {
     browserNotificationsToShow,
     notificationTargetUrl,
@@ -33,9 +33,18 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-/** Resolve the Messages nav target while preserving post-login return behavior. */
+/** Resolve a Messages nav target while preserving post-login return behavior. */
 export function messagesNavHref(isAuthenticated) {
     return isAuthenticated ? '/messages' : loginRedirectUrl('/messages');
+}
+
+/** Resolve a notification click destination from in-memory data instead of DOM attributes. */
+export function safeNotificationTarget(notifications, notificationId) {
+    const matched = (Array.isArray(notifications) ? notifications : [])
+        .find(notification => notification?.id && notification.id === notificationId);
+    return safeRedirectTarget(
+        matched ? notificationTargetUrl(matched) : '/notifications',
+        '/notifications');
 }
 
 /** Derive one fail-closed navigation access snapshot from the current-account API. */
@@ -571,7 +580,7 @@ class AppNav extends HTMLElement {
                 item.addEventListener('click', async (e) => {
                     e.preventDefault();
                     const notificationId = item.getAttribute('data-notification-id');
-                    const targetUrl = item.getAttribute('data-target-url') || '/notifications';
+                    const targetUrl = safeNotificationTarget(this.notifications, notificationId);
                     if (notificationId) {
                         try {
                             await fetchJson(API.notifications.markRead(notificationId), {
@@ -582,7 +591,7 @@ class AppNav extends HTMLElement {
                             // Still allow navigation to the mentioned post.
                         }
                     }
-                    window.location.href = targetUrl;
+                    window.location.assign(targetUrl);
                 });
             });
             const enableBrowserNotifications = this.querySelector('.notification-enable-btn');
