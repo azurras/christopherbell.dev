@@ -1012,30 +1012,9 @@
     color: var(--cb-ink-muted);
 }
 
-.void-shell-page .post-lifespan {
-    display: block;
-    color: var(--cb-ink-muted);
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    line-height: 1.3;
-    margin-top: 0.18rem;
-    white-space: nowrap;
-}
-
-.void-shell-page .post-lifespan.is-ending {
-    color: var(--cb-warning);
-}
-
 .void-shell-page .post-chip {
     background: var(--cb-accent-soft);
     color: var(--cb-accent);
-}
-
-.void-shell-page .post-chip-kept-alive,
-.void-shell-page .post-chip-expires {
-    background: var(--cb-warning-soft);
-    color: var(--cb-warning);
 }
 
 .void-shell-page .post-chip-new {
@@ -1161,12 +1140,6 @@
 
 .void-shell-page .post-link-preview-title {
     color: var(--cb-ink);
-}
-
-.void-shell-page .post-item-expiring {
-    animation: voidPostExpiring 0.72s cubic-bezier(0.56, 0.08, 0.64, 0.98) forwards;
-    pointer-events: none;
-    transform-origin: center 38%;
 }
 
 .feed-skeleton {

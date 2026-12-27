@@ -16,7 +16,7 @@ Owns site styling for server-rendered pages and frontend components.
 - `void.css` owns Void feed, composer, autocomplete, bookmark, post card, link preview,
   rich embed, thread, skeleton, and keyboard shortcut modal styles using `--cb-*` tokens.
 - `profile.css` owns `/profile` and `/u/{username}` shell, card, chip, stat, detail grid,
-  federation, and trust styles using `--cb-*` tokens.
+  and trust styles using `--cb-*` tokens.
 - `back-office.css` owns the Back Office workspace, queues, metrics, activity audit, and
   detail drawer styles.
 - `messages.css` owns the Messages Signal Bridge and Notifications center views.
@@ -45,9 +45,8 @@ Owns site styling for server-rendered pages and frontend components.
   FFXI game interface remains visually isolated from the light site theme.
 - The Void feed composer uses `.composer-preview-*` classes for the live draft
   preview, including mention links, clickable URLs, and shared rich media embeds.
-- Void survival messaging uses `.void-rules`; feed cards use
-  `.post-keep-alive-btn`, `.keep-alive-count`, and `.keep-alive-feedback` for the
-  server-confirmed 24-hour extension state on desktop and mobile.
+- Void feed cards use `.post-keep-alive-btn` and `.keep-alive-count` for the
+  permanent Like button state on desktop and mobile.
 - Messages uses `.void-messages-*` classes in `messages.css` for the Signal Bridge
   layout: conversation rail, private thread panel, directional message
   bubbles, unread conversation highlighting, recipient suggestion listbox, and

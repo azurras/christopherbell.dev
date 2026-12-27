@@ -122,8 +122,6 @@ class SocialDomainRepositoryMongoContractTest {
     assertThat(repository.findByUsername("Alpha")).contains(alpha);
     assertThat(repository.findByUsernameAndStatus("Alpha", AccountStatus.ACTIVE)).contains(alpha);
     assertThat(repository.findByUsernameIgnoreCase("ALPHA")).contains(alpha);
-    assertThat(repository.findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue(
-        "ALPHA", AccountStatus.ACTIVE)).contains(alpha);
     assertThat(repository.countByStatus(AccountStatus.ACTIVE)).isEqualTo(2);
     var activePage = repository.findByStatus(AccountStatus.ACTIVE, PageRequest.of(0, 1));
     assertThat(activePage).hasSize(1);
@@ -131,11 +129,6 @@ class SocialDomainRepositoryMongoContractTest {
     assertThat(repository.findByUsernameStartingWithIgnoreCaseAndStatusOrderByUsernameAsc(
         "A", AccountStatus.ACTIVE, PageRequest.of(0, 10)))
         .extracting(Account::getUsername).containsExactly("Alpha");
-    assertThat(repository.findByIdInAndStatusAndFederationEnabledTrueOrderByUsernameAsc(
-        Set.of(alpha.getId(), beta.getId(), gamma.getId()),
-        AccountStatus.ACTIVE,
-        PageRequest.of(0, 10)))
-        .extracting(Account::getUsername).containsExactly("Alpha", "beta");
 
     createUniqueIndex(Account.class, "email", "account_email_unique");
     assertThatThrownBy(() -> repository.save(account(
@@ -155,16 +148,11 @@ class SocialDomainRepositoryMongoContractTest {
     createUniqueIndex(Account.class, "username", "account_username_unique");
     repository.save(first);
     assertThat(repository.findByUsernameIgnoreCase("ALPHA")).contains(first);
-    assertThat(repository.findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue(
-        "ALPHA", AccountStatus.ACTIVE)).contains(first);
 
     repository.save(second);
     assertThatThrownBy(() -> repository.findByUsernameIgnoreCase("ALPHA"))
         .isInstanceOf(IncorrectResultSizeDataAccessException.class);
     assertThatThrownBy(() -> repository.findByUsernameIgnoreCase("alpha"))
-        .isInstanceOf(IncorrectResultSizeDataAccessException.class);
-    assertThatThrownBy(() -> repository
-        .findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue("ALPHA", AccountStatus.ACTIVE))
         .isInstanceOf(IncorrectResultSizeDataAccessException.class);
   }
 
@@ -311,13 +299,6 @@ class SocialDomainRepositoryMongoContractTest {
         .extracting(Post::getId).containsExactly("post-no-expiry", "post-reply");
     assertThat(repository.findByRootIdOrderByCreatedOnAsc("post-root"))
         .extracting(Post::getId).containsExactly("post-root", "post-reply");
-    assertThat(repository.findByExpiresOnLessThanEqual(second(5), PageRequest.of(0, 10)))
-        .isEmpty();
-    assertThat(repository.countByExpiresOnAfter(second(5))).isEqualTo(2);
-    assertThat(repository.findByExpiresOnAfter(second(5), PageRequest.of(0, 1)))
-        .extracting(Post::getId).containsExactly("post-root");
-    assertThat(repository.findByExpiresOnIsNull(PageRequest.of(0, 10)))
-        .extracting(Post::getId).containsExactly("post-no-expiry");
     assertThat(repository.countByAccountIdAndParentIdIsNull("account-1")).isEqualTo(1);
     assertThat(repository.countByAccountIdAndParentIdIsNotNull("account-1")).isEqualTo(1);
 
@@ -447,13 +428,12 @@ class SocialDomainRepositoryMongoContractTest {
   }
 
   private static Account account(
-      String id, String email, String username, AccountStatus status, boolean federated) {
+      String id, String email, String username, AccountStatus status, boolean ignoredFederated) {
     return Account.builder()
         .id(id)
         .email(email)
         .username(username)
         .status(status)
-        .federationEnabled(federated)
         .build();
   }
 
@@ -494,7 +474,7 @@ class SocialDomainRepositoryMongoContractTest {
       String rootId,
       String parentId,
       Instant createdOn,
-      Instant expiresOn) {
+      Instant ignoredExpiresOn) {
     return Post.builder()
         .id(id)
         .accountId(accountId)
@@ -502,7 +482,6 @@ class SocialDomainRepositoryMongoContractTest {
         .parentId(parentId)
         .level(parentId == null ? 0 : 1)
         .createdOn(createdOn)
-        .expiresOn(expiresOn)
         .build();
   }
 

@@ -155,8 +155,6 @@ $stateFile = Join-Path $env:TEMP 'christopherbell-candidate.json'
 - Writes PIDs, ports, `baseUrl`, the database name, log paths and readiness to
   the state file. It writes the file even when startup fails, so the stop script
   can clean up.
-- Accepts `-EnableFederationDiscovery`, which also enables federation discovery
-  with a fresh key-encryption secret.
 - Accepts `-WithTestAdministrator`, which creates one ADMIN account on startup
   through the test-profile `TestAdministratorBootstrap`, so admin routes can be
   exercised. The generated credentials go only to
@@ -508,7 +506,7 @@ before the new release can run migrations against live data. Once the new
 release is started, failures are forward-only: the website remains stopped and
 unready for an operator to repair forward; deployment never restarts the prior
 binary or automatically restores data. Candidate and production checks cover the
-home, blog, WFL, Canes tracker, crawler metadata, ActivityPub NodeInfo, favicon,
+home, WFL, Canes tracker, crawler metadata, favicon,
 liveness, and readiness routes. Protected `deploy.json` configuration lists both
 `https://christopherbell.dev/` and `https://www.christopherbell.dev/` in
 `publicUrls`; `publicUrl` remains the canonical `www` root. Existing protected

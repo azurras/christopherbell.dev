@@ -3,10 +3,8 @@
 This package owns the anonymous, read-only discovery surface for active Void conversations.
 
 The versioned endpoints under `/api/posts/2026-07-28/discovery` provide New arrivals,
-Fading soon, Recently revived, Topics, and the root conversations for one topic.
-When `posts.expiration.enabled` is `false` (default), discovery queries ignore legacy
-`expiresOn` deadlines and `/fading` returns an empty page. When enabled, queries exclude
-expired documents. Every query uses an opaque timestamp-and-id cursor, clamps page output
+Topics, and the root conversations for one topic (`/fading` returns an empty page).
+Every query uses an opaque timestamp-and-id cursor, clamps page output
 to 24 items, and returns `Cache-Control: no-store`.
 
 People suggestions share one recent-active candidate pool. Signed-in ranking uses distinct

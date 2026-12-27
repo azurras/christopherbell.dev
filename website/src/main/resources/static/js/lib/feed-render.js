@@ -3,8 +3,6 @@ import { lazyIframeMarkup } from './lazy-media.js';
 import { appendTextWithMentionLinks, loginRedirectUrl, trimUrlPunctuation } from './util.js';
 import { promptDialog, showToast } from './ui-feedback.js';
 
-const LIFESPAN_TICK_MS = 1000;
-const EXPIRY_ANIMATION_MS = 560;
 const WEB_URL_RE = /\bhttps?:\/\/[^\s<>()]+/gi;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const DIRECT_IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|avif)$/i;
@@ -21,32 +19,6 @@ const YOUTUBE_HOSTS = new Set([
   'www.youtube-nocookie.com'
 ]);
 let postMenuEscapeHandlerInitialized = false;
-
-export function remainingLifespanMs(expiresOn, now = Date.now()) {
-  if (!expiresOn) {
-    return null;
-  }
-  const delta = new Date(expiresOn).getTime() - now;
-  if (!Number.isFinite(delta)) {
-    return null;
-  }
-  return Math.max(0, delta);
-}
-
-export function formatLifespanCountdown(expiresOn, now = Date.now()) {
-  const remaining = remainingLifespanMs(expiresOn, now);
-  if (remaining === null) {
-    return '';
-  }
-
-  const totalSeconds = Math.max(0, Math.ceil(remaining / 1000));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
-  return days > 0 ? `${days}d ${clock}` : clock;
-}
 
 export function linkPreviewCardMarkup(preview, sanitize) {
   if (!preview?.url || typeof sanitize !== 'function') {
@@ -379,29 +351,10 @@ function isRecent(post) {
   return Date.now() - new Date(value).getTime() < 10 * 60 * 1000;
 }
 
-export function expiresSoon(post, now = Date.now()) {
-  if (!post.expiresOn) {
-    return false;
-  }
-  const delta = new Date(post.expiresOn).getTime() - now;
-  return delta > 0 && delta <= 12 * 60 * 60 * 1000;
-}
-
-/** Returns the complete accessible presentation for one post-like / keep-alive state. */
-export function keepAlivePresentation(keptAlive, count, { expirationEnabled = false } = {}) {
-  const selected = keptAlive === true;
+/** Returns the complete accessible presentation for one post-like state. */
+export function keepAlivePresentation(liked, count) {
+  const selected = liked === true;
   const safeCount = Number.isSafeInteger(count) && count >= 0 ? count : 0;
-  if (expirationEnabled) {
-    return {
-      ariaLabel: selected
-        ? 'Remove keep alive and 24 hours'
-        : 'Keep alive and add 24 hours',
-      count: safeCount,
-      countAriaLabel: `${safeCount} keep-alives`,
-      label: selected ? 'Kept alive' : 'Keep alive · +24h',
-      selected
-    };
-  }
   return {
     ariaLabel: selected ? 'Remove like' : 'Like post',
     count: safeCount,
@@ -411,16 +364,10 @@ export function keepAlivePresentation(keptAlive, count, { expirationEnabled = fa
   };
 }
 
-export function postStatusChips(post, liked) {
+export function postStatusChips(post) {
   const chips = [];
-  if (liked && post.expiresOn) {
-    chips.push(['kept-alive', 'Kept alive']);
-  }
   if (post.editedOn) {
     chips.push(['edited', 'Edited']);
-  }
-  if (expiresSoon(post)) {
-    chips.push(['expires', 'Expires soon']);
   }
   return chips.map(([type, label]) => `<span class="post-chip post-chip-${type}">${label}</span>`).join('');
 }
@@ -477,7 +424,7 @@ export async function sharePost(postId, browser = window, promptFn = promptDialo
   return 'prompted';
 }
 
-function renderKeepAlivePresentation(button, presentation, { expirationEnabled = false } = {}) {
+function renderKeepAlivePresentation(button, presentation) {
   button.dataset.keptAlive = String(presentation.selected);
   button.classList.toggle('is-kept-alive', presentation.selected);
   button.setAttribute('aria-label', presentation.ariaLabel);
@@ -486,132 +433,12 @@ function renderKeepAlivePresentation(button, presentation, { expirationEnabled =
   const count = button.querySelector('.keep-alive-count');
   if (label) {
     label.textContent = presentation.label;
-    label.classList.toggle('visually-hidden', !expirationEnabled);
+    label.classList.add('visually-hidden');
   }
   if (count) {
     count.textContent = presentation.count;
     count.setAttribute('aria-label', presentation.countAriaLabel);
   }
-}
-
-function expireFeedItem(item, post, ctx) {
-  if (item.dataset.expiring === 'true') {
-    return null;
-  }
-  item.dataset.expiring = 'true';
-  item.classList.add('post-item-expiring');
-
-  return window.setTimeout(() => {
-    if (typeof ctx.onExpire === 'function') {
-      ctx.onExpire(post, item);
-      return;
-    }
-    item.remove();
-  }, EXPIRY_ANIMATION_MS);
-}
-
-function startLifespanTimer(item, post, ctx) {
-  let label = item.querySelector('[data-post-lifespan]');
-  let expiresOn = post.expiresOn || null;
-  let intervalId = null;
-  let expiryTimeoutId = null;
-  let wasConnected = item.isConnected;
-
-  const ensureLabel = () => {
-    if (label) {
-      return label;
-    }
-    const author = item.querySelector('.post-author');
-    if (!author) {
-      return null;
-    }
-
-    label = document.createElement('span');
-    label.className = 'post-lifespan';
-    label.setAttribute('data-post-lifespan', '');
-    label.setAttribute('aria-label', 'Post lifespan remaining');
-    author.appendChild(label);
-    return label;
-  };
-
-  const stop = () => {
-    if (intervalId !== null) {
-      window.clearInterval(intervalId);
-      intervalId = null;
-    }
-  };
-
-  const cancelExpiry = () => {
-    if (expiryTimeoutId === null) {
-      return;
-    }
-    window.clearTimeout(expiryTimeoutId);
-    expiryTimeoutId = null;
-    delete item.dataset.expiring;
-    item.classList.remove('post-item-expiring');
-  };
-
-  const tick = () => {
-    if (item.isConnected) {
-      wasConnected = true;
-    } else if (wasConnected) {
-      stop();
-      return false;
-    }
-
-    const remaining = remainingLifespanMs(expiresOn);
-    if (remaining === null) {
-      if (label) {
-        label.textContent = '';
-        label.classList.add('d-none');
-      }
-      stop();
-      return false;
-    }
-
-    const currentLabel = ensureLabel();
-    if (!currentLabel) {
-      stop();
-      return false;
-    }
-
-    currentLabel.classList.remove('d-none');
-    currentLabel.textContent = formatLifespanCountdown(expiresOn);
-    currentLabel.classList.toggle('is-ending', remaining <= 60 * 60 * 1000);
-
-    if (remaining === 0) {
-      stop();
-      if (expiryTimeoutId === null) {
-        expiryTimeoutId = expireFeedItem(item, post, ctx);
-      }
-      return false;
-    }
-
-    return true;
-  };
-
-  if (tick()) {
-    intervalId = window.setInterval(tick, LIFESPAN_TICK_MS);
-  }
-
-  return {
-    update(nextExpiresOn) {
-      if (!nextExpiresOn) {
-        return;
-      }
-
-      const remaining = remainingLifespanMs(nextExpiresOn);
-      expiresOn = nextExpiresOn;
-      post.expiresOn = nextExpiresOn;
-      if (remaining !== null && remaining > 0) {
-        cancelExpiry();
-      }
-      if (tick() && intervalId === null) {
-        intervalId = window.setInterval(tick, LIFESPAN_TICK_MS);
-      }
-    },
-    stop
-  };
 }
 
 /**
@@ -620,15 +447,14 @@ function startLifespanTimer(item, post, ctx) {
  * The caller supplies minimal callbacks to keep this module focused on
  * rendering and simple event wiring.
  *
- * @param {object} post feed item ({ id, username, accountId, text, createdOn, lastUpdatedOn, expiresOn, level, rootId, likesCount, liked })
+ * @param {object} post feed item ({ id, username, accountId, text, createdOn, lastUpdatedOn, level, rootId, likesCount, liked })
  * @param {object} ctx  context with small helpers:
  *  - sanitize(text): string
  *  - formatWhen(iso): string
  *  - isLoggedIn(): boolean
  *  - canDelete(post): boolean
- *  - onLike(postId): Promise<{likesCount:number, liked:boolean, expiresOn?:string}>
+ *  - onLike(postId): Promise<{likesCount:number, liked:boolean}>
  *  - onDelete(postId): Promise<void>
- *  - onExpire(post, item): void (optional)
  *  - fetchRoot(rootId): Promise<{username:string, text:string}>
  * @returns {HTMLElement}
  */
@@ -641,7 +467,7 @@ export function createFeedItem(post, ctx) {
   const liked = !!post.liked;
   const bookmarked = !!post.bookmarked;
   const likes = post.likesCount || 0;
-  const keepAlive = keepAlivePresentation(liked, likes, { expirationEnabled: Boolean(post.expiresOn) });
+  const keepAlive = keepAlivePresentation(liked, likes);
   const repliesCount = post.replyCount || 0;
   const shouldCollapse = (post.text || '').length > COLLAPSE_AT;
   const previewMarkup = (post.linkPreviews || [])
@@ -665,10 +491,9 @@ export function createFeedItem(post, ctx) {
           <div class="post-author">
             <a href="/u/${encodeURIComponent(post.username || '')}" class="post-handle">${handle}</a>
             <small>${when}</small>
-            ${post.expiresOn ? '<span class="post-lifespan" data-post-lifespan aria-label="Post lifespan remaining"></span>' : ''}
           </div>
           <div class="post-meta">
-            <div class="post-chips">${postStatusChips(post, liked)}</div>
+            <div class="post-chips">${postStatusChips(post)}</div>
             <button class="post-menu-btn" type="button" data-post="${post.id}" aria-label="More actions">
               ${moreIconSvg()}
             </button>
@@ -699,7 +524,7 @@ export function createFeedItem(post, ctx) {
           </button>
           <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}" title="${keepAlive.label}">
             ${heartIconSvg(liked)}
-            <span class="keep-alive-label${post.expiresOn ? '' : ' visually-hidden'}">${keepAlive.label}</span>
+            <span class="keep-alive-label visually-hidden">${keepAlive.label}</span>
             <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>
             <span class="keep-alive-feedback" aria-live="polite"></span>
           </button>
@@ -731,7 +556,6 @@ export function createFeedItem(post, ctx) {
       image.closest('.post-rich-image-trigger')?.replaceWith(wrapper.firstElementChild);
     }, { once: true });
   }
-  const lifespanTimer = startLifespanTimer(item, post, ctx);
   const expandBtn = item.querySelector('.post-expand-btn');
   expandBtn?.addEventListener('click', () => {
     const wrap = item.querySelector('.post-text-wrap');
@@ -762,27 +586,17 @@ export function createFeedItem(post, ctx) {
         const updated = await ctx.onLike(post.id, wasLiked);
         post.liked = !!updated.liked;
         post.likesCount = updated.likesCount;
-        if (updated.expiresOn !== undefined) {
-          post.expiresOn = updated.expiresOn;
-        }
-        const hasExpiration = Boolean(updated.expiresOn);
-        const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount, { expirationEnabled: hasExpiration });
-        renderKeepAlivePresentation(keepAliveBtn, presentation, { expirationEnabled: hasExpiration });
+        const presentation = keepAlivePresentation(!!updated.liked, updated.likesCount);
+        renderKeepAlivePresentation(keepAliveBtn, presentation);
         keepAliveBtn.classList.add('keep-alive-pulse');
         setTimeout(() => keepAliveBtn.classList.remove('keep-alive-pulse'), 420);
         const icon = keepAliveBtn.querySelector('.post-action-icon');
         if (icon) {
           icon.setAttribute('fill', presentation.selected ? 'currentColor' : 'none');
         }
-        if (updated.expiresOn) {
-          lifespanTimer.update(updated.expiresOn);
-        }
         const feedback = keepAliveBtn.querySelector('.keep-alive-feedback');
         if (feedback) {
-          feedback.textContent = hasExpiration && presentation.selected ? '+24h' : '';
-          if (hasExpiration && presentation.selected) {
-            setTimeout(() => { feedback.textContent = ''; }, 1200);
-          }
+          feedback.textContent = '';
         }
       } catch (err) {
         post.liked = wasLiked;

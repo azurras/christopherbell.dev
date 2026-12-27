@@ -20,7 +20,6 @@ import dev.christopherbell.view.wfl.RestaurantProfilePage;
 import dev.christopherbell.view.wfl.RestaurantProfilePageService;
 import dev.christopherbell.view.wfl.WhatsForLunchViewController;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
-import dev.christopherbell.federation.consent.FederationConsentService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,7 +43,6 @@ public class ViewControllerTest {
   @MockitoBean private VoidPostSocialPreviewService postPreviews;
   @MockitoBean private VoidUserSocialPreviewService userPreviews;
   @MockitoBean private RestaurantProfilePageService restaurantProfiles;
-  @MockitoBean private FederationConsentService federationConsent;
 
   @Test
   void surviveIsAnInteractiveJavaGameWithInstructionsAndAttribution() throws Exception {
@@ -90,33 +88,6 @@ public class ViewControllerTest {
         .andExpect(status().isOk())
         .andExpect(content().string(containsString(
             "name=\"robots\" content=\"noindex,nofollow\"")));
-  }
-
-  @Test
-  @DisplayName("Signup offers available federation enrollment as an affirmative opt-in")
-  void getSignupPageWhenFederationAvailableRendersEnabledUncheckedChoice() throws Exception {
-    when(federationConsent.enrollmentAvailable()).thenReturn(true);
-
-    mockMvc.perform(get("/signup"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"federatePublicVoidPosts\"")))
-        .andExpect(content().string(not(containsString("checked=\"checked\""))))
-        .andExpect(content().string(not(containsString("disabled=\"disabled\""))))
-        .andExpect(content().string(containsString(
-            "This choice is off until you explicitly enable it. "
-                + "You can change it later from Profile.")))
-        .andExpect(content().string(containsString("Messages are never included.")));
-  }
-
-  @Test
-  @DisplayName("Signup shows a disabled federation choice when enrollment is unavailable")
-  void getSignupPageWhenFederationUnavailableRendersDisabledChoice() throws Exception {
-    when(federationConsent.enrollmentAvailable()).thenReturn(false);
-
-    mockMvc.perform(get("/signup"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("disabled=\"disabled\"")))
-        .andExpect(content().string(containsString("Federation enrollment is not available")));
   }
 
   @Test

@@ -23,9 +23,8 @@ Owns reusable browser-side modules that are not tied to one page.
 - `feed-context.js` builds the context object used by feed rendering, including
   the current page's hide-thread action.
 - `feed-render.js` renders post cards, mention/external links, stored rich link
-  previews, allowlisted rich media/cards, grouped direct image embeds, shared
-  lifespan countdowns, expiry removal motion, likes, replies, menus, and inline
-  reply composers.
+  previews, allowlisted rich media/cards, grouped direct image embeds, likes,
+  replies, menus, and inline reply composers.
 - `image-lightbox.js` owns the shared post-image preview dialog and broken-image
   fallback markup used by feed-rendering pages.
 - `infinite.js` owns reusable cursor-based infinite scrolling, reports failed
@@ -85,13 +84,8 @@ Owns reusable browser-side modules that are not tied to one page.
   make HTTP/HTTPS URLs clickable external links.
 - Composer previews are browser-only renderings of the current draft. They do
   not create stored preview metadata; submit still sends only the trimmed text.
-- Shared lifespan timers run only when server-returned `expiresOn` is present.
-  Permanent posts (`expiresOn` absent) omit timers, expiry animations, `+24h`
-  feedback, and `Kept alive` chips, and render `Like` / `Liked` labels. When
-  expiration is active, like handlers retarget countdowns from the updated feed
-  item instead of applying browser-side extension math.
-- Shared feed chips only label posts as `Expires soon` during their final
-  12 hours.
+- Shared feed cards render permanent `Like` / `Liked` actions without lifespan
+  timers, expiry animations, `+24h` feedback, or `Kept alive` / `Expires soon` chips.
 - Shared feed rendering detects allowlisted rich URLs in post text and stored
   link previews, deduplicates them, and renders richer UI while keeping the
   original text URL clickable. Supported rich providers are YouTube

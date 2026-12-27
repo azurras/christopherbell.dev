@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /** Maps a whole post collection with batched reply, like, and bookmark state. */
@@ -17,31 +16,20 @@ public class PostFeedItemAssembler {
   private final PostEngagementQueryPort engagement;
   private final PostLikeStore likes;
   private final AccountBookmarkPort bookmarks;
-  private final boolean expirationEnabled;
 
   @Autowired
   public PostFeedItemAssembler(
       PostEngagementQueryPort engagement,
       PostLikeStore likes,
-      AccountBookmarkPort bookmarks,
-      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
+      AccountBookmarkPort bookmarks) {
     this.engagement = engagement;
     this.likes = likes;
     this.bookmarks = bookmarks;
-    this.expirationEnabled = expirationEnabled;
   }
 
   /** Test compatibility constructor with empty bookmark lookups. */
-  public PostFeedItemAssembler(
-      PostEngagementQueryPort engagement,
-      PostLikeStore likes,
-      boolean expirationEnabled) {
-    this(engagement, likes, null, expirationEnabled);
-  }
-
-  /** Test compatibility constructor that preserves legacy expiration projection. */
   public PostFeedItemAssembler(PostEngagementQueryPort engagement, PostLikeStore likes) {
-    this(engagement, likes, null, true);
+    this(engagement, likes, null);
   }
 
   public List<PostFeedItem> assemble(
@@ -78,7 +66,6 @@ public class PostFeedItemAssembler {
             .editedOn(post.getEditedOn())
             .lastExtendedOn(post.getLastExtendedOn())
             .topics(post.getTopics())
-            .expiresOn(expirationEnabled ? post.getExpiresOn() : null)
             .build())
         .toList();
   }

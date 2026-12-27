@@ -14,7 +14,6 @@ import dev.christopherbell.configuration.security.browser.BrowserSessionAuthenti
 import dev.christopherbell.configuration.security.browser.BrowserSessionRepository;
 import dev.christopherbell.configuration.security.browser.BrowserSessionService;
 import dev.christopherbell.configuration.security.browser.InteractiveBrowserRequest;
-import dev.christopherbell.federation.discovery.FederationNoStoreFilter;
 import dev.christopherbell.libs.api.APIVersion;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,7 +35,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -96,10 +94,6 @@ public class SecurityConfig {
       "GET:/actuator/health/readiness",
       // Build identity only; application.yml disables every host and runtime info contributor.
       "GET:/actuator/info",
-      "GET:/.well-known/webfinger",
-      "GET:/.well-known/nodeinfo",
-      "GET:/nodeinfo/2.1",
-      "GET:/ap/users/**",
       "/api/accounts" + APIVersion.V20241215 + "/login",
       "/api/accounts" + APIVersion.V20241215 + "/logout",
       "/api/accounts" + APIVersion.V20241215 + "/create",
@@ -168,8 +162,7 @@ public class SecurityConfig {
       BrowserSecurityProperties browserSecurityProperties,
       RateLimitFilter rateLimitFilter,
       JwtAuthenticationFilter jwtAuthenticationFilter,
-      RequestSizeLimitFilter requestSizeLimitFilter,
-      FederationNoStoreFilter federationNoStoreFilter) throws Exception {
+      RequestSizeLimitFilter requestSizeLimitFilter) throws Exception {
     return http
         .csrf(csrf -> csrf
             .spa()
@@ -201,7 +194,6 @@ public class SecurityConfig {
         .addFilterBefore(jwtAuthenticationFilter, AuthorizationFilter.class)
         .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
         .addFilterBefore(requestSizeLimitFilter, RateLimitFilter.class)
-        .addFilterBefore(federationNoStoreFilter, CsrfFilter.class)
 
         // Build the SecurityFilterChain
         .build();
@@ -309,12 +301,6 @@ public class SecurityConfig {
   @Bean
   public ApiErrorResponseWriter apiErrorResponseWriter(ObjectMapper objectMapper) {
     return new ApiErrorResponseWriter(objectMapper);
-  }
-
-  /** Applies public no-store headers before federation discovery can return any response. */
-  @Bean
-  public FederationNoStoreFilter federationNoStoreFilter() {
-    return new FederationNoStoreFilter();
   }
 
   /**

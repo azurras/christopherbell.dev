@@ -20,8 +20,6 @@ function definitions() {
   }
   return [
     { key: 'new', kind: 'posts', url: cursor => API.posts.discovery.new(cursor, PAGE_SIZE) },
-    { key: 'fading', kind: 'posts', url: cursor => API.posts.discovery.fading(cursor, PAGE_SIZE) },
-    { key: 'revived', kind: 'posts', url: cursor => API.posts.discovery.revived(cursor, PAGE_SIZE) },
     { key: 'topics', kind: 'topics', url: cursor => API.posts.discovery.topics(cursor, PAGE_SIZE) },
     { key: 'people', kind: 'people', url: () => API.posts.discovery.people },
   ];

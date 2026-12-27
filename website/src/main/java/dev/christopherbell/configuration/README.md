@@ -82,10 +82,6 @@ Owns application-wide Spring and web infrastructure.
   local Cloudflare tunnel process.
 - MongoDB auditing, fixed-name renewable leases, shared scheduled-collector ownership and status,
   and immutable versioned migrations under `mongo`. WFL daily picks uses that coordinator and verifies ownership immediately before writes.
-- `FederationSecretApplicationContextInitializer` resolves the production
-  ActivityPub identity-encryption key before configuration binding. It honors
-  an explicit environment secret or atomically creates and reuses one 32-byte
-  file beneath the existing protected production config directory.
 - `WebManifestConfiguration` registers the `.webmanifest` MIME mapping.
 - Shared configuration properties that do not yet need a subpackage.
 - Other cross-cutting configuration that should not belong to a single feature package.

@@ -45,10 +45,7 @@ export function canEditFor(currentUser, now = Date.now()) {
       return false;
     }
     const created = new Date(post.createdOn).getTime();
-    const expires = post.expiresOn ? new Date(post.expiresOn).getTime() : Number.POSITIVE_INFINITY;
-    return Number.isFinite(created)
-      && now < created + 15 * 60 * 1000
-      && now < expires;
+    return Number.isFinite(created) && now < created + 15 * 60 * 1000;
   };
 }
 
@@ -56,7 +53,7 @@ export function canEditFor(currentUser, now = Date.now()) {
  * Build an onLike action that posts to the API and returns updated like state.
  * @param {(url:string, options?:object)=>Promise<object>} fetchJson
  * @param {()=>object} authHeaders
- * @returns {(postId:string)=>Promise<{likesCount:number, liked:boolean, expiresOn?:string}>}
+ * @returns {(postId:string)=>Promise<{likesCount:number, liked:boolean}>}
  */
 export function onLikeAction(fetchJson, authHeaders) {
   return (postId, currentlyLiked) => fetchJson(API.posts.like(postId), {
@@ -144,7 +141,6 @@ export function makeRendererContext({
   canEdit,
   currentUserName,
   suppressParentContext = false,
-  onExpire = null,
   onBookmarkChange = null
 }) {
   const fetchPost = createRootFetcher(fetchJson);
@@ -165,7 +161,6 @@ export function makeRendererContext({
     onReply: onReplyAction(fetchJson, authHeaders),
     onHideThread: onHideThreadAction(fetchJson, authHeaders),
     currentUserName: currentUserName || null,
-    suppressParentContext,
-    onExpire
+    suppressParentContext
   };
 }

@@ -33,7 +33,6 @@ import org.springframework.data.mongodb.core.index.CompoundIndexes;
     @CompoundIndex(name = "post_created_id_desc", def = "{'createdOn': -1, '_id': -1}"),
     @CompoundIndex(name = "post_root_created_asc", def = "{'rootId': 1, 'createdOn': 1}"),
     @CompoundIndex(name = "post_parent", def = "{'parentId': 1}"),
-    @CompoundIndex(name = "post_expires", def = "{'expiresOn': 1}"),
     @CompoundIndex(name = "post_account_parent", def = "{'accountId': 1, 'parentId': 1}")
 })
 public class Post {
@@ -77,21 +76,7 @@ public class Post {
   @Builder.Default
   private List<PostEditAuditEvent> editAudit = new ArrayList<>();
 
-  @JsonFormat(
-      shape = JsonFormat.Shape.STRING,
-      pattern = "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'",
-      timezone = "UTC")
-  private Instant expiresOn;
-
-  /** True only when this post was explicitly eligible for outbound federation at creation. */
-  private Boolean federationOutboundEligible;
-
-  /** Treats historical missing/null values as explicitly ineligible. */
-  public boolean isFederationOutboundEligible() {
-    return Boolean.TRUE.equals(federationOutboundEligible);
-  }
-
-  /** Most recent confirmed interaction that extended this root post's lifespan. */
+  /** Most recent confirmed like on this post, used for discovery activity ordering. */
   @JsonFormat(
       shape = JsonFormat.Shape.STRING,
       pattern = "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'",
@@ -102,9 +87,9 @@ public class Post {
   @Builder.Default
   private List<PostTopic> topics = new ArrayList<>();
 
-  // Expiration extension counters. Display engagement is derived from edge collections.
+  // Denormalized counters. Display engagement is derived from edge collections.
   private Integer likesCount;
-  /** Reply likes that extend this thread root without changing its own like count. */
+  /** Legacy reply-like counter retained for compatibility with stored documents. */
   private Integer threadReplyLikesCount;
   /** Number of replies in this root thread. */
   private Integer threadReplyCount;

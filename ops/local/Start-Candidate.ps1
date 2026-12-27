@@ -20,7 +20,6 @@ param(
     [Parameter(Mandatory)][string]$StateFile,
     [string]$Checkout = (Join-Path $PSScriptRoot '..\..'),
     [string]$MongodPath,
-    [switch]$EnableFederationDiscovery,
     [switch]$WithTestAdministrator,
     [int]$ReadinessTimeoutSeconds = 180
 )
@@ -91,8 +90,6 @@ try {
         SPRING_MONGODB_URI = "mongodb://127.0.0.1:$mongoPort/test"
         APP_JWT_SECRET = New-CandidateSecret
         JAVA_TOOL_OPTIONS = Get-JdkSocketToolOptions -ExistingOptions '' -SocketDirectory $javaSocketRoot
-        APP_FEDERATION_DISCOVERYENABLED = $null
-        APP_FEDERATION_KEYENCRYPTIONSECRET = $null
         APP_TESTADMINISTRATOR_USERNAME = $null
         APP_TESTADMINISTRATOR_EMAIL = $null
         APP_TESTADMINISTRATOR_PASSWORD = $null
@@ -108,10 +105,6 @@ try {
         $candidateEnvironment.APP_TESTADMINISTRATOR_USERNAME = $administrator.username
         $candidateEnvironment.APP_TESTADMINISTRATOR_EMAIL = $administrator.email
         $candidateEnvironment.APP_TESTADMINISTRATOR_PASSWORD = $administrator.password
-    }
-    if ($EnableFederationDiscovery) {
-        $candidateEnvironment.APP_FEDERATION_DISCOVERYENABLED = 'true'
-        $candidateEnvironment.APP_FEDERATION_KEYENCRYPTIONSECRET = New-CandidateSecret
     }
     # cmd redirects the logs. Start-Process -RedirectStandardOutput would make java inherit this
     # script's own output handles, and a caller capturing that output would then wait for java.

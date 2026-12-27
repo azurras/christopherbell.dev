@@ -103,7 +103,6 @@ public class PostFeedQueryRepository implements PostFeedQueryPort {
     stages.add(context -> new Document("$match", criteria.getCriteriaObject()));
     stages.add(context -> new Document("$lookup", lookup));
     stages.add(context -> new Document("$match", new Document("matchingFollow.0", new Document("$exists", true))));
-    addCanonicalExpiration(stages, visibility);
     stages.add(context -> new Document("$sort", new Document("createdOn", -1).append("_id", -1)));
     stages.add(context -> new Document("$limit", size + 1));
     return slice(posts.aggregate(KindScopedAggregation.withForeignKinds(
@@ -119,25 +118,9 @@ public class PostFeedQueryRepository implements PostFeedQueryPort {
   ) {
     int size = pageSize(requestedSize);
     Criteria criteria = visible(scope, cursor, visibility);
-    if (visibility.expiresAfter().isEmpty()) {
-      var query = new Query(criteria)
-          .with(Sort.by(Sort.Direction.DESC, "createdOn", "id")).limit(size + 1);
-      return slice(posts.find(query, Pageable.unpaged()), size);
-    }
-    var stages = new ArrayList<AggregationOperation>();
-    stages.add(context -> new Document("$match", criteria.getCriteriaObject()));
-    addCanonicalExpiration(stages, visibility);
-    stages.add(context -> new Document("$sort", new Document("createdOn", -1).append("_id", -1)));
-    stages.add(context -> new Document("$limit", size + 1));
-    return slice(posts.aggregate(KindScopedAggregation.withForeignKinds(
-        Aggregation.newAggregation(stages), KindScopedAggregation.ForeignKind.POST), Post.class), size);
-  }
-
-  private static void addCanonicalExpiration(
-      List<AggregationOperation> stages, PostFeedVisibility visibility) {
-    visibility.expiresAfter().ifPresent(cutoff -> {
-      stages.addAll(dev.christopherbell.post.api.PostExpirationAggregation.activeAt(cutoff));
-    });
+    var query = new Query(criteria)
+        .with(Sort.by(Sort.Direction.DESC, "createdOn", "id")).limit(size + 1);
+    return slice(posts.find(query, Pageable.unpaged()), size);
   }
 
   private Criteria visible(

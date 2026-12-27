@@ -48,7 +48,7 @@ interface HiddenPostThreadParityContract {
 
   private static Post post() {
     return Post.builder().id(ROOT).accountId(ACCOUNT).text(ROOT).rootId(ROOT).level(0)
-        .createdOn(NOW).expiresOn(NOW.plusSeconds(3600)).likesCount(0)
+        .createdOn(NOW).likesCount(0)
         .threadReplyLikesCount(0).threadReplyCount(0).build();
   }
 }

@@ -32,6 +32,5 @@ public record PostFeedItem(
     Instant lastUpdatedOn,
     Instant editedOn,
     Instant lastExtendedOn,
-    List<PostTopic> topics,
-    Instant expiresOn
+    List<PostTopic> topics
 ) {}

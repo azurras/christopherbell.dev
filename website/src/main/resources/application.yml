@@ -71,23 +71,6 @@ app:
     public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8081}
     authentication-cookie-secure: false
     hsts-enabled: false
-  federation:
-    discovery-enabled: false
-    inbound-enabled: false
-    outbound-enabled: false
-    software-name: christopherbell.dev
-    software-version: ${GIT_COMMIT:development}
-    key-encryption-secret: ""
-    outbound:
-      not-before:
-      peers: []
-      connect-timeout: 3s
-      request-timeout: 10s
-      initial-backoff: 30s
-      max-backoff: 6h
-      max-attempts: 6
-      batch-size: 10
-      development-loopback-enabled: false
   jwt:
     secret: ${APP_JWT_SECRET:local-development-jwt-secret-change-me-at-least-32-bytes}
 posts:
@@ -106,9 +89,6 @@ posts:
     max-image-url-length: 2048
     success-ttl: 7d
     failure-ttl: 15m
-  expiration:
-    enabled: false
-    cleanup-interval: 600000
   new-account-limits:
     account-age: 7d
     window: 1h

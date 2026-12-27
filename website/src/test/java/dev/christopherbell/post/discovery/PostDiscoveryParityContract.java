@@ -9,7 +9,6 @@ import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostTopic;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -66,7 +65,7 @@ interface PostDiscoveryParityContract {
   }
 
   @Test
-  default void topicPagesIncludeStaleReplyProjectionsUntilTheirRootsExpire() throws Exception {
+  default void topicPagesGroupRepliesToTheirRoots() throws Exception {
     String firstRoot = "topic-root-a-" + RUN;
     String secondRoot = "topic-root-b-" + RUN;
     String firstReply = "topic-reply-a-" + RUN;
@@ -75,8 +74,8 @@ interface PostDiscoveryParityContract {
     try {
       posts().save(post(firstRoot, OWNER, NOW.plusSeconds(10), "rootonly"));
       posts().save(post(secondRoot, OWNER, NOW.plusSeconds(20), "rootonly"));
-      posts().save(reply(firstReply, firstRoot, OTHER, topic, NOW.minusSeconds(1)));
-      posts().save(reply(secondReply, secondRoot, OTHER, topic, NOW.minusSeconds(1)));
+      posts().save(reply(firstReply, firstRoot, OTHER, topic));
+      posts().save(reply(secondReply, secondRoot, OTHER, topic));
 
       var first = discovery().topic(topic, Optional.empty(), 1, NOW);
       assertThat(first.items()).extracting(Post::getId).containsExactly(secondRoot);
@@ -93,14 +92,14 @@ interface PostDiscoveryParityContract {
   }
 
   @Test
-  default void peopleDiscoveryUsesRootDeadlineForParticipationAndCandidateBounds() {
+  default void peopleDiscoveryIncludesRepliesForParticipationAndCandidateBounds() {
     String root = "people-root-" + RUN;
     String reply = "people-reply-" + RUN;
     String author = "people-reply-author-" + RUN;
     String topic = "peopletopic" + RUN.replace("-", "").substring(0, 12);
     try {
       posts().save(post(root, OWNER, NOW.minusSeconds(100), "rootonly"));
-      posts().save(reply(reply, root, author, topic, NOW.minusSeconds(1)));
+      posts().save(reply(reply, root, author, topic));
 
       assertThat(people().interestsFor(author, NOW)).containsExactly(topic);
       assertThat(people().recentActiveCandidates(NOW, 1))
@@ -111,29 +110,10 @@ interface PostDiscoveryParityContract {
     }
   }
 
-  @Test
-  default void peopleDiscoveryExcludesRepliesWhoseRootsExpiredDespiteFutureProjections() {
-    String root = "expired-people-root-" + RUN;
-    String reply = "expired-people-reply-" + RUN;
-    String author = "expired-people-author-" + RUN;
-    try {
-      var expiredRoot = post(root, OWNER, NOW.minus(Duration.ofDays(3)), "rootonly");
-      posts().save(expiredRoot);
-      posts().save(reply(reply, root, author, "expiredtopic", NOW.plusSeconds(100)));
-
-      assertThat(people().interestsFor(author, NOW)).isEmpty();
-      assertThat(people().recentActiveCandidates(NOW, 128))
-          .extracting(VoidPersonCandidate::accountId).doesNotContain(author);
-    } finally {
-      posts().deleteById(reply);
-      posts().deleteById(root);
-    }
-  }
-
-  private static Post reply(String id, String root, String author, String topic, Instant expiresOn) {
+  private static Post reply(String id, String root, String author, String topic) {
     return Post.builder().id(id).accountId(author).text("#" + topic).rootId(root).parentId(root).level(1)
         .topics(List.of(new PostTopic(topic, topic))).createdOn(NOW.plusSeconds(100))
-        .expiresOn(expiresOn).likesCount(0).threadReplyLikesCount(0).threadReplyCount(0).build();
+        .likesCount(0).threadReplyLikesCount(0).threadReplyCount(0).build();
   }
   private static Account account(String id) {
     return Account.builder().id(id).createdOn(NOW).email(id + "@example.test")
@@ -144,7 +124,6 @@ interface PostDiscoveryParityContract {
   private static Post post(String id, String accountId, Instant createdOn, String topic) {
     return Post.builder().id(id).accountId(accountId).text("#" + topic).rootId(id).level(0)
         .topics(List.of(new PostTopic(topic, topic))).createdOn(createdOn)
-        .expiresOn(createdOn.plus(Duration.ofDays(2))).likesCount(0)
-        .threadReplyLikesCount(0).threadReplyCount(0).build();
+        .likesCount(0).threadReplyLikesCount(0).threadReplyCount(0).build();
   }
 }

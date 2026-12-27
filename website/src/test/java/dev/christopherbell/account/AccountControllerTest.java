@@ -37,7 +37,6 @@ import dev.christopherbell.account.model.dto.AccountProfile;
 import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
-import dev.christopherbell.account.model.dto.FederationConsentStatus;
 import dev.christopherbell.configuration.security.BrowserAuthenticationCookies;
 import dev.christopherbell.configuration.security.BrowserSecurityProperties;
 import dev.christopherbell.configuration.security.ControllerSliceSecurityTestConfig;
@@ -418,55 +417,6 @@ public class AccountControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload.id").value("me"));
-  }
-
-  @Test
-  @DisplayName("Federation consent: authenticated user can explicitly enable their account")
-  @WithMockUser(authorities = {"USER"})
-  void updateFederationConsentWhenAuthenticatedReturnsAuthoritativeState() throws Exception {
-    var detail = AccountDetail.builder()
-        .id("account-123")
-        .federationEnabled(true)
-        .build();
-    when(permissionService.getSelfId()).thenReturn("account-123");
-    when(accountService.setFederationEnabled("account-123", true)).thenReturn(detail);
-
-    mockMvc.perform(patch("/api/accounts/2026-07-28/self/federation")
-            .with(csrf())
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"enabled\":true}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.id").value("account-123"))
-        .andExpect(jsonPath("$.payload.federationEnabled").value(true));
-
-    verify(accountService).setFederationEnabled("account-123", true);
-  }
-
-  @Test
-  @DisplayName("Federation consent: missing choice is rejected instead of interpreted as false")
-  @WithMockUser(authorities = {"USER"})
-  void updateFederationConsentWithoutChoiceReturnsBadRequest() throws Exception {
-    mockMvc.perform(patch("/api/accounts/2026-07-28/self/federation")
-            .with(csrf())
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{}"))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
-  @DisplayName("Federation consent: authenticated user gets authoritative state and availability")
-  @WithMockUser(authorities = {"USER"})
-  void getFederationConsentWhenAuthenticatedReturnsStatus() throws Exception {
-    when(permissionService.getSelfId()).thenReturn("account-123");
-    when(accountService.getFederationConsent("account-123"))
-        .thenReturn(new FederationConsentStatus(true, true));
-
-    mockMvc.perform(get("/api/accounts/2026-07-28/self/federation"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.success").value(true))
-        .andExpect(jsonPath("$.payload.enabled").value(true))
-        .andExpect(jsonPath("$.payload.enrollmentAvailable").value(true));
   }
 
   @Test

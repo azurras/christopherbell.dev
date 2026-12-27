@@ -9,7 +9,6 @@ import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.security.UsernameSanitizer;
 import dev.christopherbell.post.PostMapper;
 import dev.christopherbell.post.PostRepository;
-import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.hide.HiddenPostThreadService;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostDetail;
@@ -42,7 +41,6 @@ public class PostFeedService {
   private final AccountRepository accountRepository;
   private final AccountFollowStore follows;
   private final PostMapper postMapper;
-  private final PostExpirationService postExpirationService;
   private final AccountTrustService accountTrustService;
   private final HiddenPostThreadService hiddenPostThreadService;
   private final PostFeedQueryPort postFeedQueryRepository;
@@ -56,7 +54,6 @@ public class PostFeedService {
 
     var posts = postRepository.findByAccountIdOrderByCreatedOnDesc(selfId, LEGACY_HISTORY_PAGE);
     return posts.stream()
-        .filter(post -> !postExpirationService.isExpired(post))
         .map(postMapper::toDetail)
         .toList();
   }
@@ -131,7 +128,6 @@ public class PostFeedService {
 
     var posts = postRepository.findByAccountIdOrderByCreatedOnDesc(accountId, LEGACY_HISTORY_PAGE);
     return posts.stream()
-        .filter(post -> !postExpirationService.isExpired(post))
         .map(postMapper::toDetail)
         .toList();
   }
@@ -149,7 +145,7 @@ public class PostFeedService {
         accountId,
         cursorCodec.decode(cursor),
         size,
-        new PostFeedVisibility(Set.of(), Set.of(), postExpirationService.activeCutoff()));
+        PostFeedVisibility.unrestricted());
     return new PostDetailPage(
         slice.posts().stream().map(postMapper::toDetail).toList(),
         slice.nextCursor());
@@ -236,8 +232,7 @@ public class PostFeedService {
   }
 
   private PostFeedVisibility visibility(HiddenFeedState hidden) {
-    return new PostFeedVisibility(
-        hidden.accountIds(), hidden.rootIds(), postExpirationService.activeCutoff());
+    return new PostFeedVisibility(hidden.accountIds(), hidden.rootIds());
   }
 
   private record HiddenFeedState(Set<String> accountIds, Set<String> rootIds) {}

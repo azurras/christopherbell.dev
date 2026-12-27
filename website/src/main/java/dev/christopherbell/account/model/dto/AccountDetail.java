@@ -28,7 +28,6 @@ public class AccountDetail {
 
   private String bio;
   private String email;
-  private Boolean federationEnabled;
   private String firstName;
   private String lastName;
 

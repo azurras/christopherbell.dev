@@ -1,6 +1,5 @@
 package dev.christopherbell.view.account;
 
-import dev.christopherbell.federation.consent.FederationConsentService;
 import dev.christopherbell.view.ViewIndexingPolicy;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -11,11 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
  */
 @Controller
 public class AccountViewController {
-  private final FederationConsentService federationConsent;
-
-  public AccountViewController(FederationConsentService federationConsent) {
-    this.federationConsent = federationConsent;
-  }
 
   /**
    * Serves the login page.
@@ -58,7 +52,6 @@ public class AccountViewController {
   @GetMapping(value = "/signup")
   public String getSignupPage(Model model) {
     ViewIndexingPolicy.noIndex(model);
-    model.addAttribute("federationEnrollmentAvailable", federationConsent.enrollmentAvailable());
     return "signup.html";
   }
 

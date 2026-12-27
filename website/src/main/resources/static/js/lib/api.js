@@ -86,7 +86,6 @@ export const API = {
     passwordResetConfirm: '/api/accounts/2024-12-15/password-reset/confirm',
     me: '/api/accounts/2025-09-03/me',
     selfProfile: '/api/accounts/2026-07-29/self/profile',
-    federation: '/api/accounts/2026-07-28/self/federation',
     profile: (username) => `/api/accounts/2025-09-14/profile/${encodeURIComponent(username)}`,
     follow: (username) => `/api/accounts/2025-09-14/profile/${encodeURIComponent(username)}/follow`,
     setTrust: (username) => `/api/accounts/2026-06-02/trust/${encodeURIComponent(username)}`,
@@ -145,8 +144,6 @@ export const API = {
     unhideThread: (rootId) => `/api/posts/2026-06-02/${encodeURIComponent(rootId)}/hide-thread`,
     discovery: {
       new: (cursor = '', size = 12) => discoveryPageUrl('new', cursor, size),
-      fading: (cursor = '', size = 12) => discoveryPageUrl('fading', cursor, size),
-      revived: (cursor = '', size = 12) => discoveryPageUrl('revived', cursor, size),
       topics: (cursor = '', size = 12) => discoveryPageUrl('topics', cursor, size),
       people: '/api/posts/2026-07-28/discovery/people',
       topic: (topic, cursor = '', size = 12) => discoveryPageUrl(

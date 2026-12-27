@@ -110,16 +110,14 @@ test('WFL list vote controls are scoped, wrapping, and keyboard visible', () => 
   );
 });
 
-test('Void Explore exposes permanent sections and gates expiration sections by config', () => {
+test('Void Explore exposes permanent sections without expiration sections', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/void/explore.html', 'utf8');
 
   for (const section of ['new', 'topics', 'people']) {
     assert.match(html, new RegExp(`data-discovery-section="${section}"`));
   }
   for (const section of ['fading', 'revived']) {
-    assert.match(
-      html,
-      new RegExp(`data-discovery-section="${section}"[^>]*th:if="\\$\\{postExpirationEnabled\\}"`));
+    assert.doesNotMatch(html, new RegExp(`data-discovery-section="${section}"`));
   }
   assert.match(html, /aria-labelledby="voidExploreTitle"/);
   assert.match(html, /aria-live="polite"/);

@@ -353,31 +353,6 @@
     overflow-wrap: anywhere;
 }
 
-.profile-federation-card {
-    gap: 0.6rem;
-}
-
-.profile-federation-card .form-check {
-    margin: 0;
-}
-
-.profile-federation-card .form-check-label {
-    color: var(--cb-ink);
-    font-weight: 600;
-}
-
-.profile-federation-detail,
-.profile-federation-status {
-    color: var(--cb-ink-secondary);
-    font-size: 0.86rem;
-    line-height: 1.5;
-    margin: 0;
-}
-
-.profile-federation-status {
-    font-weight: 600;
-}
-
 .profile-empty-state {
     box-shadow: none;
 }

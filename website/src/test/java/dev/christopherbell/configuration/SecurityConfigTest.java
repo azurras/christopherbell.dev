@@ -264,8 +264,8 @@ class SecurityConfigTest {
   }
 
   @Test
-  @DisplayName("Federation exposes only exact read-only discovery routes")
-  void federationMatchersAreReadOnlyAndDoNotExposeInboxMutation() throws Exception {
+  @DisplayName("Removed federation discovery routes are not publicly accessible")
+  void federationMatchersAreRemovedAndFailClosed() throws Exception {
     var paths = List.of(
         "/.well-known/webfinger",
         "/.well-known/nodeinfo",
@@ -276,7 +276,7 @@ class SecurityConfigTest {
         "/ap/users/chris/following");
 
     for (var path : paths) {
-      assertTrue(publicMatchers().stream().anyMatch(
+      assertFalse(publicMatchers().stream().anyMatch(
           matcher -> matcher.matches(request("GET", path))));
       assertFalse(publicMatchers().stream().anyMatch(
           matcher -> matcher.matches(request("POST", path))));

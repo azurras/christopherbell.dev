@@ -13,7 +13,7 @@ public interface PostRepository {
   Post save(Post post);
   /** Replaces only edit-owned fields if the observed text/revision still exists. Never inserts. */
   Optional<Post> editIfUnchanged(Post observed, Post replacement, Instant editingOn,
-      Instant oldestEditableCreation, int auditLimit, boolean requireActiveExpiration);
+      Instant oldestEditableCreation, int auditLimit);
   Optional<Post> findById(String id);
   List<Post> findAllById(Collection<String> ids);
   void delete(Post post);
@@ -44,29 +44,10 @@ public interface PostRepository {
   /** All posts in a thread (includes root) ordered oldest-first (by createdOn). */
   List<Post> findByRootIdOrderByCreatedOnAsc(String rootId);
 
-  /** Finds thread roots whose current expiration is at or before the provided instant. */
-  List<Post> findByExpiresOnLessThanEqual(Instant cutoff, Pageable pageable);
-
-  /** Counts posts whose authoritative thread expiration remains in the future. */
-  long countByExpiresOnAfter(Instant cutoff);
-
-  /** Pages posts whose authoritative thread expiration remains in the future. */
-  Page<Post> findByExpiresOnAfter(Instant cutoff, Pageable pageable);
-
-  /** Finds thread roots that have not been assigned an expiration timestamp yet. */
-  List<Post> findByExpiresOnIsNull(Pageable pageable);
-
   /** Count root posts authored by an account. */
   long countByAccountIdAndParentIdIsNull(String accountId);
 
   /** Count reply posts authored by an account. */
   long countByAccountIdAndParentIdIsNotNull(String accountId);
-
-  /** Stable ascending scan of posts eligible for federation after an optional tuple boundary. */
-  List<Post> findFederationEligibleAfter(Instant createdOn, String postId, int limit);
-
-  /** Stable descending page of active posts exposed through a local federation outbox. */
-  List<Post> findFederationOutboxPage(
-      String accountId, Instant createdOn, String postId, int limit, Instant expiresAfter);
 
 }

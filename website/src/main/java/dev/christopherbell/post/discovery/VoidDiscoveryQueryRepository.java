@@ -16,7 +16,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.bson.Document;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
@@ -34,22 +33,13 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
 
   private final KindScopedMongoOperations<Post> posts;
   private final StableCursorCodec cursors;
-  private final boolean expirationEnabled;
 
   @Autowired
   public VoidDiscoveryQueryRepository(
       DomainMongoOperationsFactory factory,
-      StableCursorCodec cursors,
-      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
+      StableCursorCodec cursors) {
     this.posts = factory.forType(Post.class);
     this.cursors = cursors;
-    this.expirationEnabled = expirationEnabled;
-  }
-
-  /** Test compatibility constructor that keeps expiration filtering enabled. */
-  public VoidDiscoveryQueryRepository(
-      DomainMongoOperationsFactory factory, StableCursorCodec cursors) {
-    this(factory, cursors, true);
   }
 
   @Override
@@ -61,10 +51,7 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   @Override
   public VoidDiscoveryPage<Post> fadingSoon(
       Optional<StableCursor> cursor, int requestedSize, Instant now) {
-    if (!expirationEnabled) {
-      return new VoidDiscoveryPage<>(List.of(), null);
-    }
-    return rootPage("expiresOn", Sort.Direction.ASC, cursor, requestedSize, now, false);
+    return new VoidDiscoveryPage<>(List.of(), null);
   }
 
   @Override
@@ -122,9 +109,6 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
         .append("as", "root")));
     operations.add(raw("$unwind", "$root"));
     var activeRootMatch = new Document("root.parentId", null);
-    if (expirationEnabled) {
-      activeRootMatch.append("root.expiresOn", new Document("$gt", Date.from(now)));
-    }
     operations.add(raw("$match", activeRootMatch));
     operations.add(raw("$project", new Document("canonical", "$topics.canonical")
         .append("display", "$topics.display")
@@ -211,9 +195,6 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
         .append("as", "root")));
     operations.add(raw("$unwind", "$root"));
     var activeRootMatch = new Document("root.parentId", null);
-    if (expirationEnabled) {
-      activeRootMatch.append("root.expiresOn", new Document("$gt", Date.from(now)));
-    }
     operations.add(raw("$match", activeRootMatch));
     operations.add(raw("$project", new Document("canonical", "$topics.canonical")
         .append("display", "$topics.display")
@@ -272,9 +253,6 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   private Criteria rootCriteria(Instant now, boolean requireRevival) {
     var criteria = new ArrayList<Criteria>();
     criteria.add(Criteria.where("parentId").is(null));
-    if (expirationEnabled) {
-      criteria.add(Criteria.where("expiresOn").gt(now));
-    }
     if (requireRevival) {
       criteria.add(Criteria.where("lastExtendedOn").ne(null));
     }
@@ -304,9 +282,6 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   ) {
     var clauses = new ArrayList<Document>();
     clauses.add(new Document("parentId", null));
-    if (expirationEnabled) {
-      clauses.add(new Document("expiresOn", new Document("$gt", Date.from(now))));
-    }
     cursor.ifPresent(boundary -> clauses.add(rawBoundary(timestampField, direction, boundary)));
     return new Document("$and", clauses);
   }
@@ -346,7 +321,6 @@ public class VoidDiscoveryQueryRepository implements VoidDiscoveryQueryPort {
   private static Instant timestamp(Post post, String field) {
     return switch (field) {
       case "createdOn" -> post.getCreatedOn();
-      case "expiresOn" -> post.getExpiresOn();
       case "lastExtendedOn" -> post.getLastExtendedOn();
       default -> throw new IllegalArgumentException("Unsupported discovery timestamp field.");
     };

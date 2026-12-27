@@ -8,9 +8,7 @@ $script:ProductionSmokePaths = @(
     '/sitemap.xml',
     '/favicon.ico',
     '/actuator/health/liveness',
-    '/actuator/health/readiness',
-    '/.well-known/nodeinfo',
-    '/nodeinfo/2.1'
+    '/actuator/health/readiness'
 )
 $script:CandidateDatabasePattern = '^cbell_candidate_[0-9a-f]{12}_[0-9a-f]{24}$'
 $script:FixedProductionRoot = 'C:\ProgramData\christopherbell.dev'

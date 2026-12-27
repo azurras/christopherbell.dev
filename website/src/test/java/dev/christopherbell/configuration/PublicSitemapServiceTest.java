@@ -41,7 +41,7 @@ class PublicSitemapServiceTest {
   @BeforeEach
   void setUp() {
     service = new PublicSitemapService(
-        accounts, posts, restaurants, Clock.fixed(now, ZoneOffset.UTC), false, 10);
+        accounts, posts, restaurants, Clock.fixed(now, ZoneOffset.UTC), 10);
     when(accounts.countByStatus(AccountStatus.ACTIVE)).thenReturn(2L);
     lenient().when(posts.count()).thenReturn(1L);
     when(restaurants.count()).thenReturn(1L);
@@ -101,33 +101,13 @@ class PublicSitemapServiceTest {
     assertXml(second.orElseThrow(), "urlset");
   }
 
-  @Test
-  void expirationEnabledIncludesOnlyPostsWhoseExpirationIsInTheFuture() {
-    var expiringService = new PublicSitemapService(
-        accounts, posts, restaurants, Clock.fixed(now, ZoneOffset.UTC), true, 50_000);
-    when(posts.countByExpiresOnAfter(now)).thenReturn(1L);
-    when(accounts.findByStatus(eq(AccountStatus.ACTIVE), any(Pageable.class)))
-        .thenReturn(new PageImpl<>(List.of(
-            Account.builder().id("account-1").username("active_user").build(),
-            Account.builder().id("account-2").username("zebra").build())));
-    when(posts.findByExpiresOnAfter(eq(now), any(Pageable.class)))
-        .thenReturn(new PageImpl<>(List.of(
-            Post.builder().id("future-post").expiresOn(now.plusSeconds(60)).build())));
-    when(restaurants.findAll(any(Pageable.class)))
-        .thenReturn(new PageImpl<>(List.of(Restaurant.builder().id("rest/one").build())));
-
-    assertThat(expiringService.renderRoot())
-        .contains("https://www.christopherbell.dev/p/future-post");
-    verify(posts, never()).findAll(any(Pageable.class));
-  }
-
   private void stubPublicContentPages() {
     when(accounts.findByStatus(eq(AccountStatus.ACTIVE), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of(
             Account.builder().id("account-1").username("active_user").build(),
             Account.builder().id("account-2").username("zebra").build())));
     when(posts.findAll(any(Pageable.class)))
-        .thenReturn(new PageImpl<>(List.of(Post.builder().id("post id").expiresOn(null).build())));
+        .thenReturn(new PageImpl<>(List.of(Post.builder().id("post id").build())));
     when(restaurants.findAll(any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of(Restaurant.builder().id("rest/one").build())));
   }
