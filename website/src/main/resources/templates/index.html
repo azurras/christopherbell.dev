@@ -7,35 +7,40 @@
     <th:block th:replace="~{fragments/social-preview :: socialPreview('christopherbell.dev', 'Visit the Void, find lunch, track Raising Canes Box Combo prices, or play Survive.', 'https://www.christopherbell.dev/', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'christopherbell.dev site preview')}"></th:block>
     <title>christopherbell.dev</title>
     <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+    <link rel="stylesheet" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
 </head>
 
-<body class="site-page void-shell-page home-page">
+<body class="site-page void-shell-page quiet-page home-page">
     <div id="nav"></div>
     <main class="site-main">
-        <div class="container home-tools">
+        <div class="home-tools">
             <header class="home-tools-heading">
-                <h1 id="homeTitle">christopherbell.dev</h1>
+                <h1 id="homeTitle">Christopher Bell</h1>
             </header>
 
             <ul class="home-tools-grid" role="list" aria-labelledby="homeTitle">
                 <li>
                     <a class="home-tool-card" href="/void" th:href="@{/void}">
                         <span class="home-tool-name">Void</span>
+                        <span class="home-tool-description">Read and share posts</span>
                     </a>
                 </li>
                 <li>
                     <a class="home-tool-card" href="/wfl" th:href="@{/wfl}">
                         <span class="home-tool-name">What’s For Lunch</span>
+                        <span class="home-tool-description">Find a place to eat</span>
                     </a>
                 </li>
                 <li>
                     <a class="home-tool-card" href="/canes-box-tracker" th:href="@{/canes-box-tracker}">
                         <span class="home-tool-name">Raising Canes Box Index</span>
+                        <span class="home-tool-description">Track the price of a Box Combo</span>
                     </a>
                 </li>
                 <li>
                     <a class="home-tool-card" href="/survive" th:href="@{/survive}">
                         <span class="home-tool-name">Survive</span>
+                        <span class="home-tool-description">Explore a shared island</span>
                     </a>
                 </li>
             </ul>

@@ -481,6 +481,7 @@ function renderKeepAlivePresentation(button, presentation, { expirationEnabled =
   button.dataset.keptAlive = String(presentation.selected);
   button.classList.toggle('is-kept-alive', presentation.selected);
   button.setAttribute('aria-label', presentation.ariaLabel);
+  button.setAttribute('title', presentation.label);
   const label = button.querySelector('.keep-alive-label');
   const count = button.querySelector('.keep-alive-count');
   if (label) {
@@ -696,7 +697,7 @@ export function createFeedItem(post, ctx) {
             ${replyIconSvg()}
             <span class="reply-count">${repliesCount}</span>
           </button>
-          <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}">
+          <button class="post-action post-keep-alive-btn ${keepAlive.selected ? 'is-kept-alive' : ''}" type="button" data-post="${post.id}" data-kept-alive="${keepAlive.selected}" aria-label="${keepAlive.ariaLabel}" title="${keepAlive.label}">
             ${heartIconSvg(liked)}
             <span class="keep-alive-label${post.expiresOn ? '' : ' visually-hidden'}">${keepAlive.label}</span>
             <span class="keep-alive-count" aria-label="${keepAlive.countAriaLabel}">${keepAlive.count}</span>

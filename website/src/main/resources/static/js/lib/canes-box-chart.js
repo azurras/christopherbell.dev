@@ -48,7 +48,7 @@ function formatPointDetail(point, index, primary, valueMode) {
   return `${point.weekStartDate}: ${formatUsd(curr)} (${delta}${metros})`;
 }
 
-/** Render an interactive inline SVG chart with time-scaled axes, gridlines, area fill, and overlays. */
+/** Render an interactive inline SVG chart with time-scaled axes, gridlines and overlays. */
 export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo price', {
   overlayWeeks = [],
   overlayLabel = 'National avg',
@@ -59,6 +59,7 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
   primaryLabel = '',
   readoutTarget = 'national',
   valueMode = 'usd',
+  width = 720,
 } = {}) {
   const primary = (weeks || []).filter(week => week?.averagePrice != null && week?.weekStartDate);
   const overlay = (overlayWeeks || []).filter(week => week?.averagePrice != null && week?.weekStartDate);
@@ -67,7 +68,13 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
   if (!primary.length) {
     return '<p class="canes-box-empty">No weekly prices have been collected yet.</p>';
   }
-  const scale = computeChartScale([primary, overlay, compare, cpi], { valueMode });
+  const scale = computeChartScale([primary, overlay, compare, cpi], {
+    valueMode,
+    width,
+    height: Math.max(208, Math.round(width * 0.43)),
+    padLeft: 68,
+    padRight: 32,
+  });
   if (!scale) {
     return '<p class="canes-box-empty">No weekly prices have been collected yet.</p>';
   }
@@ -85,12 +92,6 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     <text class="canes-box-chart-xlabel" x="${item.x.toFixed(1)}" y="${scale.height - 12}">${sanitize(item.label || formatChartDateLabel(item.date, scale.spansYears))}</text>`).join('');
 
   const primaryPath = linePathFor(primary, scale);
-  const firstX = scale.xForDate(primary[0].weekStartDate).toFixed(1);
-  const lastX = scale.xForDate(primary[primary.length - 1].weekStartDate).toFixed(1);
-  const areaPath = primary.length > 1 && valueMode !== 'pct'
-    ? `${primaryPath} L ${lastX} ${baselineY.toFixed(1)} L ${firstX} ${baselineY.toFixed(1)} Z`
-    : '';
-
   const overlayPath = overlay.length > 1
     ? `<path class="canes-box-chart-baseline" d="${linePathFor(overlay, scale)}"></path>`
     : '';
@@ -134,7 +135,6 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     ${gridLines}
     ${zeroLine}
     <line class="canes-box-chart-axis" x1="${scale.padLeft}" y1="${baselineY.toFixed(1)}" x2="${scale.width - scale.padRight}" y2="${baselineY.toFixed(1)}"></line>
-    ${areaPath ? `<path class="canes-box-chart-area" d="${areaPath}"></path>` : ''}
     ${overlayPath}
     ${comparePath}
     ${cpiPath}

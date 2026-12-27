@@ -202,7 +202,8 @@ function renderLatest(latest) {
     latestPrice.textContent = formatUsd(latest?.averagePrice);
   }
   if (latestWeek) {
-    latestWeek.textContent = latest?.weekStartDate || '-';
+    const weekStart = latest?.weekStartDate;
+    latestWeek.textContent = weekStart ? `Week of ${weekStart}` : 'No weekly data';
   }
   if (metroCount) {
     metroCount.textContent = latest ? `${latest.successfulMetroCount}/${latest.totalMetroCount}` : '-';
@@ -402,7 +403,8 @@ function renderNationalChart() {
   const series = chartMode === 'pct' ? rebaseWeeksToPercentChange(visibleWeeks) : visibleWeeks;
   const cpiWeeks = chartMode === 'pct' && showCpiOverlay ? buildUsFoodCpiSeries(visibleWeeks) : [];
   chart.innerHTML = canesBoxChartMarkup(series, 'Weekly average Box Combo price', {
-    primaryLabel: chartMode === 'pct' ? 'Box Index (%)' : 'National avg',
+    width: chart.clientWidth || 720,
+    primaryLabel: chartMode === 'pct' ? 'Box Index (%)' : '',
     cpiWeeks,
     readoutTarget: 'national',
     valueMode: chartMode,
@@ -527,7 +529,29 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
+// Keep the national chart labels at reading size when the page crosses a layout breakpoint.
+function observeChartWidth() {
+  if (!chart || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  let previousWidth = chart.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (!chart.clientWidth || chart.clientWidth === previousWidth) {
+      return;
+    }
+    previousWidth = chart.clientWidth;
+    const points = Array.from(chart.querySelectorAll('.canes-box-chart-point'));
+    const focusedIndex = points.indexOf(document.activeElement);
+    renderNationalChart();
+    if (focusedIndex >= 0) {
+      chart.querySelectorAll('.canes-box-chart-point')[focusedIndex]?.focus({ preventScroll: true });
+    }
+  });
+  observer.observe(chart);
+}
+
 if (hasDocument) {
+  observeChartWidth();
   loadHistory();
   metroRows?.addEventListener('click', event => {
     const button = event.target.closest?.('.canes-box-metro-button');

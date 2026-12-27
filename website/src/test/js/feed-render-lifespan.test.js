@@ -423,7 +423,7 @@ test('createFeedItem omits duplicate Replies and Copy link buttons and keeps cor
     assert.doesNotMatch(item.innerHTML, /post-replies-toggle/);
     assert.doesNotMatch(item.innerHTML, /post-copy-btn/);
     assert.match(item.innerHTML, /post-reply-btn/);
-    assert.match(item.innerHTML, /post-keep-alive-btn/);
+    assert.match(item.innerHTML, /post-keep-alive-btn[^>]*title="Like"/);
     assert.match(item.innerHTML, /keep-alive-label visually-hidden/);
     assert.match(item.innerHTML, /post-bookmark-btn[^>]*title="Save"/);
     assert.doesNotMatch(item.innerHTML, /bookmark-label/);
