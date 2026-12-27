@@ -8,7 +8,6 @@ import dev.christopherbell.account.model.Role;
 import dev.christopherbell.libs.pagination.StableCursorCodec;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.model.Post;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -55,8 +54,7 @@ interface PostReadModelParityContract {
         .extracting(Post::getId).containsExactly(ROOT);
     assertThat(feed().account(OTHER, Optional.empty(), 10).posts())
         .extracting(Post::getId).containsExactly(REPLY_A);
-    var visibility = new PostFeedVisibility(
-        Set.of(OTHER), Set.of(), Optional.of(NOW.minusSeconds(1)));
+    var visibility = new PostFeedVisibility(Set.of(OTHER), Set.of());
     assertThat(feed().global(Optional.empty(), 10, visibility).posts())
         .extracting(Post::getId).doesNotContain(REPLY_A);
   }
@@ -77,7 +75,7 @@ interface PostReadModelParityContract {
   private static Post post(
       String id, String accountId, String parentId, String rootId, int level, Instant createdOn) {
     return Post.builder().id(id).accountId(accountId).text(id).parentId(parentId).rootId(rootId)
-        .level(level).createdOn(createdOn).expiresOn(createdOn.plus(Duration.ofDays(2)))
+        .level(level).createdOn(createdOn)
         .likesCount(0).threadReplyLikesCount(0).threadReplyCount(0).build();
   }
 }

@@ -26,7 +26,6 @@ public record PostStreamEvent(
     List<PostLinkPreview> linkPreviews,
     List<PostTopic> topics,
     Integer likesCount,
-    Instant expiresOn,
     Instant lastExtendedOn
 ) {
   public static final String TYPE_CREATED = "post-created";
@@ -41,7 +40,6 @@ public record PostStreamEvent(
         publicPost.rootId(),
         publicPost.parentId(),
         publicPost,
-        null,
         null,
         null,
         null,
@@ -62,7 +60,6 @@ public record PostStreamEvent(
         savedPost.getLinkPreviews(),
         savedPost.getTopics(),
         null,
-        null,
         null);
   }
 
@@ -78,7 +75,6 @@ public record PostStreamEvent(
         null,
         null,
         updatedItem.likesCount(),
-        updatedItem.expiresOn(),
         updatedItem.lastExtendedOn());
   }
 
@@ -88,7 +84,6 @@ public record PostStreamEvent(
         deletedPost.getId(),
         deletedPost.getRootId(),
         deletedPost.getParentId(),
-        null,
         null,
         null,
         null,

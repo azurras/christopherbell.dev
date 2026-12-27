@@ -44,7 +44,7 @@ class VoidDiscoveryQueryRepositoryTest {
   }
 
   @Test
-  void newArrivalsAreActiveRootsWithStableDescendingPagination() throws Exception {
+  void newArrivalsArePermanentRootsWithStableDescendingPagination() throws Exception {
     var boundary = post("p2", NOW.minusSeconds(20));
     var extra = post("p1", NOW.minusSeconds(30));
     var documents = List.of(
@@ -60,8 +60,8 @@ class VoidDiscoveryQueryRepositoryTest {
     var query = ArgumentCaptor.forClass(Query.class);
     verify(mongo).find(query.capture(), eq(Document.class), eq("content"));
     assertThat(query.getValue().getQueryObject().toString())
-        .contains("_kind=post", "payload.parentId", "payload.expiresOn", "$gt",
-            "payload.createdOn", "$lt", "_id.legacyId");
+        .contains("_kind=post", "payload.parentId", "payload.createdOn", "$lt", "_id.legacyId")
+        .doesNotContain("expiresOn");
     assertThat(query.getValue().getSortObject().toString())
         .contains("payload.createdOn=-1", "_id.legacyId=-1");
     assertThat(page.items()).containsExactly(boundary);
@@ -70,20 +70,17 @@ class VoidDiscoveryQueryRepositoryTest {
   }
 
   @Test
-  void fadingSoonClampsTheFetchAndUsesAscendingExpirationOrder() {
-    when(mongo.find(any(Query.class), eq(Document.class), eq("content"))).thenReturn(List.of());
+  void fadingSoonAlwaysReturnsEmptyPageWithoutQueryingMongo() {
+    clearInvocations(mongo);
+    var fading = repository.fadingSoon(Optional.empty(), 12, NOW);
 
-    repository.fadingSoon(Optional.empty(), 500, NOW);
-
-    var query = ArgumentCaptor.forClass(Query.class);
-    verify(mongo).find(query.capture(), eq(Document.class), eq("content"));
-    assertThat(query.getValue().getLimit()).isEqualTo(25);
-    assertThat(query.getValue().getSortObject().toString())
-        .contains("payload.expiresOn=1", "_id.legacyId=1");
+    assertThat(fading.items()).isEmpty();
+    assertThat(fading.nextCursor()).isNull();
+    verifyNoInteractions(mongo);
   }
 
   @Test
-  void revivedRequiresAConfirmedExtensionTimestamp() {
+  void revivedRequiresAConfirmedExtensionTimestampWithoutExpirationFilter() {
     when(mongo.find(any(Query.class), eq(Document.class), eq("content"))).thenReturn(List.of());
 
     repository.recentlyRevived(Optional.empty(), 12, NOW);
@@ -91,13 +88,14 @@ class VoidDiscoveryQueryRepositoryTest {
     var query = ArgumentCaptor.forClass(Query.class);
     verify(mongo).find(query.capture(), eq(Document.class), eq("content"));
     assertThat(query.getValue().getQueryObject().toString())
-        .contains("_kind=post", "payload.lastExtendedOn", "$ne", "payload.expiresOn", "$gt");
+        .contains("_kind=post", "payload.lastExtendedOn", "$ne")
+        .doesNotContain("expiresOn");
     assertThat(query.getValue().getSortObject().toString())
         .contains("payload.lastExtendedOn=-1", "_id.legacyId=-1");
   }
 
   @Test
-  void topicThreadsAreGroupedToActiveRootsBeforePaging() {
+  void topicThreadsAreGroupedToRootsBeforePaging() {
     when(mongo.aggregate(any(Aggregation.class), eq("content"), eq(Document.class)))
         .thenReturn(new AggregationResults<>(List.of(), new Document()));
 
@@ -108,7 +106,8 @@ class VoidDiscoveryQueryRepositoryTest {
     var pipeline = aggregation.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT).toString();
     assertThat(pipeline)
         .contains("_kind=post", "topics.canonical", "music", "$group", "$lookup", "$replaceRoot",
-            "$limit=25");
+            "$limit=25")
+        .doesNotContain("expiresOn");
   }
 
   @Test
@@ -122,39 +121,9 @@ class VoidDiscoveryQueryRepositoryTest {
     verify(mongo).aggregate(aggregation.capture(), eq("content"), eq(Document.class));
     var pipeline = aggregation.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT).toString();
     assertThat(pipeline)
-        .contains("_kind=post", "$unwind", "$lookup", "root.expiresOn", "$group", "activityOn",
-            "canonical", "$limit=13");
-  }
-
-  @Test
-  void disabledExpirationOmitsExpiresOnFiltersAndReturnsEmptyFadingPage() {
-    var disabledRepository = new VoidDiscoveryQueryRepository(
-        DomainMongoOperationsTestFactory.create(mongo), cursors, false);
-    clearInvocations(mongo);
-
-    var fading = disabledRepository.fadingSoon(Optional.empty(), 12, NOW);
-    assertThat(fading.items()).isEmpty();
-    assertThat(fading.nextCursor()).isNull();
-    verifyNoInteractions(mongo);
-
-    when(mongo.find(any(Query.class), eq(Document.class), eq("content"))).thenReturn(List.of());
-    when(mongo.aggregate(any(Aggregation.class), eq("content"), eq(Document.class)))
-        .thenReturn(new AggregationResults<>(List.of(), new Document()));
-
-    disabledRepository.newArrivals(Optional.empty(), 12, NOW);
-    var query = ArgumentCaptor.forClass(Query.class);
-    verify(mongo).find(query.capture(), eq(Document.class), eq("content"));
-    assertThat(query.getValue().getQueryObject().toString()).doesNotContain("expiresOn");
-
-    disabledRepository.topic("music", Optional.empty(), 12, NOW);
-    disabledRepository.topics(Optional.empty(), 12, NOW);
-    var aggregations = ArgumentCaptor.forClass(Aggregation.class);
-    verify(mongo, org.mockito.Mockito.times(2))
-        .aggregate(aggregations.capture(), eq("content"), eq(Document.class));
-    for (var aggregation : aggregations.getAllValues()) {
-      assertThat(aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).toString())
-          .doesNotContain("expiresOn");
-    }
+        .contains("_kind=post", "$unwind", "$lookup", "$group", "activityOn",
+            "canonical", "$limit=13")
+        .doesNotContain("expiresOn");
   }
 
   private static Post post(String id, Instant createdOn) {
@@ -163,7 +132,6 @@ class VoidDiscoveryQueryRepositoryTest {
         .rootId(id)
         .accountId("account")
         .createdOn(createdOn)
-        .expiresOn(NOW.plusSeconds(60))
         .build();
   }
 }

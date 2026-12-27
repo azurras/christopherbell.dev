@@ -15,7 +15,6 @@ import java.util.function.Function;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -42,7 +41,6 @@ public class PublicSitemapService {
   private final PostRepository posts;
   private final RestaurantRepository restaurants;
   private final Clock clock;
-  private final boolean expirationEnabled;
   private final int maxUrlsPerDocument;
 
   @Autowired
@@ -50,15 +48,8 @@ public class PublicSitemapService {
       AccountRepository accounts,
       PostRepository posts,
       RestaurantRepository restaurants,
-      Clock clock,
-      @Value("${posts.expiration.enabled:false}") boolean expirationEnabled) {
-    this(
-        accounts,
-        posts,
-        restaurants,
-        clock,
-        expirationEnabled,
-        MAX_URLS_PER_DOCUMENT);
+      Clock clock) {
+    this(accounts, posts, restaurants, clock, MAX_URLS_PER_DOCUMENT);
   }
 
   PublicSitemapService(
@@ -66,7 +57,6 @@ public class PublicSitemapService {
       PostRepository posts,
       RestaurantRepository restaurants,
       Clock clock,
-      boolean expirationEnabled,
       int maxUrlsPerDocument) {
     if (maxUrlsPerDocument < 1 || maxUrlsPerDocument > MAX_URLS_PER_DOCUMENT) {
       throw new IllegalArgumentException("Sitemap document size is outside the supported range.");
@@ -75,7 +65,6 @@ public class PublicSitemapService {
     this.posts = posts;
     this.restaurants = restaurants;
     this.clock = clock;
-    this.expirationEnabled = expirationEnabled;
     this.maxUrlsPerDocument = maxUrlsPerDocument;
   }
 
@@ -108,9 +97,7 @@ public class PublicSitemapService {
   private SitemapCatalog catalog() {
     var now = clock.instant();
     var accountCount = accounts.countByStatus(AccountStatus.ACTIVE);
-    var postCount = expirationEnabled
-        ? posts.countByExpiresOnAfter(now)
-        : posts.count();
+    var postCount = posts.count();
     var restaurantCount = restaurants.count();
     return new SitemapCatalog(
         now, accountCount, postCount, restaurantCount, maxUrlsPerDocument);
@@ -138,9 +125,7 @@ public class PublicSitemapService {
         end,
         postStart,
         catalog.postCount(),
-        pageable -> expirationEnabled
-            ? posts.findByExpiresOnAfter(catalog.generatedAt(), pageable)
-            : posts.findAll(pageable),
+        posts::findAll,
         post -> PUBLIC_ROOT + "/p/" + encode(post.getId()));
 
     var restaurantStart = Math.addExact(postStart, catalog.postCount());

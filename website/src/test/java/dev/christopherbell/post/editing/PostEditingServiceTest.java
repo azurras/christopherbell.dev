@@ -3,7 +3,6 @@ package dev.christopherbell.post.editing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,7 +12,6 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.post.PostMapper;
 import dev.christopherbell.post.PostRepository;
-import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostDetail;
 import dev.christopherbell.post.model.PostLinkPreview;
@@ -39,7 +37,6 @@ class PostEditingServiceTest {
   @Mock private PostRepository posts;
   @Mock private PostMapper mapper;
   @Mock private PostLinkPreviewService previews;
-  @Mock private PostExpirationService expiration;
   @Mock private dev.christopherbell.post.stream.PostStreamService postStreamService;
   private PostEditingService service;
 
@@ -49,7 +46,6 @@ class PostEditingServiceTest {
         posts,
         mapper,
         previews,
-        expiration,
         new PostEditingProperties(Duration.ofMinutes(15), 10),
         postStreamService,
         Clock.fixed(NOW, ZoneOffset.UTC));
@@ -63,7 +59,7 @@ class PostEditingServiceTest {
     var preview = new PostLinkPreview("https://example.com", "Example", null, null, "example.com");
     when(posts.findById("post-1")).thenReturn(Optional.of(post));
     when(previews.resolveForText("after https://example.com")).thenReturn(List.of(preview));
-    when(posts.editIfUnchanged(any(), any(), any(), any(), anyInt(), anyBoolean()))
+    when(posts.editIfUnchanged(any(), any(), any(), any(), anyInt()))
         .thenAnswer(invocation -> Optional.of(invocation.getArgument(1)));
     when(mapper.toDetail(any(Post.class))).thenAnswer(invocation -> {
       var saved = invocation.<Post>getArgument(0);
@@ -74,7 +70,7 @@ class PostEditingServiceTest {
         "post-1", new PostEditRequest("after https://example.com"), "author");
 
     var saved = ArgumentCaptor.forClass(Post.class);
-    verify(posts).editIfUnchanged(any(), saved.capture(), any(), any(), anyInt(), anyBoolean());
+    verify(posts).editIfUnchanged(any(), saved.capture(), any(), any(), anyInt());
     assertThat(saved.getValue().getCreatedOn()).isEqualTo(created);
     assertThat(saved.getValue().getEditedOn()).isEqualTo(NOW);
     assertThat(saved.getValue().getEditAudit()).singleElement().satisfies(event -> {
@@ -111,17 +107,6 @@ class PostEditingServiceTest {
   }
 
   @Test
-  @DisplayName("Expired posts cannot be edited")
-  void edit_whenExpired_isRejected() {
-    var post = post(NOW.minusSeconds(1));
-    when(posts.findById("post-1")).thenReturn(Optional.of(post));
-    when(expiration.isExpired(post)).thenReturn(true);
-
-    assertThrows(InvalidRequestException.class, () -> service.edit(
-        "post-1", new PostEditRequest("after"), "author"));
-  }
-
-  @Test
   @DisplayName("Revision history retains only the ten most recent bounded events")
   void edit_capsAuditAtTen() throws Exception {
     var post = post(NOW.minusSeconds(1));
@@ -131,7 +116,7 @@ class PostEditingServiceTest {
     }
     post.setEditAudit(old);
     when(posts.findById("post-1")).thenReturn(Optional.of(post));
-    when(posts.editIfUnchanged(any(), any(), any(), any(), anyInt(), anyBoolean()))
+    when(posts.editIfUnchanged(any(), any(), any(), any(), anyInt()))
         .thenAnswer(invocation -> Optional.of(invocation.getArgument(1)));
     when(mapper.toDetail(any(Post.class))).thenReturn(PostDetail.builder().id("post-1").build());
 
@@ -148,7 +133,6 @@ class PostEditingServiceTest {
         .accountId("author")
         .text("before")
         .createdOn(createdOn)
-        .expiresOn(NOW.plusSeconds(60))
         .build();
   }
 }

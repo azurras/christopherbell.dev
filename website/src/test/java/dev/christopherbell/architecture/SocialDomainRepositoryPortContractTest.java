@@ -34,13 +34,11 @@ class SocialDomainRepositoryPortContractTest {
         "findByEmail(String)",
         "findByEmailIgnoreCase(String)",
         "findById(String)",
-        "findByIdInAndStatusAndFederationEnabledTrueOrderByUsernameAsc(Collection,AccountStatus,Pageable)",
         "findByPasswordResetTokenHash(String)",
         "findByStatus(AccountStatus,Pageable)",
         "findByUsername(String)",
         "findByUsernameAndStatus(String,AccountStatus)",
         "findByUsernameIgnoreCase(String)",
-        "findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue(String,AccountStatus)",
         "findByUsernameStartingWithIgnoreCaseAndStatusOrderByUsernameAsc(String,AccountStatus,Pageable)",
         "save(Account)"));
     assertPort(AccountDeletionJobRepository.class, Set.of(
@@ -69,20 +67,14 @@ class SocialDomainRepositoryPortContractTest {
     assertPort(PostRepository.class, Set.of(
         "countByAccountIdAndParentIdIsNotNull(String)",
         "countByAccountIdAndParentIdIsNull(String)",
-        "countByExpiresOnAfter(Instant)",
         "count()",
         "delete(Post)", "deleteAll(Iterable)", "deleteById(String)",
         "findAll(Pageable)",
         "findAllById(Collection)",
         "findByAccountIdOrderByCreatedOnDesc(String)",
         "findByAccountIdOrderByCreatedOnDesc(String,Pageable)",
-        "findByExpiresOnAfter(Instant,Pageable)",
-        "findByExpiresOnIsNull(Pageable)",
-        "findByExpiresOnLessThanEqual(Instant,Pageable)",
-        "findFederationEligibleAfter(Instant,String,int)",
-        "findFederationOutboxPage(String,Instant,String,int,Instant)",
         "findById(String)",
-        "editIfUnchanged(Post,Post,Instant,Instant,int,boolean)",
+        "editIfUnchanged(Post,Post,Instant,Instant,int)",
         "findByRootIdOrderByCreatedOnAsc(String)",
         "save(Post)"));
     assertPort(HiddenPostThreadRepository.class, Set.of(

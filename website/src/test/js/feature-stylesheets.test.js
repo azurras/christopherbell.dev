@@ -63,7 +63,7 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/void/index.html', 'quiet.css'],
     ['templates/canes-box-tracker.html', 'quiet.css'],
     ['templates/post.html', 'quiet.css'],
-    ['templates/post-vanished.html', 'quiet.css'],
+    ['templates/post-not-found.html', 'quiet.css'],
     ['templates/profile.html', 'quiet.css'],
     ['templates/user.html', 'quiet.css'],
     ['templates/messages.html', 'quiet.css'],
@@ -92,7 +92,7 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/void/explore.html', 'void.css'],
     ['templates/void/topic.html', 'void.css'],
     ['templates/post.html', 'void.css'],
-    ['templates/post-vanished.html', 'void.css'],
+    ['templates/post-not-found.html', 'void.css'],
     ['templates/user.html', 'void.css'],
     ['templates/profile.html', 'void.css'],
     ['templates/report.html', 'void.css'],
@@ -136,7 +136,7 @@ test('main.css stays within the 45,000 byte LF budget and drops legacy light bor
 test('all 17 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
   const extendedTemplates = [
     'templates/post.html',
-    'templates/post-vanished.html',
+    'templates/post-not-found.html',
     'templates/profile.html',
     'templates/user.html',
     'templates/messages.html',

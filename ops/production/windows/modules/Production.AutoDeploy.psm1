@@ -742,8 +742,6 @@ function Get-AutoDeploySafeSmokeRouteLabel {
         '/favicon.ico' { 'favicon'; break }
         '/actuator/health/liveness' { 'liveness'; break }
         '/actuator/health/readiness' { 'readiness'; break }
-        '/.well-known/nodeinfo' { 'well-known-nodeinfo'; break }
-        '/nodeinfo/2.1' { 'nodeinfo'; break }
     }
     if (-not $route) { return $null }
     return "$scope smoke route: $route"

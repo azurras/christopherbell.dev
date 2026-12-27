@@ -16,7 +16,6 @@ import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.post.PostRepository;
-import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.feed.PostFeedItemAssembler;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostFeedItem;
@@ -33,10 +32,9 @@ class PostBookmarkServiceTest {
     var usernames = mock(AccountUsernameLookupPort.class);
     var currentAccount = mock(CurrentAccountPort.class);
     var posts = mock(PostRepository.class);
-    var expiration = mock(PostExpirationService.class);
     var assembler = mock(PostFeedItemAssembler.class);
     var service = new PostBookmarkService(
-        bookmarks, usernames, currentAccount, posts, expiration, assembler);
+        bookmarks, usernames, currentAccount, posts, assembler);
 
     assertThatThrownBy(() -> service.bookmark("   "))
         .isInstanceOf(InvalidRequestException.class);
@@ -46,7 +44,6 @@ class PostBookmarkServiceTest {
 
     var post = Post.builder().id("p1").accountId("a2").text("hi").createdOn(Instant.now()).build();
     when(posts.findById("p1")).thenReturn(Optional.of(post));
-    when(expiration.isExpired(post)).thenReturn(false);
     when(currentAccount.currentAccountId()).thenReturn("a1");
 
     service.bookmark("p1");
@@ -63,7 +60,6 @@ class PostBookmarkServiceTest {
         mock(AccountUsernameLookupPort.class),
         currentAccount,
         mock(PostRepository.class),
-        mock(PostExpirationService.class),
         mock(PostFeedItemAssembler.class));
 
     assertThatThrownBy(() -> service.unbookmark(""))
@@ -75,21 +71,20 @@ class PostBookmarkServiceTest {
   }
 
   @Test
-  void getMyBookmarksPagePreservesOrderSkipsVanishedAndPaginates() throws Exception {
+  void getMyBookmarksPagePreservesOrderSkipsMissingAndPaginates() throws Exception {
     var bookmarks = mock(AccountBookmarkPort.class);
     var usernames = mock(AccountUsernameLookupPort.class);
     var currentAccount = mock(CurrentAccountPort.class);
     var posts = mock(PostRepository.class);
-    var expiration = mock(PostExpirationService.class);
     var assembler = mock(PostFeedItemAssembler.class);
     var service = new PostBookmarkService(
-        bookmarks, usernames, currentAccount, posts, expiration, assembler);
+        bookmarks, usernames, currentAccount, posts, assembler);
 
     var p3 = Post.builder().id("p3").accountId("u1").text("three").build();
     var p1 = Post.builder().id("p1").accountId("u2").text("one").build();
     when(currentAccount.currentAccountId()).thenReturn("viewer");
-    when(bookmarks.listBookmarkedPostIds("viewer")).thenReturn(List.of("p3", "vanished", "p1"));
-    when(posts.findAllById(List.of("p3", "vanished", "p1"))).thenReturn(List.of(p1, p3));
+    when(bookmarks.listBookmarkedPostIds("viewer")).thenReturn(List.of("p3", "missing", "p1"));
+    when(posts.findAllById(List.of("p3", "missing", "p1"))).thenReturn(List.of(p1, p3));
     when(usernames.usernamesByAccountIds(anyList())).thenReturn(Map.of("u1", "alice", "u2", "bob"));
     when(assembler.assemble(eq(List.of(p3)), anyMap(), eq("viewer")))
         .thenReturn(List.of(PostFeedItem.builder().id("p3").bookmarked(true).build()));

@@ -6,8 +6,8 @@ import com.mongodb.client.MongoClients;
 import dev.christopherbell.account.AccountRepository;
 import dev.christopherbell.account.MongoAccountRepository;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsTestFactory;
-import dev.christopherbell.post.expiration.MongoPostExpirationStore;
-import dev.christopherbell.post.expiration.PostExpirationStore;
+import dev.christopherbell.post.lifecycle.MongoPostLifecycleStore;
+import dev.christopherbell.post.lifecycle.PostLifecycleStore;
 import dev.christopherbell.post.like.MongoPostLikeStore;
 import dev.christopherbell.post.like.PostLikeStore;
 import org.junit.jupiter.api.AfterAll;
@@ -21,7 +21,7 @@ class MongoPostInteractionContractTest implements PostInteractionParityContract 
   private static AccountRepository accounts;
   private static PostRepository posts;
   private static PostLikeStore likes;
-  private static PostExpirationStore expiration;
+  private static PostLifecycleStore lifecycle;
   private static dev.christopherbell.post.feed.PostFeedQueryPort feeds;
 
   @BeforeAll
@@ -36,7 +36,7 @@ class MongoPostInteractionContractTest implements PostInteractionParityContract 
     accounts = new MongoAccountRepository(factory);
     posts = new MongoPostRepository(factory);
     likes = new MongoPostLikeStore(factory);
-    expiration = new MongoPostExpirationStore(factory);
+    lifecycle = new MongoPostLifecycleStore(factory);
     feeds = new dev.christopherbell.post.feed.PostFeedQueryRepository(factory,
         new dev.christopherbell.libs.pagination.StableCursorCodec());
   }
@@ -51,6 +51,6 @@ class MongoPostInteractionContractTest implements PostInteractionParityContract 
   @Override public AccountRepository accounts() { return accounts; }
   @Override public PostRepository posts() { return posts; }
   @Override public PostLikeStore likes() { return likes; }
-  @Override public PostExpirationStore expiration() { return expiration; }
+  @Override public PostLifecycleStore lifecycle() { return lifecycle; }
   @Override public dev.christopherbell.post.feed.PostFeedQueryPort feeds() { return feeds; }
 }

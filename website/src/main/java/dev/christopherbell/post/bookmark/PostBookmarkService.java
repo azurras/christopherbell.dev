@@ -6,7 +6,6 @@ import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.post.PostRepository;
-import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.feed.PostFeedItemAssembler;
 import dev.christopherbell.post.feed.PostFeedPage;
 import dev.christopherbell.post.model.Post;
@@ -26,14 +25,12 @@ public class PostBookmarkService {
   private final AccountUsernameLookupPort usernames;
   private final CurrentAccountPort currentAccount;
   private final PostRepository postRepository;
-  private final PostExpirationService postExpirationService;
   private final PostFeedItemAssembler feedItems;
 
   /** Saves an active post in the signed-in account's bookmarks. */
   public void bookmark(String postId) throws InvalidRequestException, ResourceNotFoundException {
     var normalized = requirePostId(postId);
     var post = postRepository.findById(normalized)
-        .filter(candidate -> !postExpirationService.isExpired(candidate))
         .orElseThrow(() -> new ResourceNotFoundException("Post not found."));
     bookmarks.addBookmark(currentAccount.currentAccountId(), post.getId());
   }
@@ -58,7 +55,7 @@ public class PostBookmarkService {
     var sliceIds = allIds.subList(startIndex, allIds.size());
     var liveById = new LinkedHashMap<String, Post>();
     for (var post : postRepository.findAllById(sliceIds)) {
-      if (post != null && post.getId() != null && !postExpirationService.isExpired(post)) {
+      if (post != null && post.getId() != null) {
         liveById.put(post.getId(), post);
       }
     }

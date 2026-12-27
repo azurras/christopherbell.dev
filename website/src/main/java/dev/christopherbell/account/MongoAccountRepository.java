@@ -7,7 +7,6 @@ import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.configuration.mongo.domain.DomainMongoOperationsFactory;
 import dev.christopherbell.configuration.mongo.domain.KindScopedRepositorySupport;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -86,12 +85,6 @@ public class MongoAccountRepository extends KindScopedRepositorySupport<Account>
     return findUnique(Query.query(Criteria.where("username").regex(exactIgnoreCase(username))));
   }
   @Override
-  public Optional<Account> findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue(
-      String username, AccountStatus status) {
-    return findUnique(Query.query(Criteria.where("username").regex(exactIgnoreCase(username))
-        .and("status").is(status).and("federationEnabled").is(true)));
-  }
-  @Override
   public long countByStatus(AccountStatus status) {
     return mongo.count(Query.query(Criteria.where("status").is(status)));
   }
@@ -104,17 +97,6 @@ public class MongoAccountRepository extends KindScopedRepositorySupport<Account>
       String prefix, AccountStatus status, Pageable pageable) {
     var query = Query.query(Criteria.where("username").regex(Pattern.compile(
         "^" + Pattern.quote(prefix), Pattern.CASE_INSENSITIVE)).and("status").is(status))
-        .with(Sort.by(Sort.Direction.ASC, "username"));
-    return find(query, pageable);
-  }
-  @Override
-  public List<Account> findByIdInAndStatusAndFederationEnabledTrueOrderByUsernameAsc(
-      Collection<String> ids, AccountStatus status, Pageable pageable) {
-    if (ids.isEmpty()) {
-      return List.of();
-    }
-    var query = Query.query(Criteria.where("id").in(ids).and("status").is(status)
-        .and("federationEnabled").is(true))
         .with(Sort.by(Sort.Direction.ASC, "username"));
     return find(query, pageable);
   }

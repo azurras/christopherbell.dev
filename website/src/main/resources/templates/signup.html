@@ -43,28 +43,6 @@
                 <label for="password" class="form-label">Password</label>
                 <input type="password" class="form-control" id="password" name="password" autocomplete="new-password" placeholder="••••••••" required />
               </div>
-              <fieldset class="federation-consent mb-3" aria-describedby="federationConsentDetail federationConsentStatus">
-                <div class="form-check form-switch">
-                  <input
-                    class="form-check-input"
-                    id="federatePublicVoidPosts"
-                    name="federatePublicVoidPosts"
-                    type="checkbox"
-                    th:disabled="${!federationEnrollmentAvailable}" />
-                  <label class="form-check-label" for="federatePublicVoidPosts">
-                    Make my public Void identity discoverable on compatible social servers
-                  </label>
-                </div>
-                <p id="federationConsentDetail" class="form-text">
-                  Only your public Void identity and public Void posts are included. Messages are never included. Turning this off stops new discovery but cannot erase copies another server already received.
-                </p>
-                <p
-                  id="federationConsentStatus"
-                  class="form-text federation-consent-status"
-                  th:text="${federationEnrollmentAvailable} ? 'This choice is off until you explicitly enable it. You can change it later from Profile.' : 'Federation enrollment is not available on this server right now.'">
-                  Federation enrollment status
-                </p>
-              </fieldset>
               <div class="d-grid gap-2">
                 <button id="signupBtn" type="submit" class="btn btn-primary">Create account</button>
                 <a class="btn btn-outline-secondary" href="/login">Back to login</a>

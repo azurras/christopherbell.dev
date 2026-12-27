@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -21,7 +20,6 @@ import dev.christopherbell.account.follow.AccountFollowStore;
 import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.trust.AccountTrustService;
-import dev.christopherbell.federation.outbound.FederationPublicationPolicy;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.pagination.StableCursorCodec;
@@ -30,8 +28,6 @@ import dev.christopherbell.account.api.CurrentAccountPort;
 import dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter;
 import dev.christopherbell.post.abuse.VoidMutationKind;
 import dev.christopherbell.post.creation.PostCreationService;
-import dev.christopherbell.post.expiration.PostExpirationService;
-import dev.christopherbell.post.expiration.PostExpirationStore;
 import dev.christopherbell.post.feed.PostEngagementQueryRepository;
 import dev.christopherbell.post.feed.PostFeedItemAssembler;
 import dev.christopherbell.post.feed.PostFeedQueryRepository;
@@ -40,6 +36,7 @@ import dev.christopherbell.post.feed.PostFeedSlice;
 import dev.christopherbell.post.feed.PostFeedVisibility;
 import dev.christopherbell.post.hide.HiddenPostThreadService;
 import dev.christopherbell.post.interaction.PostInteractionService;
+import dev.christopherbell.post.lifecycle.PostLifecycleService;
 import dev.christopherbell.post.like.PostLikeStore;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostCreateRequest;
@@ -53,7 +50,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -82,19 +78,17 @@ public class PostServiceTest {
   @Mock private HiddenPostThreadService hiddenPostThreadService;
   @Mock private PostFeedQueryRepository postFeedQueryRepository;
   @Mock private NewAccountVoidMutationLimiter mutationLimiter;
-  @Mock private FederationPublicationPolicy federationPublicationPolicy;
   @Mock private AccountFollowStore follows;
   @Mock private PostEngagementQueryRepository engagement;
   @Mock private PostLikeStore postLikes;
   private PostService postService;
-  private PostExpirationService postExpirationService;
+  private PostLifecycleService postLifecycleService;
   private Clock clock;
 
   @BeforeEach
   void setUp() {
     clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    postExpirationService = new PostExpirationService(
-        postRepository, (PostExpirationStore) null, clock, true);
+    postLifecycleService = new PostLifecycleService(postRepository, null, clock);
     lenient().when(accountTrustService.hiddenAccountIdsForSelf()).thenReturn(Set.of());
     lenient().when(hiddenPostThreadService.hiddenRootIdsForSelf()).thenReturn(Set.of());
     lenient().when(engagement.replyCounts(any())).thenReturn(Map.of());
@@ -110,10 +104,8 @@ public class PostServiceTest {
             postMapper,
             notificationDeliveryService,
             postLinkPreviewService,
-            postExpirationService,
             mutationLimiter,
             new PostTopicExtractor(),
-            federationPublicationPolicy,
             postStreamService,
             clock),
         new PostFeedService(
@@ -121,19 +113,18 @@ public class PostServiceTest {
             accountRepository,
             follows,
             postMapper,
-            postExpirationService,
             accountTrustService,
             hiddenPostThreadService,
             postFeedQueryRepository,
             new StableCursorCodec(),
             feedItems),
-        new PostThreadService(postRepository, accountRepository, postExpirationService, feedItems),
+        new PostThreadService(postRepository, accountRepository, feedItems),
         new PostInteractionService(
             postRepository,
             accountRepository,
             postMapper,
             notificationDeliveryService,
-            postExpirationService,
+            postLifecycleService,
             postLikes,
             feedItems,
             mutationLimiter,
@@ -168,26 +159,6 @@ public class PostServiceTest {
     verify(notificationDeliveryService).createMentionNotifications(eq(post), eq(existing));
     verify(postMapper).toDetail(eq(post));
     verifyNoMoreInteractions(accountRepository, postRepository, postMapper, notificationDeliveryService);
-  }
-
-  @Test
-  @DisplayName("Create assigns the 24 hour base expiration when expiration is enabled")
-  public void testCreatePost_whenExpirationEnabled_AssignsBaseLifespan() throws Exception {
-    var existing = AccountServiceStub.getAccountWhenExistsStub();
-    var service = spy(postService);
-    doReturn(existing.getId()).when(service).getSelfId();
-    when(accountRepository.findById(eq(existing.getId()))).thenReturn(Optional.of(existing));
-    when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
-    when(postMapper.toDetail(any(Post.class))).thenReturn(PostDetail.builder().id("p1").build());
-
-    service.createPost(PostCreateRequest.builder().text("still here").build());
-
-    var savedPost = ArgumentCaptor.forClass(Post.class);
-    verify(postRepository).save(savedPost.capture());
-    verify(mutationLimiter).require(eq(existing), eq(VoidMutationKind.ROOT_POST));
-    assertEquals(
-        savedPost.getValue().getCreatedOn().plus(Duration.ofHours(24)),
-        savedPost.getValue().getExpiresOn());
   }
 
   @Test
@@ -300,85 +271,6 @@ public class PostServiceTest {
   }
 
   @Test
-  @DisplayName("Create reply: parent expired -> 404 and cleanup")
-  public void testCreatePost_whenParentExpired_Throws404() throws Exception {
-    var existing = AccountServiceStub.getAccountWhenExistsStub();
-    var service = spy(postService);
-    doReturn(existing.getId()).when(service).getSelfId();
-    when(accountRepository.findById(eq(existing.getId()))).thenReturn(Optional.of(existing));
-
-    var expiredParent = Post.builder()
-        .id("parent")
-        .rootId("root")
-        .parentId("root")
-        .accountId("other")
-        .text("old")
-        .createdOn(NOW.minus(Duration.ofHours(48)))
-        .lastUpdatedOn(NOW.minus(Duration.ofHours(48)))
-        .expiresOn(NOW.minus(Duration.ofHours(1)))
-        .build();
-    var child = Post.builder()
-        .id("child")
-        .rootId("root")
-        .parentId("parent")
-        .accountId("other")
-        .text("older reply")
-        .createdOn(NOW.minus(Duration.ofHours(47)))
-        .lastUpdatedOn(NOW.minus(Duration.ofHours(47)))
-        .expiresOn(NOW.plus(Duration.ofHours(1)))
-        .build();
-    when(postRepository.findById(eq("parent"))).thenReturn(Optional.of(expiredParent));
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("root")))
-        .thenReturn(List.of(expiredParent, child));
-
-    var request = PostCreateRequest.builder().text("child").parentId("parent").build();
-
-    assertThrows(ResourceNotFoundException.class, () -> service.createPost(request));
-    verify(postRepository).deleteAll(eq(List.of(expiredParent, child)));
-  }
-
-  @Test
-  @DisplayName("Create reply extends the thread root expiration")
-  public void testCreatePost_whenReply_ExtendsThreadRootExpiration() throws Exception {
-    var existing = AccountServiceStub.getAccountWhenExistsStub();
-    var service = spy(postService);
-    doReturn(existing.getId()).when(service).getSelfId();
-    when(accountRepository.findById(eq(existing.getId()))).thenReturn(Optional.of(existing));
-
-    var rootCreated = Instant.now().minus(Duration.ofHours(2));
-    var rootExpiration = rootCreated.plus(Duration.ofHours(24));
-    var root = Post.builder()
-        .id("root")
-        .rootId("root")
-        .accountId("other")
-        .text("root")
-        .createdOn(rootCreated)
-        .lastUpdatedOn(rootCreated)
-        .expiresOn(rootExpiration)
-        .build();
-    var savedPosts = new ArrayList<Post>();
-    when(postRepository.findById(eq("root"))).thenReturn(Optional.of(root));
-    when(postRepository.save(any(Post.class))).thenAnswer(invocation -> {
-      Post saved = invocation.getArgument(0);
-      savedPosts.add(saved);
-      return saved;
-    });
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("root")))
-        .thenAnswer(invocation -> savedPosts.stream()
-            .filter(this::isReply)
-            .collect(() -> new ArrayList<>(List.of(root)), ArrayList::add, ArrayList::addAll));
-    when(postMapper.toDetail(any(Post.class))).thenReturn(PostDetail.builder().id("reply").build());
-
-    service.createPost(PostCreateRequest.builder().text("reply").parentId("root").build());
-
-    verify(mutationLimiter).require(eq(existing), eq(VoidMutationKind.REPLY));
-    var reply = savedPosts.stream().filter(this::isReply).findFirst().orElseThrow();
-    var expectedExpiration = rootCreated.plus(Duration.ofHours(48));
-    assertEquals(expectedExpiration, root.getExpiresOn());
-    assertEquals(expectedExpiration, reply.getExpiresOn());
-  }
-
-  @Test
   @DisplayName("Create reply notifies the parent post owner")
   public void testCreatePost_whenReply_NotifiesParentOwner() throws Exception {
     var replier = Account.builder().id("replier").username("replier").build();
@@ -395,75 +287,19 @@ public class PostServiceTest {
         .text("parent text")
         .createdOn(Instant.now().minus(Duration.ofMinutes(10)))
         .lastUpdatedOn(Instant.now().minus(Duration.ofMinutes(10)))
-        .expiresOn(Instant.now().plus(Duration.ofHours(24)))
         .build();
     when(postRepository.findById(eq("parent"))).thenReturn(Optional.of(parent));
     when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("parent"))).thenReturn(List.of(parent));
     when(postMapper.toDetail(any(Post.class))).thenReturn(PostDetail.builder().id("reply").build());
 
     service.createPost(PostCreateRequest.builder().text("reply text").parentId("parent").build());
 
+    verify(mutationLimiter).require(eq(replier), eq(VoidMutationKind.REPLY));
     var replyCaptor = ArgumentCaptor.forClass(Post.class);
     verify(notificationDeliveryService)
         .createPostCommentNotification(replyCaptor.capture(), eq(replier), eq(parentAuthor));
     assertEquals("reply text", replyCaptor.getValue().getText());
     assertEquals("parent", replyCaptor.getValue().getParentId());
-  }
-
-  @Test
-  @DisplayName("Create nested reply extends the thread root expiration")
-  public void testCreatePost_whenNestedReply_ExtendsThreadRootExpiration() throws Exception {
-    var existing = AccountServiceStub.getAccountWhenExistsStub();
-    var service = spy(postService);
-    doReturn(existing.getId()).when(service).getSelfId();
-    when(accountRepository.findById(eq(existing.getId()))).thenReturn(Optional.of(existing));
-
-    var rootCreated = Instant.now().minus(Duration.ofHours(3));
-    var root = Post.builder()
-        .id("root")
-        .rootId("root")
-        .accountId("other")
-        .text("root")
-        .createdOn(rootCreated)
-        .lastUpdatedOn(rootCreated)
-        .threadReplyCount(1)
-        .expiresOn(rootCreated.plus(Duration.ofHours(48)))
-        .build();
-    var child = Post.builder()
-        .id("child")
-        .rootId("root")
-        .parentId("root")
-        .accountId("other")
-        .text("child")
-        .createdOn(rootCreated.plus(Duration.ofMinutes(10)))
-        .lastUpdatedOn(rootCreated.plus(Duration.ofMinutes(10)))
-        .expiresOn(rootCreated.plus(Duration.ofHours(48)))
-        .build();
-    var savedPosts = new ArrayList<Post>();
-    when(postRepository.findById(eq("child"))).thenReturn(Optional.of(child));
-    when(postRepository.findById(eq("root"))).thenReturn(Optional.of(root));
-    when(postRepository.save(any(Post.class))).thenAnswer(invocation -> {
-      Post saved = invocation.getArgument(0);
-      savedPosts.add(saved);
-      return saved;
-    });
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("root")))
-        .thenAnswer(invocation -> savedPosts.stream()
-            .filter(this::isReply)
-            .collect(() -> new ArrayList<>(List.of(root, child)), ArrayList::add, ArrayList::addAll));
-    when(postMapper.toDetail(any(Post.class))).thenReturn(PostDetail.builder().id("grandchild").build());
-
-    service.createPost(PostCreateRequest.builder().text("grandchild").parentId("child").build());
-
-    var grandchild = savedPosts.stream()
-        .filter(post -> "child".equals(post.getParentId()))
-        .findFirst()
-        .orElseThrow();
-    var expectedExpiration = rootCreated.plus(Duration.ofHours(72));
-    assertEquals(expectedExpiration, root.getExpiresOn());
-    assertEquals(expectedExpiration, child.getExpiresOn());
-    assertEquals(expectedExpiration, grandchild.getExpiresOn());
   }
 
   @Test
@@ -539,8 +375,8 @@ public class PostServiceTest {
   }
 
   @Test
-  @DisplayName("Toggle like adjusts expiration window")
-  public void testToggleLike_updatesExpirationWithLikes() throws Exception {
+  @DisplayName("Toggle like updates like counters and lastExtendedOn without expiration")
+  public void testToggleLike_updatesLikeCounters() throws Exception {
     var author = Account.builder().id("author").username("author").build();
     var liker = Account.builder().id("liker").username("liker").build();
     var likerId = "liker";
@@ -555,7 +391,6 @@ public class PostServiceTest {
         .createdOn(created)
         .lastUpdatedOn(created)
         .likesCount(0)
-        .expiresOn(created.plus(Duration.ofHours(24)))
         .build();
 
     when(postRepository.findById(eq("p1"))).thenReturn(Optional.of(post));
@@ -572,164 +407,17 @@ public class PostServiceTest {
 
     var likedItem = service.toggleLike("p1");
     assertEquals(1, post.getLikesCount());
-    assertEquals(created.plus(Duration.ofHours(48)), post.getExpiresOn());
     assertNotNull(likedItem);
     assertEquals(true, likedItem.liked());
     assertEquals(NOW, post.getLastExtendedOn());
 
     var unlikedItem = service.toggleLike("p1");
     assertEquals(0, post.getLikesCount());
-    assertEquals(created.plus(Duration.ofHours(24)), post.getExpiresOn());
     assertNotNull(unlikedItem);
     assertEquals(false, unlikedItem.liked());
     assertEquals(NOW, post.getLastExtendedOn());
     verify(mutationLimiter).require(eq(liker), eq(VoidMutationKind.KEEP_ALIVE));
     verify(notificationDeliveryService).createPostLikeNotification(eq(post), eq(liker), eq(author));
-  }
-
-  @Test
-  @DisplayName("Toggle like on a reply extends the thread root lifespan")
-  public void testToggleLike_whenReplyLiked_ExtendsThreadRootExpiration() throws Exception {
-    var author = Account.builder().id("author").username("author").build();
-    var service = spy(postService);
-    doReturn("liker").when(service).getSelfId();
-    var rootCreated = Instant.now().minus(Duration.ofHours(2));
-    var replyCreated = Instant.now().minus(Duration.ofHours(1));
-    var root = Post.builder()
-        .id("root")
-        .rootId("root")
-        .accountId(author.getId())
-        .createdOn(rootCreated)
-        .lastUpdatedOn(rootCreated)
-        .threadReplyCount(1)
-        .likesCount(0)
-        .expiresOn(rootCreated.plus(Duration.ofHours(24)))
-        .build();
-    var reply = Post.builder()
-        .id("reply")
-        .rootId("root")
-        .parentId("root")
-        .accountId(author.getId())
-        .createdOn(replyCreated)
-        .lastUpdatedOn(replyCreated)
-        .likesCount(0)
-        .expiresOn(replyCreated.plus(Duration.ofHours(24)))
-        .build();
-    when(postRepository.findById(eq("reply"))).thenReturn(Optional.of(reply));
-    when(postRepository.findById(eq("root"))).thenReturn(Optional.of(root));
-    when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
-    when(accountRepository.findById(eq(author.getId()))).thenReturn(Optional.of(author));
-    when(accountRepository.findById(eq("liker")))
-        .thenReturn(Optional.of(Account.builder().id("liker").username("liker").build()));
-    when(postLikes.exists("reply", "liker")).thenReturn(false);
-    when(postLikes.like(eq("reply"), eq("liker"), any(Instant.class)))
-        .thenReturn(new PostLikeStore.LikeTransition(true, false));
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("root"))).thenReturn(List.of(root, reply));
-
-    service.toggleLike("reply");
-
-    assertEquals(rootCreated.plus(Duration.ofHours(72)), root.getExpiresOn());
-    assertEquals(rootCreated.plus(Duration.ofHours(72)), reply.getExpiresOn());
-    verify(postRepository, atLeastOnce()).save(eq(root));
-  }
-
-  @Test
-  @DisplayName("Toggle like on root synchronizes deep reply expiration")
-  public void testToggleLike_whenRootLiked_SynchronizesNestedReplyExpiration() throws Exception {
-    var author = Account.builder().id("author").username("author").build();
-    var service = spy(postService);
-    doReturn("liker").when(service).getSelfId();
-    var rootCreated = Instant.now().minus(Duration.ofHours(2));
-    var originalExpiration = rootCreated.plus(Duration.ofHours(24));
-    var root = Post.builder()
-        .id("root")
-        .rootId("root")
-        .accountId(author.getId())
-        .createdOn(rootCreated)
-        .lastUpdatedOn(rootCreated)
-        .threadReplyCount(2)
-        .likesCount(0)
-        .expiresOn(originalExpiration)
-        .build();
-    var child = Post.builder()
-        .id("child")
-        .rootId("root")
-        .parentId("root")
-        .accountId(author.getId())
-        .createdOn(rootCreated.plus(Duration.ofMinutes(10)))
-        .lastUpdatedOn(rootCreated.plus(Duration.ofMinutes(10)))
-        .expiresOn(originalExpiration)
-        .build();
-    var grandchild = Post.builder()
-        .id("grandchild")
-        .rootId("root")
-        .parentId("child")
-        .accountId(author.getId())
-        .createdOn(rootCreated.plus(Duration.ofMinutes(20)))
-        .lastUpdatedOn(rootCreated.plus(Duration.ofMinutes(20)))
-        .expiresOn(originalExpiration)
-        .build();
-    when(postRepository.findById(eq("root"))).thenReturn(Optional.of(root));
-    when(postRepository.save(any(Post.class))).thenAnswer(invocation -> invocation.getArgument(0));
-    when(accountRepository.findById(eq(author.getId()))).thenReturn(Optional.of(author));
-    when(accountRepository.findById(eq("liker")))
-        .thenReturn(Optional.of(Account.builder().id("liker").username("liker").build()));
-    when(postLikes.exists("root", "liker")).thenReturn(false);
-    when(postLikes.like(eq("root"), eq("liker"), any(Instant.class)))
-        .thenReturn(new PostLikeStore.LikeTransition(true, false));
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("root"))).thenReturn(List.of(root, child, grandchild));
-
-    service.toggleLike("root");
-
-    var expectedExpiration = rootCreated.plus(Duration.ofHours(96));
-    assertEquals(expectedExpiration, root.getExpiresOn());
-    assertEquals(expectedExpiration, child.getExpiresOn());
-    assertEquals(expectedExpiration, grandchild.getExpiresOn());
-    verify(postRepository, atLeastOnce()).save(eq(child));
-    verify(postRepository, atLeastOnce()).save(eq(grandchild));
-  }
-
-  @Test
-  @DisplayName("Cleanup job assigns expirations before purging")
-  public void testPurgeExpiredPosts_backfillsMissingExpiration() {
-    var stale = Post.builder()
-        .id("p1")
-        .createdOn(Instant.now().minus(Duration.ofHours(2)))
-        .likesCount(1)
-        .build();
-
-    when(postRepository.findByExpiresOnIsNull(any())).thenReturn(List.of(stale));
-
-    postExpirationService.purgeExpiredPosts();
-
-    verify(postRepository).findByExpiresOnIsNull(any());
-    verify(postRepository).save(eq(stale));
-    verify(postRepository).findByExpiresOnLessThanEqual(
-        any(Instant.class), any());
-    assertNotNull(stale.getExpiresOn());
-  }
-
-  @Test
-  @DisplayName("Cleanup job removes descendants when the root expires")
-  public void testPurgeExpiredPosts_deletesExpiredPostTree() {
-    var parent = Post.builder()
-        .id("parent")
-        .rootId("parent")
-        .expiresOn(Instant.now().minus(Duration.ofMinutes(1)))
-        .build();
-    var child = Post.builder()
-        .id("child")
-        .rootId("parent")
-        .parentId("parent")
-        .expiresOn(Instant.now().plus(Duration.ofHours(1)))
-        .build();
-    when(postRepository.findByExpiresOnLessThanEqual(any(Instant.class), any()))
-        .thenReturn(List.of(parent));
-    when(postRepository.findByRootIdOrderByCreatedOnAsc(eq("parent"))).thenReturn(List.of(parent, child));
-
-    postExpirationService.purgeExpiredPosts();
-
-    verify(postRepository).deleteAll(eq(List.of(parent, child)));
   }
 
   @Test
@@ -789,7 +477,6 @@ public class PostServiceTest {
         .accountId("visible-account")
         .text("shown")
         .createdOn(created)
-        .expiresOn(created.plus(Duration.ofHours(24)))
         .build();
     var service = spy(postService);
 

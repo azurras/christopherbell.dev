@@ -7,7 +7,7 @@ const SCOPED_FILES = [
   'website/src/main/resources/templates/void/explore.html',
   'website/src/main/resources/templates/void/topic.html',
   'website/src/main/resources/templates/post.html',
-  'website/src/main/resources/templates/post-vanished.html',
+  'website/src/main/resources/templates/post-not-found.html',
   'website/src/main/resources/templates/messages.html',
   'website/src/main/resources/templates/notifications.html',
   'website/src/main/resources/templates/profile.html',

@@ -3,10 +3,4 @@ account -> configuration | dev.christopherbell.account.AccountController -> dev.
 account -> configuration | dev.christopherbell.account.AccountController -> dev.christopherbell.configuration.security.BrowserSecurityProperties
 account -> configuration | dev.christopherbell.account.AccountController -> dev.christopherbell.configuration.security.browser.BrowserSessionService
 account -> configuration | dev.christopherbell.account.passwordreset.PasswordResetNotificationService -> dev.christopherbell.configuration.mail.MailProperties
-federation -> configuration | dev.christopherbell.federation.configuration.FederationConfiguration -> dev.christopherbell.configuration.security.BrowserSecurityProperties
-federation -> configuration | dev.christopherbell.federation.discovery.FederationDiscoveryService -> dev.christopherbell.configuration.security.BrowserSecurityProperties
-federation -> configuration | dev.christopherbell.federation.identity.FederationIdentityFactory -> dev.christopherbell.configuration.security.BrowserSecurityProperties
-federation -> configuration | dev.christopherbell.federation.outbound.DefaultFederationActivityDeliveryGateway -> dev.christopherbell.configuration.security.BrowserSecurityProperties
-federation -> configuration | dev.christopherbell.federation.outbound.FederationActivityFactory -> dev.christopherbell.configuration.security.BrowserSecurityProperties
-federation -> configuration | dev.christopherbell.federation.outbound.FederationOutboundConfiguration -> dev.christopherbell.configuration.security.BrowserSecurityProperties
 report -> admin | dev.christopherbell.report.moderation.ReportModerationService -> dev.christopherbell.admin.activity.AdminActivityService

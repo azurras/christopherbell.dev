@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex,nofollow" />
-  <th:block th:replace="~{fragments/social-preview :: socialPreview('Post not found', ${postExpirationEnabled ? 'Nothing lasts unless people care. Find the conversations that are still alive.' : 'This post is no longer available.'}, 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Void on christopherbell.dev')}"></th:block>
+  <th:block th:replace="~{fragments/social-preview :: socialPreview('Post not found', 'This post is no longer available.', 'https://www.christopherbell.dev/void', 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Void on christopherbell.dev')}"></th:block>
   <title>Post not found</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
@@ -13,11 +13,11 @@
 <body class="site-page void-shell-page post-page quiet-page">
   <div id="nav"></div>
   <main class="site-main void-thread-page" role="main">
-    <section class="void-thread-shell" aria-labelledby="vanishedPostTitle">
+    <section class="void-thread-shell" aria-labelledby="missingPostTitle">
       <div class="void-thread-container">
         <div class="feed-empty-state">
-          <h1 id="vanishedPostTitle">Post not found.</h1>
-          <p th:text="${postExpirationEnabled ? 'Nothing lasts unless people care.' : 'This post is no longer available.'}">This post is no longer available.</p>
+          <h1 id="missingPostTitle">Post not found.</h1>
+          <p>This post is no longer available.</p>
           <a class="btn btn-primary" href="/void">Back to Void</a>
         </div>
       </div>

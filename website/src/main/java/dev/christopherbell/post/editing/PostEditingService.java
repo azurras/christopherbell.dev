@@ -4,7 +4,6 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.post.PostMapper;
 import dev.christopherbell.post.PostRepository;
-import dev.christopherbell.post.expiration.PostExpirationService;
 import dev.christopherbell.post.model.Post;
 import dev.christopherbell.post.model.PostDetail;
 import dev.christopherbell.post.preview.PostLinkPreviewService;
@@ -15,7 +14,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** Applies the ownership, time, expiry, preview, and audit policy for post edits. */
+/** Applies the ownership, time, preview, and audit policy for post edits. */
 @Service
 @RequiredArgsConstructor
 public class PostEditingService {
@@ -23,7 +22,6 @@ public class PostEditingService {
   private final PostRepository posts;
   private final PostMapper mapper;
   private final PostLinkPreviewService previews;
-  private final PostExpirationService expiration;
   private final PostEditingProperties properties;
   private final PostStreamService postStreamService;
   private final Clock clock;
@@ -45,8 +43,7 @@ public class PostEditingService {
     }
     var now = clock.instant();
     if (post.getCreatedOn() == null
-        || !now.isBefore(post.getCreatedOn().plus(properties.editWindow()))
-        || expiration.isExpired(post)) {
+        || !now.isBefore(post.getCreatedOn().plus(properties.editWindow()))) {
       throw new InvalidRequestException(NOT_EDITABLE);
     }
     var text = request.text().strip();
@@ -67,13 +64,10 @@ public class PostEditingService {
     post.setEditedOn(now);
     post.setEditAudit(audit);
     post.setLinkPreviews(previews.resolveForText(text));
-    expiration.ensureActive(post);
     var editingOn = clock.instant();
     var saved = posts.editIfUnchanged(observed, post, editingOn,
-        editingOn.minus(properties.editWindow()), properties.editAuditLimit(),
-        expiration.activeCutoff().isPresent())
+        editingOn.minus(properties.editWindow()), properties.editAuditLimit())
         .orElseThrow(() -> new ResourceNotFoundException(NOT_EDITABLE));
-    expiration.ensureActive(saved);
     postStreamService.publishUpdated(saved);
     return mapper.toDetail(saved);
   }

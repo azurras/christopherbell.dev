@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import dev.christopherbell.libs.moderation.ModerationAuditCommand;
-import dev.christopherbell.federation.api.FederationIdentity;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -57,9 +56,6 @@ public class Account {
   private String bio;
   @Indexed(unique = true)
   private String email;
-  private Boolean federationEnabled;
-  private Instant federationEnabledOn;
-  @JsonIgnore private FederationIdentity federationIdentity;
   private String firstName;
   private UUID inviteCode;
   private UUID inviteCodeOwner;
@@ -91,9 +87,4 @@ public class Account {
   @Indexed(unique = true)
   private String username;
   private String website;
-
-  /** Treats historical null values as explicitly disabled. */
-  public boolean isFederationEnabled() {
-    return Boolean.TRUE.equals(federationEnabled);
-  }
 }

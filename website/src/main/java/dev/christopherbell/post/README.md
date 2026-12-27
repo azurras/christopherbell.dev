@@ -10,7 +10,7 @@ Owns Void posts and feed behavior.
 - Global, following, user, and current-user feeds live under `feed`.
 - Single-post and thread retrieval live under `thread`.
 - Like toggling and delete authorization live under `interaction`.
-- Lifespan calculation, expiration repair, root-authoritative reply deadlines, and cleanup live under `expiration`.
+- Like counter updates and recursive post tree deletion live under `lifecycle`.
 - Per-account hidden thread roots live under `hide`.
 - Time-bounded editing lives under `editing`; only the original author can edit,
   including when another caller has an administrator role.
@@ -23,7 +23,7 @@ Owns Void posts and feed behavior.
 ## How It Works
 
 - `PostService` delegates business rules to subfeature services so creation,
-  feeds, threads, interactions, expiration, and link previews can change independently.
+  feeds, threads, interactions, lifecycle cleanup, and link previews can change independently.
 - `PostRepository` is the MongoDB persistence boundary. Repository queries return
   already-sorted post sets instead of making service code sort in memory.
 - MongoDB indexes cover global/user feeds, account reply counts, thread reads,
@@ -45,20 +45,13 @@ Owns Void posts and feed behavior.
   viewer-specific fields like `liked`; write operations still require a resolved
   current account. Suspended accounts cannot create new posts, which prevents
   already-issued sessions from posting after suspension.
-- Expiration is disabled by default (`posts.expiration.enabled: false`) so Void
-  posts are permanent and legacy `expiresOn` values are ignored on read and
-  omitted from `PostFeedItem` responses. When `posts.expiration.enabled: true`,
-  new root posts start with a 24-hour lifespan, and root likes, replies, and
-  reply likes each add 24 hours from the root creation timestamp. Removing a
-  like removes that like's extension. Missing or stale expiration timestamps are
-  repaired on read and during cleanup when enabled.
+- Void posts are permanent; the 24-hour expiration mode has been removed.
+  Legacy `expiresOn` values in existing documents are ignored on read and
+  omitted from `PostFeedItem` responses. `lastExtendedOn` is retained for
+  active-like discovery ordering.
 - Replies are stored as regular posts with `parentId`, `rootId`, and `level`.
-  The root id lets thread reads avoid recursive traversal.
-- Replies use the current thread root expiration. Feed queries resolve that deadline
-  before filtering and pagination, and direct reads check the root. Stored reply
-  expiration is a compatibility projection and never authorizes expiration deletion.
-  Cleanup atomically removes only roots whose current deadline is still due, then
-  removes their descendants. Explicit reply deletion still removes its subtree.
+  The root id lets thread reads avoid recursive traversal. Deleting a reply
+  removes its subtree and decrements `threadReplyCount` on the root post.
 - Engagement counters retain signed in-flight deltas: an unlike can finish its
   counter write before the corresponding like. Completed opposite transitions
   cancel regardless of order. One MongoDB pipeline updates each counter and its

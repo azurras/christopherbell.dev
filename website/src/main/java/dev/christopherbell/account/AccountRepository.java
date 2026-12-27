@@ -2,7 +2,6 @@ package dev.christopherbell.account;
 
 import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountStatus;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
@@ -71,15 +70,6 @@ public interface AccountRepository {
    */
   Optional<Account> findByUsernameIgnoreCase(String username);
 
-  /**
-   * Resolves an active account that explicitly exposes a local federation actor.
-   *
-   * @throws IncorrectResultSizeDataAccessException if eligible stored username case is ambiguous
-   */
-  Optional<Account> findByUsernameIgnoreCaseAndStatusAndFederationEnabledTrue(
-      String username,
-      AccountStatus status);
-
   /** Counts accounts in one lifecycle state for aggregate public metadata. */
   long countByStatus(AccountStatus status);
 
@@ -96,12 +86,6 @@ public interface AccountRepository {
    */
   List<Account> findByUsernameStartingWithIgnoreCaseAndStatusOrderByUsernameAsc(
       String usernamePrefix,
-      AccountStatus status,
-      Pageable pageable);
-
-  /** Loads a bounded local-only following projection. */
-  List<Account> findByIdInAndStatusAndFederationEnabledTrueOrderByUsernameAsc(
-      Collection<String> accountIds,
       AccountStatus status,
       Pageable pageable);
 

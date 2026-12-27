@@ -23,7 +23,6 @@ final class LegacyModuleDependencyRules {
       "admin",
       "canesboxtracker",
       "configuration",
-      "federation",
       "location",
       "message",
       "notification",

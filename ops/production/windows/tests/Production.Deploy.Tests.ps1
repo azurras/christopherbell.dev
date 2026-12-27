@@ -387,8 +387,7 @@ Describe 'native Windows deployment' {
 
             $expectedPaths = @(
                 '/', '/wfl', '/canes-box-tracker', '/robots.txt', '/sitemap.xml',
-                '/favicon.ico', '/actuator/health/liveness', '/actuator/health/readiness',
-                '/.well-known/nodeinfo', '/nodeinfo/2.1'
+                '/favicon.ico', '/actuator/health/liveness', '/actuator/health/readiness'
             )
             Should -Invoke Wait-HttpStatus -Times $expectedPaths.Count -Exactly -ParameterFilter {
                 ([uri]$Uri).AbsolutePath -in $expectedPaths -and
@@ -420,8 +419,8 @@ Describe 'native Windows deployment' {
 
             $count = Test-ProductionPublicEndpoints -Config $configuration
 
-            $count | Should -Be 22
-            Should -Invoke Wait-HttpStatus -Times 22 -Exactly -ParameterFilter {
+            $count | Should -Be 16
+            Should -Invoke Wait-HttpStatus -Times 16 -Exactly -ParameterFilter {
                 ([uri]$Uri).Scheme -eq 'https' -and
                     ([uri]$Uri).Host -in @('christopherbell.dev','www.christopherbell.dev') -and
                     $ExpectedStatus -eq 200 -and

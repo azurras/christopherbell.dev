@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
@@ -45,7 +44,6 @@ import dev.christopherbell.account.passwordreset.PasswordResetNotificationServic
 import dev.christopherbell.account.passwordreset.PasswordResetService;
 import dev.christopherbell.account.profile.AccountProfileService;
 import dev.christopherbell.admin.activity.AdminActivityService;
-import dev.christopherbell.federation.consent.FederationConsentService;
 import dev.christopherbell.libs.api.exception.InternalServiceException;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.InvalidTokenException;
@@ -95,7 +93,6 @@ public class AccountServiceTest {
   @Mock private AdminActivityService adminActivityService;
   @Mock private PermissionService permissionService;
   @Mock private NewAccountVoidMutationLimiter mutationLimiter;
-  @Mock private FederationConsentService federationConsent;
   @Mock private AccountFollowStore follows;
   @Mock private AccountSessionRevoker sessionRevoker;
   private AccountService accountService;
@@ -123,7 +120,6 @@ public class AccountServiceTest {
         profileService,
         followService,
         moderationService,
-        federationConsent,
         Clock.systemUTC());
     lenient().when(permissionService.getSelfId()).thenReturn("admin-1");
   }
@@ -178,46 +174,6 @@ public class AccountServiceTest {
 
     assertEquals("chris@example.com", account.getEmail());
     assertEquals("Chris.Bell", account.getUsername());
-  }
-
-  @Test
-  @DisplayName("Create account: federation identity is prepared before the only account write")
-  void createAccountPreparesFederationBeforeSave() throws Exception {
-    var request = AccountCreateRequest.builder()
-        .email("user@example.com")
-        .firstName("User")
-        .lastName("Example")
-        .password("correct-horse-battery-staple")
-        .username("user")
-        .federatePublicVoidPosts(true)
-        .build();
-
-    accountService.createAccount(request);
-
-    var account = ArgumentCaptor.forClass(Account.class);
-    var order = inOrder(federationConsent, accountRepository);
-    order.verify(federationConsent).prepareNewAccount(account.capture(), eq(true));
-    order.verify(accountRepository).save(account.getValue());
-  }
-
-  @Test
-  @DisplayName("Create account: rejected federation enrollment performs no account write")
-  void createAccountWhenFederationEnrollmentFailsDoesNotSave() throws Exception {
-    var request = AccountCreateRequest.builder()
-        .email("user@example.com")
-        .firstName("User")
-        .lastName("Example")
-        .password("correct-horse-battery-staple")
-        .username("user")
-        .federatePublicVoidPosts(true)
-        .build();
-    doThrow(new InvalidRequestException("Federation enrollment is unavailable."))
-        .when(federationConsent)
-        .prepareNewAccount(any(Account.class), eq(true));
-
-    assertThrows(InvalidRequestException.class, () -> accountService.createAccount(request));
-
-    verify(accountRepository, never()).save(any(Account.class));
   }
 
   @Test

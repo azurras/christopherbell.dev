@@ -16,11 +16,9 @@ import dev.christopherbell.account.model.dto.AccountProfile;
 import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
-import dev.christopherbell.account.model.dto.FederationConsentStatus;
 import dev.christopherbell.account.moderation.AccountModerationService;
 import dev.christopherbell.account.passwordreset.PasswordResetService;
 import dev.christopherbell.account.profile.AccountProfileService;
-import dev.christopherbell.federation.consent.FederationConsentService;
 import dev.christopherbell.libs.api.exception.InternalServiceException;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.InvalidTokenException;
@@ -63,7 +61,6 @@ public class AccountService {
   private final AccountProfileService accountProfileService;
   private final AccountFollowService accountFollowService;
   private final AccountModerationService accountModerationService;
-  private final FederationConsentService federationConsent;
   private final Clock clock;
   /**
    * Creates a new account.
@@ -78,7 +75,6 @@ public class AccountService {
     try {
       account.setPasswordSalt(null);
       account.setPasswordHash(PasswordUtil.hashPassword(accountCreateRequest.password()));
-      federationConsent.prepareNewAccount(account, accountCreateRequest.federationRequested());
       accountRepository.save(account);
       log.info("Successfully created account for username {}", accountCreateRequest.username());
     } catch (NoSuchAlgorithmException | InvalidKeySpecException hashingUnavailable) {
@@ -248,18 +244,6 @@ public class AccountService {
   public AccountDetail updateSelfProfile(AccountProfileUpdateRequest request)
       throws InvalidRequestException, ResourceNotFoundException {
     return accountProfileService.updateSelfProfile(request);
-  }
-
-  /** Applies the current account's explicit federation consent choice. */
-  public AccountDetail setFederationEnabled(String accountId, boolean enabled)
-      throws InvalidRequestException, ResourceNotFoundException {
-    return federationConsent.setEnabled(accountId, enabled);
-  }
-
-  /** Returns authoritative consent and whether this deployment can enroll identities. */
-  public FederationConsentStatus getFederationConsent(String accountId)
-      throws ResourceNotFoundException {
-    return federationConsent.status(accountId);
   }
 
   /**

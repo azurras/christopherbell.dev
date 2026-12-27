@@ -4,7 +4,6 @@ import static dev.christopherbell.libs.api.APIVersion.V20241215;
 import static dev.christopherbell.libs.api.APIVersion.V20250903;
 import static dev.christopherbell.libs.api.APIVersion.V20250914;
 import static dev.christopherbell.libs.api.APIVersion.V20260726;
-import static dev.christopherbell.libs.api.APIVersion.V20260728;
 import static dev.christopherbell.libs.api.APIVersion.V20260729;
 
 import dev.christopherbell.account.deletion.AccountDeletionResult;
@@ -17,8 +16,6 @@ import dev.christopherbell.account.model.dto.AccountProfile;
 import dev.christopherbell.account.model.dto.AccountProfileUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUpdateRequest;
 import dev.christopherbell.account.model.dto.AccountUsernameSuggestion;
-import dev.christopherbell.account.model.dto.FederationConsentStatus;
-import dev.christopherbell.account.model.dto.FederationConsentUpdate;
 import dev.christopherbell.configuration.security.BrowserAuthenticationCookies;
 import dev.christopherbell.configuration.security.BrowserSecurityProperties;
 import dev.christopherbell.configuration.security.browser.BrowserSessionService;
@@ -300,34 +297,6 @@ public class AccountController {
             .payload(accountService.updateSelfProfile(request))
             .success(true)
             .build());
-  }
-
-  /** Replaces the authenticated account's explicit ActivityPub federation consent. */
-  @PatchMapping(
-      value = V20260728 + "/self/federation",
-      consumes = MediaType.APPLICATION_JSON_VALUE,
-      produces = MediaType.APPLICATION_JSON_VALUE)
-  @PreAuthorize("@permissionService.hasAuthority('USER')")
-  public ResponseEntity<Response<AccountDetail>> updateFederationConsent(
-      @Valid @RequestBody FederationConsentUpdate request) throws InvalidRequestException, ResourceNotFoundException {
-    return ResponseEntity.ok(Response.<AccountDetail>builder()
-        .payload(accountService.setFederationEnabled(
-            permissionService.getSelfId(), request.requestedState()))
-        .success(true)
-        .build());
-  }
-
-  /** Returns the authenticated account's authoritative federation state. */
-  @GetMapping(
-      value = V20260728 + "/self/federation",
-      produces = MediaType.APPLICATION_JSON_VALUE)
-  @PreAuthorize("@permissionService.hasAuthority('USER')")
-  public ResponseEntity<Response<FederationConsentStatus>> getFederationConsent()
-      throws ResourceNotFoundException {
-    return ResponseEntity.ok(Response.<FederationConsentStatus>builder()
-        .payload(accountService.getFederationConsent(permissionService.getSelfId()))
-        .success(true)
-        .build());
   }
 
   /**

@@ -5,13 +5,10 @@ import {
   createFeedItem,
   directGifUrl,
   directImageUrl,
-  expiresSoon,
-  formatLifespanCountdown,
   githubCardDetail,
   keepAlivePresentation,
   linkPreviewCardMarkup,
   postStatusChips,
-  remainingLifespanMs,
   richEmbedMarkupForPost,
   richEmbedsForPost,
   sharePost,
@@ -21,7 +18,7 @@ import {
   youtubeEmbedUrlsForPost
 } from '../../main/resources/static/js/lib/feed-render.js';
 
-test('keep-alive presentation shows permanent Like copy by default and 24h copy when enabled', () => {
+test('like presentation shows permanent Like copy', () => {
   assert.deepEqual(keepAlivePresentation(false, 1), {
     ariaLabel: 'Like post',
     count: 1,
@@ -36,25 +33,11 @@ test('keep-alive presentation shows permanent Like copy by default and 24h copy 
     label: 'Liked',
     selected: true
   });
-  assert.deepEqual(keepAlivePresentation(false, 3, { expirationEnabled: true }), {
-    ariaLabel: 'Keep alive and add 24 hours',
-    count: 3,
-    countAriaLabel: '3 keep-alives',
-    label: 'Keep alive · +24h',
-    selected: false
-  });
-  assert.deepEqual(keepAlivePresentation(true, 4, { expirationEnabled: true }), {
-    ariaLabel: 'Remove keep alive and 24 hours',
-    count: 4,
-    countAriaLabel: '4 keep-alives',
-    label: 'Kept alive',
-    selected: true
-  });
 });
 
-test('status chips omit Kept alive on permanent posts and include it when expiration is active', () => {
+test('status chips omit Kept alive on permanent posts', () => {
   assert.doesNotMatch(postStatusChips({}, true), />Kept alive</);
-  assert.match(postStatusChips({ expiresOn: '2026-07-29T12:00:00Z' }, true), />Kept alive</);
+  assert.doesNotMatch(postStatusChips({ expiresOn: '2026-07-29T12:00:00Z' }, true), />Kept alive</);
 });
 
 test('sharePost uses native sharing with the canonical post URL', async () => {
@@ -113,39 +96,6 @@ test('sharePost falls back to promptFn when share and clipboard APIs are unavail
 test('edited posts expose a clear status chip', () => {
   assert.match(postStatusChips({ editedOn: '2026-07-26T12:00:00Z' }, false), />Edited</);
   assert.doesNotMatch(postStatusChips({}, false), />Edited</);
-});
-
-test('formatLifespanCountdown shows days and a tabular clock', () => {
-  const now = Date.UTC(2026, 4, 21, 12, 0, 0);
-  const expiresOn = new Date(now + 90061000).toISOString();
-
-  assert.equal(formatLifespanCountdown(expiresOn, now), '1d 01:01:01');
-});
-
-test('formatLifespanCountdown shows the final second before expiry', () => {
-  const now = Date.UTC(2026, 4, 21, 12, 0, 0);
-  const expiresOn = new Date(now + 1000).toISOString();
-
-  assert.equal(formatLifespanCountdown(expiresOn, now), '00:00:01');
-});
-
-test('remainingLifespanMs returns zero once a post has expired', () => {
-  const now = Date.UTC(2026, 4, 21, 12, 0, 0);
-  const expiresOn = new Date(now - 1).toISOString();
-
-  assert.equal(remainingLifespanMs(expiresOn, now), 0);
-});
-
-test('lifespan helpers hide countdowns without a usable expiry', () => {
-  assert.equal(remainingLifespanMs('not-a-date'), null);
-  assert.equal(formatLifespanCountdown(), '');
-});
-
-test('expiresSoon starts at twelve hours remaining', () => {
-  const now = Date.UTC(2026, 4, 21, 12, 0, 0);
-
-  assert.equal(expiresSoon({ expiresOn: new Date(now + 12 * 60 * 60 * 1000).toISOString() }, now), true);
-  assert.equal(expiresSoon({ expiresOn: new Date(now + 12 * 60 * 60 * 1000 + 1).toISOString() }, now), false);
 });
 
 test('link preview markup keeps rich metadata outside post text', () => {

@@ -11,7 +11,6 @@ import {
   visibleThreadAfterCollapsedBranches
 } from './lib/thread-navigation.js';
 
-const EXPIRES_SOON_MS = 24 * 60 * 60 * 1000;
 const MAX_REPLY_INDENT = 5;
 
 let collapsedBranches = new Set();
@@ -43,29 +42,13 @@ function setStatusPill(label, tone, visible = true) {
   statusPill.className = `thread-status-pill is-${tone}${visible ? '' : ' d-none'}`;
 }
 
-function statusFor(post) {
-  if (!post.expiresOn) {
-    return { label: 'Live', tone: 'live' };
-  }
-  const remainingMs = new Date(post.expiresOn).getTime() - Date.now();
-  if (remainingMs <= 0) {
-    return { label: 'Expired', tone: 'expired' };
-  }
-  if (remainingMs < EXPIRES_SOON_MS) {
-    return { label: 'Expires soon', tone: 'soon' };
-  }
-  return { label: 'Live', tone: 'live' };
-}
-
 function replyCountLabel(count) {
   return `${count} ${count === 1 ? 'reply' : 'replies'}`;
 }
 
 function renderThreadSummary(post, directReplies) {
   const author = post.username ? `@${post.username}` : '@user';
-
-  const status = statusFor(post);
-  setStatusPill(status.label, status.tone, Boolean(post.expiresOn));
+  setStatusPill('Live', 'live', false);
 
   const heroTitle = document.getElementById('postHeroTitle');
   if (heroTitle) {
@@ -78,20 +61,19 @@ function renderThreadSummary(post, directReplies) {
   }
 }
 
-function renderExpiredRootState(root) {
+function renderRemovedRootState(root) {
   root.innerHTML = `
     <div class="thread-expired-state" role="status">
-      <h2>This post has expired.</h2>
-      <p>This thread is no longer available.</p>
+      <h2>This post is no longer available.</h2>
       <a class="btn btn-outline-secondary btn-sm" href="/void">Back to Void</a>
     </div>`;
 
   const heroMeta = document.getElementById('postHeroMeta');
   if (heroMeta) {
-    heroMeta.textContent = 'Expired';
+    heroMeta.textContent = 'Unavailable';
   }
 
-  setStatusPill('Expired', 'expired', true);
+  setStatusPill('Unavailable', 'expired', false);
 }
 
 function contextCard(kind, postId) {
@@ -135,9 +117,8 @@ function showsRootContext(post) {
 /**
  * Build the shared feed renderer context for the thread page.
  * @param {{username?:string}|null} viewer signed-in account, or null
- * @param {Function} [onExpire] called when the rendered post expires
  */
-function rendererContextFor(viewer, onExpire) {
+function rendererContextFor(viewer) {
   return makeRendererContext({
     fetchJson,
     authHeaders,
@@ -147,8 +128,7 @@ function rendererContextFor(viewer, onExpire) {
     canDelete: canDeleteFor(viewer),
     canEdit: canEditFor(viewer),
     currentUserName: viewer?.username || null,
-    suppressParentContext: true,
-    onExpire
+    suppressParentContext: true
   });
 }
 
@@ -175,7 +155,7 @@ function renderRoot(post, viewer) {
     root.appendChild(contextStack);
   }
 
-  const rootCtx = rendererContextFor(viewer, () => renderExpiredRootState(root));
+  const rootCtx = rendererContextFor(viewer);
   rootCtx.onReplyTrigger = () => {
     const replyText = document.getElementById('replyText');
     if (replyText && !replyText.classList.contains('d-none')) {
@@ -236,9 +216,7 @@ function showReplyComposer(viewer) {
     }
   }
   if (meta) {
-    meta.textContent = currentPost?.expiresOn
-      ? 'Replies add 24 hours to the entire thread.'
-      : '';
+    meta.textContent = '';
   }
 }
 
@@ -517,7 +495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           || (event.rootId && event.postId === event.rootId && event.rootId === currentPost?.rootId))) {
         const root = document.querySelector('#rootPost .thread-root-body');
         if (root) {
-          renderExpiredRootState(root);
+          renderRemovedRootState(root);
         }
         return;
       }

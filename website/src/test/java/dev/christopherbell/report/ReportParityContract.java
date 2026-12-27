@@ -10,7 +10,6 @@ import dev.christopherbell.report.model.ReportTargetType;
 import dev.christopherbell.report.model.ReportType;
 import dev.christopherbell.report.query.ReportQuery;
 import dev.christopherbell.report.query.ReportQueryPort;
-import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +58,7 @@ interface ReportParityContract {
 
   private static Post post() {
     return Post.builder().id(POST).accountId(REPORTED).text(POST).rootId(POST).level(0)
-        .createdOn(NOW).expiresOn(NOW.plus(Duration.ofDays(2))).likesCount(0)
+        .createdOn(NOW).likesCount(0)
         .threadReplyLikesCount(0).threadReplyCount(0).build();
   }
 

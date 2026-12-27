@@ -23,7 +23,6 @@ let SCROLLER = null;
 let RENDER_CTX = null;
 let FEED_ITEMS = [];
 let ACTIVE_FILTER = 'all';
-let ACTIVE_SORT = 'newest';
 let feedLoadErrorMessage = null;
 let streamConnected = false;
 let pendingNewPosts = 0;
@@ -253,7 +252,7 @@ function filteredItems() {
   if (ACTIVE_FILTER === 'saved') {
     return items;
   }
-  return sortVoidFeedItems(items, ACTIVE_SORT);
+  return sortVoidFeedItems(items);
 }
 
 function renderFeed() {
@@ -379,11 +378,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       await reloadFeed();
     });
   });
-  const sortSelect = document.getElementById('feedSort');
-  sortSelect?.addEventListener('change', () => {
-    ACTIVE_SORT = sortSelect.value || 'newest';
-    renderFeed();
-  });
   showSkeleton();
   RENDER_CTX = makeRendererContext({
     fetchJson,
@@ -444,7 +438,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const handleStreamEvent = (event) => {
     const outcome = applyPostStreamEvent(FEED_ITEMS, event, {
       filter: ACTIVE_FILTER,
-      sort: ACTIVE_SORT,
       isNearTop: (window.scrollY || 0) < 160,
       currentUserId: USER_STATE.id,
     });

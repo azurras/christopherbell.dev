@@ -9,7 +9,7 @@ import dev.christopherbell.post.PostMapper;
 import dev.christopherbell.post.PostRepository;
 import dev.christopherbell.post.abuse.NewAccountVoidMutationLimiter;
 import dev.christopherbell.post.abuse.VoidMutationKind;
-import dev.christopherbell.post.expiration.PostExpirationService;
+import dev.christopherbell.post.lifecycle.PostLifecycleService;
 import dev.christopherbell.post.feed.PostFeedItemAssembler;
 import dev.christopherbell.post.like.PostLikeStore;
 import dev.christopherbell.post.model.PostDetail;
@@ -27,7 +27,7 @@ public class PostInteractionService {
   private final AccountRepository accountRepository;
   private final PostMapper postMapper;
   private final NotificationDeliveryService notificationDeliveryService;
-  private final PostExpirationService postExpirationService;
+  private final PostLifecycleService postLifecycleService;
   private final PostLikeStore postLikes;
   private final PostFeedItemAssembler feedItems;
   private final NewAccountVoidMutationLimiter mutationLimiter;
@@ -45,8 +45,6 @@ public class PostInteractionService {
     var post = postRepository.findById(postId)
         .orElseThrow(() -> new ResourceNotFoundException(String.format("Post with id %s not found.", postId)));
     var now = clock.instant();
-    postExpirationService.ensureActive(post);
-    var threadRoot = postExpirationService.activeThreadRootForReply(post);
     var author = accountRepository.findById(post.getAccountId())
         .orElseThrow(() -> new ResourceNotFoundException(
             String.format("Account with id %s not found.", post.getAccountId())));
@@ -66,7 +64,7 @@ public class PostInteractionService {
           // A completed unlike already removed this incarnation and applied its negative delta.
           // Account for the insertion it observed, without touching a possible newer edge.
           try {
-            postExpirationService.applyLikeTransition(post, threadRoot, 1, now);
+            postLifecycleService.applyLikeTransition(post, 1, now);
           } catch (RuntimeException compensationFailure) {
             exception.addSuppressed(compensationFailure);
           }
@@ -74,12 +72,9 @@ public class PostInteractionService {
         throw exception;
       }
     }
-    var updated = postExpirationService.applyLikeTransition(post, threadRoot, transition.delta(), now);
-    // A later read failure can follow a committed mutation. Do not remove its committed edge;
-    // retrying the desired state is safe, whereas an edge-only rollback would corrupt lifespan.
-    var stillPresent = postRepository.findById(postId)
+    var updated = postLifecycleService.applyLikeTransition(post, transition.delta(), now);
+    postRepository.findById(postId)
         .orElseThrow(() -> new ResourceNotFoundException("Post no longer exists."));
-    postExpirationService.activeThreadRootForReply(stillPresent);
     if (transition.created() && !selfId.equals(author.getId())) {
       notificationDeliveryService.createPostLikeNotification(updated, actor, author);
     }
@@ -102,7 +97,7 @@ public class PostInteractionService {
       throw new InvalidRequestException("Not authorized to delete this post.");
     }
 
-    postExpirationService.deletePostTree(post);
+    postLifecycleService.deletePostTree(post);
     postStreamService.publishDeleted(post);
     return postMapper.toDetail(post);
   }

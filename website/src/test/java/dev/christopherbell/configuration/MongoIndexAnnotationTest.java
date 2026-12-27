@@ -61,7 +61,6 @@ class MongoIndexAnnotationTest {
     assertEquals("{'createdOn': -1, '_id': -1}", indexes.get("post_created_id_desc"));
     assertEquals("{'rootId': 1, 'createdOn': 1}", indexes.get("post_root_created_asc"));
     assertEquals("{'parentId': 1}", indexes.get("post_parent"));
-    assertEquals("{'expiresOn': 1}", indexes.get("post_expires"));
     assertEquals("{'accountId': 1, 'parentId': 1}", indexes.get("post_account_parent"));
   }
 
