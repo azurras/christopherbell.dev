@@ -16,7 +16,9 @@ Owns application-wide Spring and web infrastructure.
   the account area's test administrator require it before writing.
 
 - Security configuration and route access rules under `security`.
-- Public static browser assets such as `/favicon.ico`.
+- Browser tabs use `/images/icon.svg` with a color scheme that follows the browser.
+  Keep its bell shape in sync with the navigation mask, the 16/32/48 px ICO fallback,
+  both PNGs in the manifest, and the 180 px Apple touch icon.
 - Public static assets, including fingerprinted URLs and the pinned Bootstrap
   WebJar, support both GET and HEAD. These reads skip account authentication;
   private API namespaces and asset mutation methods remain protected.

@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="christopherbell.dev">
-  <rect width="64" height="64" rx="14" fill="#0f1115"/>
-  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#4fd1c5" stroke-width="2.5" stroke-opacity="0.75"/>
-  <text x="32" y="40" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="24" font-weight="800" letter-spacing="-1" fill="#4fd1c5">CB</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none" role="img" aria-label="Christopher Bell">
+  <style>
+    path { stroke: #272b25; }
+    circle { fill: #ae442c; }
+    @media (prefers-color-scheme: dark) {
+      path { stroke: #edeadf; }
+      circle { fill: #e58c6f; }
+    }
+  </style>
+  <path d="M18 1v5M3 26C10 22 3 6 18 6S26 22 33 26M1 26h34" stroke-width="2.6"/>
+  <path d="M11 22q1-2 1-7" stroke-width="1.7"/>
+  <circle cx="18" cy="32" r="3.4"/>
 </svg>
