@@ -3,6 +3,43 @@ import { safeHttpUrl } from './util.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** Canonical display order for U.S. Census regions plus fallback. */
+export const REGION_ORDER = ['South', 'Midwest', 'West', 'Northeast', 'Other'];
+
+/** Official U.S. Census Bureau region mapping for all 50 states and DC. */
+export const US_CENSUS_REGION_BY_STATE = Object.freeze({
+  // South
+  AL: 'South', AR: 'South', DC: 'South', DE: 'South', FL: 'South',
+  GA: 'South', KY: 'South', LA: 'South', MD: 'South', MS: 'South',
+  NC: 'South', OK: 'South', SC: 'South', TN: 'South', TX: 'South',
+  VA: 'South', WV: 'South',
+  // Midwest
+  IA: 'Midwest', IL: 'Midwest', IN: 'Midwest', KS: 'Midwest', MI: 'Midwest',
+  MN: 'Midwest', MO: 'Midwest', ND: 'Midwest', NE: 'Midwest', OH: 'Midwest',
+  SD: 'Midwest', WI: 'Midwest',
+  // West
+  AK: 'West', AZ: 'West', CA: 'West', CO: 'West', HI: 'West',
+  ID: 'West', MT: 'West', NM: 'West', NV: 'West', OR: 'West',
+  UT: 'West', WA: 'West', WY: 'West',
+  // Northeast
+  CT: 'Northeast', MA: 'Northeast', ME: 'Northeast', NH: 'Northeast',
+  NJ: 'Northeast', NY: 'Northeast', PA: 'Northeast', RI: 'Northeast', VT: 'Northeast',
+});
+
+/** Resolve the U.S. Census region for one metro row, falling back to Other. */
+export function regionForMetro(metroPrice) {
+  const code = String(metroPrice?.state ?? '').trim().toUpperCase();
+  return US_CENSUS_REGION_BY_STATE[code] || 'Other';
+}
+
+function storeCountForVerifiedMetro(metroPrice) {
+  const samples = Array.isArray(metroPrice?.storeSamples)
+    ? metroPrice.storeSamples.filter(sample => sample && sample.price != null && Number.isFinite(Number(sample.price)))
+    : [];
+  const reportedCount = Math.max(Number(metroPrice?.sampleCount || 0), samples.length);
+  return reportedCount > 0 ? reportedCount : 1;
+}
+
 /**
  * Reference index anchors for BLS Food Away From Home CPI (CUSR0000SEFV, 1982-84=100).
  * Used only as a transparent normalized % change benchmark without runtime external calls.
@@ -515,18 +552,226 @@ export function compareLocalBoxPrice(rawInput, latest) {
   };
 }
 
+/** Compute unweighted regional averages, store counts, and deltas vs. national average. */
+export function canesBoxRegionalBreakdown(latest) {
+  const rows = Array.isArray(latest?.metroPrices) ? latest.metroPrices : [];
+  const nationalAverage = latest?.averagePrice != null && Number.isFinite(Number(latest.averagePrice))
+    ? Number(latest.averagePrice)
+    : null;
+  const groups = new Map();
+  for (const region of REGION_ORDER) {
+    groups.set(region, {
+      region,
+      metroCount: 0,
+      verifiedRows: [],
+      storeCount: 0,
+    });
+  }
+  for (const row of rows) {
+    const region = regionForMetro(row);
+    const group = groups.get(region);
+    group.metroCount += 1;
+    if (isVerifiedMetroPrice(row)) {
+      group.verifiedRows.push({ ...row, numericPrice: Number(row.price) });
+      group.storeCount += storeCountForVerifiedMetro(row);
+    }
+  }
+  const regions = [];
+  for (const region of REGION_ORDER) {
+    const group = groups.get(region);
+    if (group.metroCount === 0) {
+      continue;
+    }
+    const verifiedRows = group.verifiedRows.toSorted((left, right) => left.numericPrice - right.numericPrice
+      || String(left.metroName || '').localeCompare(String(right.metroName || '')));
+    const averagePrice = verifiedRows.length
+      ? Math.round((verifiedRows.reduce((sum, item) => sum + item.numericPrice, 0) / verifiedRows.length) * 100) / 100
+      : null;
+    const deltaVsNational = averagePrice !== null && nationalAverage !== null
+      ? Math.round((averagePrice - nationalAverage) * 100) / 100
+      : null;
+    regions.push({
+      region,
+      averagePrice,
+      deltaVsNational,
+      metroCount: group.metroCount,
+      verifiedMetroCount: verifiedRows.length,
+      storeCount: group.storeCount,
+      cheapestMetro: verifiedRows[0] || null,
+      priciestMetro: verifiedRows.at(-1) || null,
+    });
+  }
+  return { nationalAverage, regions };
+}
+
+function selectAdaptiveBucketSize(minPrice, maxPrice) {
+  const span = Math.max(0, maxPrice - minPrice);
+  let bucketSize = 0.5;
+  if (span < 1) {
+    bucketSize = 0.25;
+  } else if (span > 4) {
+    bucketSize = 1.0;
+  }
+  const candidateSteps = [0.25, 0.5, 1.0, 2.0, 5.0];
+  let index = Math.max(0, candidateSteps.indexOf(bucketSize));
+  while (index < candidateSteps.length - 1) {
+    const step = candidateSteps[index];
+    const start = Math.floor((minPrice + 1e-9) / step) * step;
+    const end = Math.floor((maxPrice + 1e-9) / step) * step;
+    const bucketCount = Math.round((end - start) / step) + 1;
+    if (bucketCount <= 16) {
+      return step;
+    }
+    index += 1;
+  }
+  return candidateSteps.at(-1);
+}
+
+/**
+ * Flatten verified store samples (or verified metro prices when storeSamples is empty)
+ * into adaptive USD price buckets for the distribution histogram.
+ */
+export function canesBoxPriceDistribution(latest) {
+  const rows = Array.isArray(latest?.metroPrices) ? latest.metroPrices : [];
+  const observations = [];
+  let usedStoreSamples = false;
+  let usedMetroFallback = false;
+
+  for (const row of rows) {
+    if (!isVerifiedMetroPrice(row)) {
+      continue;
+    }
+    const validSamples = Array.isArray(row.storeSamples)
+      ? row.storeSamples.filter(sample => sample && sample.price != null && Number.isFinite(Number(sample.price)))
+      : [];
+    if (validSamples.length > 0) {
+      usedStoreSamples = true;
+      for (const sample of validSamples) {
+        observations.push(Number(sample.price));
+      }
+    } else {
+      usedMetroFallback = true;
+      observations.push(Number(row.price));
+    }
+  }
+
+  if (!observations.length) {
+    return {
+      sourceMode: 'none',
+      sampleCount: 0,
+      minPrice: null,
+      maxPrice: null,
+      nationalAverage: latest?.averagePrice != null ? Number(latest.averagePrice) : null,
+      median: null,
+      bucketSize: 0.5,
+      buckets: [],
+    };
+  }
+
+  const sorted = observations.toSorted((left, right) => left - right);
+  const minPrice = sorted[0];
+  const maxPrice = sorted.at(-1);
+  const bucketSize = selectAdaptiveBucketSize(minPrice, maxPrice);
+  const start = Math.floor((minPrice + 1e-9) / bucketSize) * bucketSize;
+  const end = Math.floor((maxPrice + 1e-9) / bucketSize) * bucketSize;
+  const bucketCount = Math.max(1, Math.round((end - start) / bucketSize) + 1);
+  const buckets = [];
+  for (let i = 0; i < bucketCount; i += 1) {
+    const min = Math.round((start + i * bucketSize) * 100) / 100;
+    const max = Math.round((min + bucketSize - 0.01) * 100) / 100;
+    buckets.push({
+      min,
+      max,
+      upperExclusive: Math.round((min + bucketSize) * 100) / 100,
+      label: `${formatUsd(min)}–${formatUsd(max)}`,
+      count: 0,
+      sharePercent: 0,
+    });
+  }
+  for (const price of sorted) {
+    const rawIndex = Math.floor(((price - start) + 1e-9) / bucketSize);
+    const clampedIndex = Math.max(0, Math.min(buckets.length - 1, rawIndex));
+    buckets[clampedIndex].count += 1;
+  }
+  for (const bucket of buckets) {
+    bucket.sharePercent = Math.round((bucket.count / sorted.length) * 1000) / 10;
+  }
+
+  const sourceMode = usedStoreSamples && usedMetroFallback
+    ? 'mixed'
+    : usedStoreSamples ? 'stores' : 'metros';
+  const nationalAverage = latest?.averagePrice != null && Number.isFinite(Number(latest.averagePrice))
+    ? Number(latest.averagePrice)
+    : Math.round((sorted.reduce((sum, value) => sum + value, 0) / sorted.length) * 100) / 100;
+
+  return {
+    sourceMode,
+    sampleCount: sorted.length,
+    minPrice,
+    maxPrice,
+    nationalAverage,
+    median: medianOf(sorted),
+    bucketSize,
+    buckets,
+  };
+}
+
+/** Build a crisp plain-text summary snapshot for clipboard sharing. */
+export function buildCanesBoxSummaryText(history, { url = '' } = {}) {
+  const latest = history?.latest || null;
+  const weeks = Array.isArray(history?.weeks) ? history.weeks : [];
+  if (!latest) {
+    const suffix = url ? `\n${url}` : '';
+    return `Raising Canes Box Index: No weekly price data collected yet.${suffix}`;
+  }
+  const trends = canesBoxPeriodTrends(weeks);
+  const summary = canesBoxMarketSummary(latest, weeks);
+  const breakdown = canesBoxRegionalBreakdown(latest);
+  const pricedRegions = breakdown.regions
+    .filter(region => region.averagePrice !== null)
+    .toSorted((left, right) => left.averagePrice - right.averagePrice);
+  const momText = trends.monthOverMonth
+    ? `${formatSignedPercent(trends.monthOverMonth.percent)} (vs ${trends.monthOverMonth.comparisonWeekStartDate})`
+    : 'N/A';
+  const yoyText = trends.yearOverYear
+    ? `${formatSignedPercent(trends.yearOverYear.percent)} (vs ${trends.yearOverYear.comparisonWeekStartDate})`
+    : 'N/A';
+  const extremesText = summary.cheapest && summary.priciest
+    ? `${summary.cheapest.metroName} (${formatUsd(summary.cheapest.price)}) to ${summary.priciest.metroName} (${formatUsd(summary.priciest.price)})`
+    : 'N/A';
+  const spreadText = pricedRegions.length >= 2
+    ? `${pricedRegions[0].region} (${formatUsd(pricedRegions[0].averagePrice)}) to ${pricedRegions.at(-1).region} (${formatUsd(pricedRegions.at(-1).averagePrice)}), spread ${formatUsd(pricedRegions.at(-1).averagePrice - pricedRegions[0].averagePrice)}`
+    : 'N/A';
+  const lines = [
+    `Raising Canes Box Index (Week of ${latest.weekStartDate || 'unknown'})`,
+    `Latest average: ${formatUsd(latest.averagePrice)} (${latest.verifiedMetroCount ?? 0}/${latest.totalMetroCount ?? 0} verified metros, ${summary.totalSamples} store samples)`,
+    `MoM: ${momText} | YoY: ${yoyText}`,
+    `Range: ${extremesText}`,
+    `Regional spread: ${spreadText}`,
+  ];
+  if (url) {
+    lines.push(url);
+  }
+  return lines.join('\n');
+}
+
 /** Filter and sort Tracked Stores rows cleanly without mutating input arrays. */
 export function sortAndFilterMetroRows(rows, {
   query = '',
   sort = 'metro',
   averagePrice = null,
+  region = '',
 } = {}) {
   const list = Array.isArray(rows) ? [...rows] : [];
+  const activeRegion = String(region ?? '').trim().toLowerCase();
+  const regionFiltered = !activeRegion
+    ? list
+    : list.filter(row => regionForMetro(row).toLowerCase() === activeRegion);
   const needle = String(query ?? '').trim().toLowerCase();
   const filtered = !needle
-    ? list
-    : list.filter(row => {
-      const hay = `${row?.metroName || ''} ${row?.restaurantName || ''} ${row?.address || ''} ${row?.sourceName || ''}`
+    ? regionFiltered
+    : regionFiltered.filter(row => {
+      const hay = `${row?.metroName || ''} ${row?.restaurantName || ''} ${row?.address || ''} ${row?.sourceName || ''} ${row?.state || ''} ${regionForMetro(row)}`
         .toLowerCase();
       return hay.includes(needle);
     });
@@ -587,7 +832,7 @@ export function escapeCsvCell(value) {
 }
 
 /** Build a spreadsheet-safe CSV export of weekly metro price history. */
-export function buildCanesBoxCsv(history) {
+export function buildCanesBoxCsv(history, { region = '', query = '' } = {}) {
   const header = [
     'week_start_date',
     'metro_name',
@@ -599,11 +844,15 @@ export function buildCanesBoxCsv(history) {
     'source_name',
     'collected_on',
   ];
+  const hasFilter = Boolean(String(region ?? '').trim() || String(query ?? '').trim());
   const lines = [header.join(',')];
   for (const week of history?.weeks || []) {
-    const rows = Array.isArray(week?.metroPrices) && week.metroPrices.length
+    const rawRows = Array.isArray(week?.metroPrices) && week.metroPrices.length
       ? week.metroPrices
       : [];
+    const rows = hasFilter
+      ? sortAndFilterMetroRows(rawRows, { query, region, sort: 'metro' })
+      : rawRows;
     for (const row of rows) {
       lines.push([
         escapeCsvCell(week.weekStartDate),

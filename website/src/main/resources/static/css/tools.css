@@ -55,6 +55,13 @@
     margin: 0.75rem 0 0;
 }
 
+.canes-box-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1.25rem;
+}
+
 .canes-box-share {
     align-self: flex-start;
     flex: 0 0 auto;
@@ -871,6 +878,149 @@ body.canes-box-tracker-page .canes-box-container .btn-outline-secondary:focus-vi
     margin: 0;
 }
 
+.canes-box-section-hint {
+    color: var(--cb-ink-secondary);
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.canes-box-region-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem 1.25rem;
+}
+
+.canes-box-region-card {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--cb-border);
+    border-radius: 0;
+    color: var(--cb-ink);
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.9rem 0.65rem 0.65rem 0;
+    text-align: left;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.canes-box-region-card:hover,
+.canes-box-region-card:focus-visible {
+    border-top-color: var(--cb-accent);
+    outline: 2px solid transparent;
+}
+
+.canes-box-region-card:focus-visible {
+    outline: 2px solid var(--cb-accent);
+    outline-offset: 2px;
+}
+
+.canes-box-region-card.is-active {
+    background: var(--cb-accent-soft);
+    border-top: 2px solid var(--cb-accent);
+    padding-left: 0.65rem;
+}
+
+.canes-box-region-price {
+    color: var(--cb-ink);
+    font-family: var(--quiet-serif);
+    font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.canes-box-region-delta {
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.canes-box-region-delta.canes-box-index-higher {
+    color: var(--cb-danger);
+}
+
+.canes-box-region-delta.canes-box-index-lower {
+    color: var(--cb-success);
+}
+
+.canes-box-region-delta.canes-box-index-neutral {
+    color: var(--cb-ink-secondary);
+}
+
+.canes-box-active-region-bar {
+    display: flex;
+    align-items: center;
+}
+
+.canes-box-active-region-bar:empty {
+    display: none;
+}
+
+.canes-box-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: var(--cb-accent-soft);
+    border: 1px solid var(--cb-accent);
+    border-radius: 0.125rem;
+    color: var(--cb-ink);
+    font-size: 0.82rem;
+    min-height: 2.35rem;
+    padding: 0.25rem 0.6rem;
+    white-space: nowrap;
+}
+
+.canes-box-filter-clear {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: var(--cb-accent);
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 0 0 0 0.2rem;
+    text-decoration: underline 1px currentColor;
+    text-underline-offset: 0.2em;
+}
+
+.canes-box-histogram {
+    margin-top: 0.75rem;
+}
+
+.canes-box-histogram-hit {
+    fill: transparent;
+    cursor: pointer;
+}
+
+.canes-box-histogram-rect {
+    fill: var(--cb-ink-secondary);
+    opacity: 0.65;
+    transition: fill 0.12s ease, opacity 0.12s ease;
+}
+
+.canes-box-histogram-bar:is(:hover, :focus-visible) .canes-box-histogram-rect {
+    fill: var(--cb-accent);
+    opacity: 1;
+}
+
+.canes-box-histogram-bar:focus-visible {
+    outline: 2px solid var(--cb-accent);
+    outline-offset: 1px;
+}
+
+.canes-box-histogram-avg line {
+    stroke: var(--cb-accent);
+    stroke-dasharray: 4 3;
+    stroke-width: 1.5;
+}
+
+.canes-box-histogram-avg text {
+    fill: var(--cb-accent);
+    font-size: 11px;
+    font-weight: 500;
+}
+
 .canes-box-result-header {
     display: flex;
     align-items: baseline;
@@ -977,7 +1127,14 @@ body.canes-box-tracker-page .canes-box-table tr.canes-box-metro-row-selected td:
         font-size: inherit;
     }
 
-    .canes-box-share {
+    .canes-box-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1.25rem;
+}
+
+.canes-box-share {
         margin-top: 0;
     }
 
@@ -998,9 +1155,14 @@ body.canes-box-tracker-page .canes-box-table tr.canes-box-metro-row-selected td:
         font-size: 3.875rem;
     }
 
-    .canes-box-market-grid {
+    .canes-box-market-grid,
+    .canes-box-region-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 1.25rem 1rem;
+    }
+
+    .canes-box-hero-actions {
+        width: 100%;
     }
 
     .canes-box-summary a {

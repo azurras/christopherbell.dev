@@ -5,10 +5,14 @@ import test from 'node:test';
 import {
   bindCanesBoxCurlCopyControl,
   bindCanesBoxShareControl,
+  bindCanesBoxSummaryControl,
   buildCanesBoxCsv,
+  buildCanesBoxSummaryText,
   buildUsFoodCpiSeries,
+  canesBoxActiveRegionMarkup,
   canesBoxChartMarkup,
   canesBoxChartPoints,
+  canesBoxHistogramMarkup,
   canesBoxIndexTrend,
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
@@ -18,7 +22,10 @@ import {
   canesBoxOfficialApiCurl,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
+  canesBoxPriceDistribution,
   canesBoxPriceMovers,
+  canesBoxRegionalBreakdown,
+  canesBoxRegionalBreakdownMarkup,
   canesBoxZipResultMarkup,
   compareLocalBoxPrice,
   computeChartScale,
@@ -31,6 +38,7 @@ import {
   isVerifiedMetroPrice,
   preferredZipComparisonPrice,
   rebaseWeeksToPercentChange,
+  regionForMetro,
   sortAndFilterMetroRows,
 } from '../../main/resources/static/js/canes-box-tracker.js';
 
@@ -842,6 +850,226 @@ test('canes-box-tracker template and CSS lock Quiet regression fixes and remove 
   assert.match(css, /\.canes-box-toolbar-controls button\.is-active\s*\{[^}]*font-weight:\s*500;[^}]*text-decoration:\s*underline 2px var\(--cb-accent\)/s);
   assert.match(css, /body\.canes-box-tracker-page #canesZipLookupBtn[\s\S]*?background-color:\s*var\(--cb-accent-fill\)/);
   assert.match(css, /body\.canes-box-tracker-page \.canes-box-container :is\(\.form-control, \.form-select\):focus/);
+});
+
+test('regionForMetro maps U.S. Census regions and falls back to Other', () => {
+  assert.equal(regionForMetro({ state: 'TX' }), 'South');
+  assert.equal(regionForMetro({ state: 'dc' }), 'South');
+  assert.equal(regionForMetro({ state: 'IL' }), 'Midwest');
+  assert.equal(regionForMetro({ state: 'CA' }), 'West');
+  assert.equal(regionForMetro({ state: 'NY' }), 'Northeast');
+  assert.equal(regionForMetro({ state: '' }), 'Other');
+  assert.equal(regionForMetro({ state: 'ZZ' }), 'Other');
+});
+
+test('canesBoxRegionalBreakdown computes unweighted averages, deltas, and store counts', () => {
+  const latest = {
+    averagePrice: 13.00,
+    metroPrices: [
+      { metroName: 'Austin', state: 'TX', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED', sampleCount: 3 },
+      { metroName: 'Houston', state: 'TX', price: 11.00, status: 'SUCCESS', qualityStatus: 'VERIFIED', storeSamples: [{ price: 10.99 }, { price: 11.01 }] },
+      { metroName: 'New York', state: 'NY', price: 16.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'Boston', state: 'MA', price: 15.00, status: 'FAILED', qualityStatus: 'EXCLUDED' },
+    ],
+  };
+  const breakdown = canesBoxRegionalBreakdown(latest);
+  const south = breakdown.regions.find(r => r.region === 'South');
+  const northeast = breakdown.regions.find(r => r.region === 'Northeast');
+
+  assert.equal(south.averagePrice, 11.50);
+  assert.equal(south.deltaVsNational, -1.50);
+  assert.equal(south.metroCount, 2);
+  assert.equal(south.verifiedMetroCount, 2);
+  assert.equal(south.storeCount, 5);
+  assert.equal(northeast.averagePrice, 16.00);
+  assert.equal(northeast.metroCount, 2);
+  assert.equal(northeast.verifiedMetroCount, 1);
+  assert.equal(northeast.storeCount, 1);
+  assert.equal(breakdown.regions.some(r => r.region === 'Other'), false);
+
+  const markup = canesBoxRegionalBreakdownMarkup(latest, { selectedRegion: 'South' });
+  assert.match(markup, /class="canes-box-region-card is-active" data-region="South" aria-pressed="true"/);
+  assert.match(canesBoxActiveRegionMarkup('South'), /data-clear-region="true"/);
+  assert.equal(canesBoxActiveRegionMarkup(''), '');
+});
+
+test('region filter composes with search, sort, and filtered CSV while keeping unfiltered CSV intact', () => {
+  const history = {
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 13.00,
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', restaurantName: 'South Store', price: 12.00 },
+        { metroName: 'Dallas', state: 'TX', restaurantName: 'North Store', price: 13.00 },
+        { metroName: 'Chicago', state: 'IL', restaurantName: 'Loop Store', price: 14.00 },
+      ],
+    },
+    weeks: [{
+      weekStartDate: '2026-06-08',
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', restaurantName: 'South Store', price: 12.00 },
+        { metroName: 'Dallas', state: 'TX', restaurantName: 'North Store', price: 13.00 },
+        { metroName: 'Chicago', state: 'IL', restaurantName: 'Loop Store', price: 14.00 },
+      ],
+    }],
+  };
+
+  assert.deepEqual(
+    sortAndFilterMetroRows(history.latest.metroPrices, { region: 'South', query: 'north', sort: 'price-desc' })
+      .map(r => r.metroName),
+    ['Dallas']);
+  assert.equal(buildCanesBoxCsv(history).split('\n').length, 4);
+  const filteredCsv = buildCanesBoxCsv(history, { region: 'South', query: 'austin' });
+  assert.equal(filteredCsv.split('\n').length, 2);
+  assert.match(filteredCsv, /Austin/);
+  assert.doesNotMatch(filteredCsv, /Chicago/);
+});
+
+test('canesBoxPriceDistribution flattens verified storeSamples, falls back when empty, and adapts buckets', () => {
+  const mixed = canesBoxPriceDistribution({
+    averagePrice: 12.50,
+    metroPrices: [
+      {
+        metroName: 'Austin',
+        price: 12.00,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [{ price: 11.75 }, { price: 12.25 }],
+      },
+      {
+        metroName: 'Dallas',
+        price: 13.10,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [],
+      },
+      {
+        metroName: 'Stale',
+        price: 9.00,
+        status: 'SUCCESS',
+        qualityStatus: 'PROVISIONAL',
+        storeSamples: [{ price: 9.00 }],
+      },
+    ],
+  });
+  assert.equal(mixed.sourceMode, 'mixed');
+  assert.equal(mixed.sampleCount, 3);
+  assert.equal(mixed.bucketSize, 0.50);
+  assert.equal(mixed.buckets.reduce((sum, b) => sum + b.count, 0), 3);
+
+  const narrow = canesBoxPriceDistribution({
+    averagePrice: 12.20,
+    metroPrices: [
+      { metroName: 'A', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 12.60, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.equal(narrow.bucketSize, 0.25);
+
+  const wide = canesBoxPriceDistribution({
+    averagePrice: 15.00,
+    metroPrices: [
+      { metroName: 'A', price: 11.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 17.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.equal(wide.bucketSize, 1.00);
+
+  const huge = canesBoxPriceDistribution({
+    averagePrice: 20.00,
+    metroPrices: [
+      { metroName: 'A', price: 10.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 32.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.ok(huge.buckets.length <= 16);
+
+  const svg = canesBoxHistogramMarkup(mixed, { width: 358 });
+  assert.match(svg, /viewBox="0 0 358 [0-9]+"/);
+  assert.match(svg, /class="canes-box-histogram-avg"/);
+  assert.match(svg, /Avg \$12\.50/);
+  assert.match(svg, /data-readout-target="histogram"/);
+});
+
+test('buildCanesBoxSummaryText includes metrics and N/A fallbacks cleanly', () => {
+  const minimal = buildCanesBoxSummaryText({
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 12.99,
+      verifiedMetroCount: 1,
+      totalMetroCount: 1,
+      metroPrices: [{ metroName: 'Austin', state: 'TX', price: 12.99, status: 'SUCCESS', qualityStatus: 'VERIFIED' }],
+    },
+    weeks: [{ weekStartDate: '2026-06-08', averagePrice: 12.99 }],
+  }, { url: 'https://example.test/canes-box-tracker' });
+  assert.match(minimal, /Week of 2026-06-08/);
+  assert.match(minimal, /MoM: N\/A \| YoY: N\/A/);
+  assert.match(minimal, /Regional spread: N\/A/);
+  assert.match(minimal, /https:\/\/example\.test\/canes-box-tracker/);
+
+  const rich = buildCanesBoxSummaryText({
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 13.50,
+      verifiedMetroCount: 2,
+      totalMetroCount: 2,
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+        { metroName: 'NYC', state: 'NY', price: 15.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      ],
+    },
+    weeks: [
+      { weekStartDate: '2025-06-09', averagePrice: 12.00 },
+      { weekStartDate: '2026-05-11', averagePrice: 13.00 },
+      { weekStartDate: '2026-06-08', averagePrice: 13.50 },
+    ],
+  }, { url: 'https://example.test/canes-box-tracker?metro=Austin' });
+  assert.match(rich, /Regional spread: South \(\$12\.00\) to Northeast \(\$15\.00\), spread \$3\.00/);
+  assert.match(rich, /MoM: \+3\.8%/);
+  assert.match(rich, /YoY: \+12\.5%/);
+});
+
+test('bindCanesBoxSummaryControl cancels prior timer on rapid clicks and reports errors', async () => {
+  const button = fakeShareButton('Copy summary');
+  const timers = new Map();
+  const clearedIds = [];
+  let nextTimerId = 0;
+  let copiedText = '';
+
+  bindCanesBoxSummaryControl({
+    button,
+    getSummary: () => 'Raising Canes Box Index Summary',
+    clipboard: { writeText: async text => { copiedText = text; } },
+    showAlertFn: () => assert.fail('Successful copy must not show an alert.'),
+    setTimeoutFn: callback => {
+      const id = nextTimerId;
+      nextTimerId += 1;
+      timers.set(id, callback);
+      return id;
+    },
+    clearTimeoutFn: id => {
+      clearedIds.push(id);
+      timers.delete(id);
+    },
+  });
+
+  await button.click();
+  assert.equal(copiedText, 'Raising Canes Box Index Summary');
+  assert.equal(button.textContent, 'Copied');
+  await button.click();
+  assert.deepEqual(clearedIds, [0]);
+  timers.get(1)();
+  assert.equal(button.textContent, 'Copy summary');
+
+  const failingButton = fakeShareButton('Copy summary');
+  const alerts = [];
+  bindCanesBoxSummaryControl({
+    button: failingButton,
+    clipboard: null,
+    showAlertFn: message => alerts.push(message),
+  });
+  await failingButton.click();
+  assert.deepEqual(alerts, ['Could not copy the index summary.']);
 });
 
 function fakeShareButton(initialLabel) {

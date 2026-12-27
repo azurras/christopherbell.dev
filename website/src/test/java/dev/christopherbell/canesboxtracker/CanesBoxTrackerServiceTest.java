@@ -1,5 +1,6 @@
 package dev.christopherbell.canesboxtracker;
 
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealthStatus;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSource;
 import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSnapshot;
@@ -28,6 +29,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -624,6 +626,165 @@ class CanesBoxTrackerServiceTest {
     assertEquals("FAILED", stalePrice.getStatus());
     assertNull(stalePrice.getPrice());
     assertTrue(stalePrice.getFailureReason().contains("implausibly low"));
+  }
+
+  @Test
+  void collectorHealthReturnsNoDataWhenNoSnapshotsExist() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of());
+    var props = properties(target("Dallas-Fort Worth", "101"), target("Houston", "202"));
+    props.setOfficialSamplesPerMetro(3);
+    var service = new CanesBoxTrackerService(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        props,
+        Clock.fixed(Instant.parse("2026-06-04T12:00:00Z"), ZoneId.of("America/Chicago")));
+
+    var health = service.getCollectorHealth();
+
+    assertEquals(CanesBoxCollectorHealthStatus.NO_DATA, health.status());
+    assertNull(health.weekStartDate());
+    assertNull(health.collectedOn());
+    assertNull(health.storeYieldPercent());
+    assertEquals(2, health.configuredMetroCount());
+    assertEquals(6, health.targetStoreCount());
+    assertEquals("NONE", health.lastRunSource());
+    assertTrue(health.issues().isEmpty());
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void collectorHealthReportsHealthyWithAccurateStoreYield() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var houston = target("Houston", "202");
+    var collectedOn = Instant.parse("2026-06-04T12:00:00Z");
+    var dallasPrice = CanesBoxMetroPrice.success(dallas, new BigDecimal("12.99"), collectedOn);
+    dallasPrice.setSampleCount(2);
+    dallasPrice.setStoreSamples(List.of(
+        new CanesBoxStoreSample("1", "S1", "A1", new BigDecimal("12.99"), 1.0, "https://example.test/1"),
+        new CanesBoxStoreSample("2", "S2", "A2", new BigDecimal("12.99"), 2.0, "https://example.test/2")));
+    var houstonPrice = CanesBoxMetroPrice.success(houston, new BigDecimal("12.49"), collectedOn);
+    houstonPrice.setSampleCount(3);
+    var snap = new CanesBoxPriceSnapshot();
+    snap.setId("2026-06-01");
+    snap.setWeekStartDate("2026-06-01");
+    snap.setCollectedOn(collectedOn);
+    snap.setTotalMetroCount(2);
+    snap.setMetroPrices(List.of(dallasPrice, houstonPrice));
+    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    var props = properties(dallas, houston);
+    props.setOfficialSamplesPerMetro(3);
+    var service = new CanesBoxTrackerService(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        props,
+        Clock.fixed(collectedOn, ZoneId.of("America/Chicago")));
+
+    var health = service.getCollectorHealth();
+
+    assertEquals(CanesBoxCollectorHealthStatus.HEALTHY, health.status());
+    assertEquals(2, health.verifiedMetroCount());
+    assertEquals(0, health.failedMetroCount());
+    assertEquals(5, health.sampledStoreCount());
+    assertEquals(6, health.targetStoreCount());
+    assertEquals(new BigDecimal("83.3"), health.storeYieldPercent());
+    assertEquals("SNAPSHOT", health.lastRunSource());
+    assertNull(health.lastRunErrorCategory());
+    assertTrue(health.issues().isEmpty());
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void collectorHealthSanitizesSecretsAndCategorizesDegradedIssues() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var m1 = target("Austin", "1");
+    var m2 = target("Dallas", "2");
+    var m3 = target("Phoenix", "3");
+    var m4 = target("Boston", "4");
+    var m5 = target("Denver", "5");
+    var collectedOn = Instant.parse("2026-06-04T12:00:00Z");
+    var wafFailure = CanesBoxMetroPrice.failure(
+        m3,
+        "Official Cane's GraphQL API failed: HTTP 403 Bearer eyJhbGciOiJIUzI1NiJ9.secret "
+            + "https://user:pass@gateway.example/api?token=abc123\n\tat dev.example.Client.call(Client.java:42)",
+        collectedOn);
+    var rateFailure = CanesBoxMetroPrice.failure(
+        m4, "HTTP 429 rate limit exceeded apiKey=topsecret", collectedOn);
+    var provisional = CanesBoxMetroPrice.success(
+        m5, new BigDecimal("12.99"), collectedOn, CanesBoxPriceSource.PUBLIC_MENU, "https://public.example/denver");
+    var snap = new CanesBoxPriceSnapshot();
+    snap.setId("2026-06-01");
+    snap.setWeekStartDate("2026-06-01");
+    snap.setCollectedOn(collectedOn);
+    snap.setTotalMetroCount(5);
+    snap.setMetroPrices(List.of(
+        CanesBoxMetroPrice.success(m1, new BigDecimal("12.99"), collectedOn),
+        CanesBoxMetroPrice.success(m2, new BigDecimal("13.29"), collectedOn),
+        wafFailure,
+        rateFailure,
+        provisional));
+    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    var service = new CanesBoxTrackerService(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        properties(m1, m2, m3, m4, m5),
+        Clock.fixed(collectedOn, ZoneId.of("America/Chicago")));
+
+    var health = service.getCollectorHealth();
+
+    assertEquals(CanesBoxCollectorHealthStatus.DEGRADED, health.status());
+    assertEquals(2, health.failedMetroCount());
+    assertEquals(1, health.provisionalMetroCount());
+    assertEquals(3, health.issues().size());
+    var phoenixIssue = health.issues().stream()
+        .filter(issue -> "Phoenix".equals(issue.metroName())).findFirst().orElseThrow();
+    assertEquals("WAF_OR_FORBIDDEN", phoenixIssue.category());
+    assertFalse(phoenixIssue.reason().contains("eyJhbGciOiJIUzI1NiJ9"));
+    assertFalse(phoenixIssue.reason().contains("user:pass"));
+    assertFalse(phoenixIssue.reason().contains("abc123"));
+    assertFalse(phoenixIssue.reason().contains("Client.java:42"));
+    var bostonIssue = health.issues().stream()
+        .filter(issue -> "Boston".equals(issue.metroName())).findFirst().orElseThrow();
+    assertEquals("RATE_LIMITED", bostonIssue.category());
+    assertFalse(bostonIssue.reason().contains("topsecret"));
+    var denverIssue = health.issues().stream()
+        .filter(issue -> "Denver".equals(issue.metroName())).findFirst().orElseThrow();
+    assertEquals("PROVISIONAL", denverIssue.category());
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void collectorHealthReturnsNeedsAttentionWhenMajorityFailOrNoneVerified() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var m1 = target("Austin", "1");
+    var m2 = target("Dallas", "2");
+    var m3 = target("Houston", "3");
+    var collectedOn = Instant.parse("2026-06-04T12:00:00Z");
+    var snap = new CanesBoxPriceSnapshot();
+    snap.setId("2026-06-01");
+    snap.setWeekStartDate("2026-06-01");
+    snap.setCollectedOn(collectedOn);
+    snap.setTotalMetroCount(3);
+    snap.setMetroPrices(List.of(
+        CanesBoxMetroPrice.success(m1, new BigDecimal("12.99"), collectedOn),
+        CanesBoxMetroPrice.failure(m2, "Request timed out", collectedOn),
+        CanesBoxMetroPrice.failure(m3, "Unexpected response missing field cost", collectedOn)));
+    when(repository.findTop60ByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    var service = new CanesBoxTrackerService(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        properties(m1, m2, m3),
+        Clock.fixed(collectedOn, ZoneId.of("America/Chicago")));
+
+    var health = service.getCollectorHealth();
+
+    assertEquals(CanesBoxCollectorHealthStatus.NEEDS_ATTENTION, health.status());
+    assertEquals(2, health.failedMetroCount());
+    assertEquals(1, health.verifiedMetroCount());
+    assertTrue(health.issues().stream().anyMatch(issue -> "TIMEOUT".equals(issue.category())));
+    assertTrue(health.issues().stream().anyMatch(issue -> "SCHEMA_MISMATCH".equals(issue.category())));
+    verify(repository, never()).save(any());
   }
 
   @Test

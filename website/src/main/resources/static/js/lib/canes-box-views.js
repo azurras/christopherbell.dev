@@ -2,6 +2,7 @@ import {
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxPriceMovers,
+  canesBoxRegionalBreakdown,
   formatSignedPercent,
   formatSignedUsd,
   formatUsd,
@@ -317,17 +318,58 @@ export function canesBoxMetroTrendMarkup(trend, {
   `;
 }
 
+/** Render the clickable Quiet U.S. Census regional breakdown grid. */
+export function canesBoxRegionalBreakdownMarkup(latest, { selectedRegion = '' } = {}) {
+  const { regions } = canesBoxRegionalBreakdown(latest);
+  if (!regions.length) {
+    return '<p class="canes-box-empty">No regional breakdown available yet.</p>';
+  }
+  const activeKey = String(selectedRegion ?? '').trim().toLowerCase();
+  return regions.map(item => {
+    const isActive = Boolean(activeKey) && item.region.toLowerCase() === activeKey;
+    const deltaClass = item.deltaVsNational == null || Math.abs(item.deltaVsNational) < 0.005
+      ? 'canes-box-index-neutral'
+      : item.deltaVsNational > 0 ? 'canes-box-index-higher' : 'canes-box-index-lower';
+    const deltaText = item.deltaVsNational != null
+      ? `${formatSignedUsd(item.deltaVsNational)} vs avg`
+      : 'No verified average';
+    const metroWord = item.metroCount === 1 ? 'metro' : 'metros';
+    const storeWord = item.storeCount === 1 ? 'store' : 'stores';
+    return `
+      <button type="button" class="canes-box-region-card${isActive ? ' is-active' : ''}" data-region="${sanitize(item.region)}" aria-pressed="${isActive ? 'true' : 'false'}">
+        <span class="profile-label">${sanitize(item.region)}</span>
+        <strong class="canes-box-region-price">${sanitize(formatUsd(item.averagePrice))}</strong>
+        <span class="canes-box-region-delta ${deltaClass}">${sanitize(deltaText)}</span>
+        <span class="canes-box-kpi-sub">${sanitize(`${item.verifiedMetroCount}/${item.metroCount} ${metroWord} · ${item.storeCount} ${storeWord}`)}</span>
+      </button>`;
+  }).join('');
+}
+
+/** Render the active region filter pill and clear button for Tracked Stores. */
+export function canesBoxActiveRegionMarkup(selectedRegion) {
+  const region = String(selectedRegion ?? '').trim();
+  if (!region) {
+    return '';
+  }
+  return `
+    <span class="canes-box-filter-pill">
+      Region: <strong>${sanitize(region)}</strong>
+      <button type="button" class="canes-box-filter-clear" data-clear-region="true" aria-label="Clear region filter">Clear</button>
+    </span>`;
+}
+
 /** Build latest per-metro table rows for the public tracker page. */
 export function canesBoxMetroRowsMarkup(latest, selectedMetro = '', {
   query = '',
   sort = 'metro',
+  region = '',
 } = {}) {
   const sourceRows = latest?.metroPrices || [];
   if (sourceRows.length === 0) {
     return '<tr><td colspan="6">No metro samples have been collected yet.</td></tr>';
   }
   const avg = latest?.averagePrice != null ? Number(latest.averagePrice) : null;
-  const rows = sortAndFilterMetroRows(sourceRows, { query, sort, averagePrice: avg });
+  const rows = sortAndFilterMetroRows(sourceRows, { query, sort, averagePrice: avg, region });
   if (rows.length === 0) {
     return '<tr><td colspan="6">No metros matched your filter.</td></tr>';
   }

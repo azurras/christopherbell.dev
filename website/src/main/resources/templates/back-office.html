@@ -209,6 +209,16 @@
                         <h2 id="canesBoxIndexToolsTitle">Box Index Data</h2>
                       </div>
                     </div>
+                    <div id="canesBoxHealthCard" class="operation-result mb-3" aria-live="polite">
+                      <div class="queue-panel-header mb-2">
+                        <div>
+                          <p class="home-kicker mb-1">Collector Health</p>
+                          <span id="canesBoxHealthStatusPill" class="status-pill status-neutral">Loading</span>
+                        </div>
+                        <button id="canesBoxHealthRefreshBtn" type="button" class="btn btn-sm btn-outline-secondary" data-operation="canes-box-health-refresh">Refresh health</button>
+                      </div>
+                      <div id="canesBoxHealthSummary">Loading collector health…</div>
+                    </div>
                     <div class="operation-actions">
                       <button type="button" class="btn btn-primary operation-button" data-operation="canes-box-index-collect">Pull New Data Point</button>
                     </div>
