@@ -259,6 +259,7 @@ export function canesBoxMetroTrendMarkup(trend, {
   compareTrend = null,
   cpiWeeks = [],
   valueMode = 'usd',
+  width = 720,
 } = {}) {
   const cardTrend = summaryTrend || trend;
   if (!trend?.metroName && !cardTrend?.metroName) {
@@ -283,6 +284,7 @@ export function canesBoxMetroTrendMarkup(trend, {
     cpiWeeks,
     readoutTarget: 'metro',
     valueMode,
+    width,
   });
   return `
     <div class="canes-box-metro-trend-summary">

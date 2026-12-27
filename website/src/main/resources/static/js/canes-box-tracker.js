@@ -430,12 +430,15 @@ function renderMetroTrend() {
     ? { ...compareRaw, weeks: rebaseWeeksToPercentChange(compareRaw.weeks) }
     : compareRaw;
   const cpiWeeks = chartMode === 'pct' && showCpiOverlay ? buildUsFoodCpiSeries(visibleTrend.weeks) : [];
+  const existingMetroChart = metroTrendPanel.querySelector('.canes-box-metro-chart');
+  const chartWidth = existingMetroChart?.clientWidth || metroTrendPanel.clientWidth || 720;
   metroTrendPanel.innerHTML = canesBoxMetroTrendMarkup(chartTrend, {
     summaryTrend: fullTrend,
     nationalWeeks: chartNational,
     compareTrend: chartCompare,
     cpiWeeks,
     valueMode: chartMode,
+    width: chartWidth,
   });
   populateCompareOptions(currentHistory.latest);
 }
@@ -529,25 +532,80 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
-// Keep the national chart labels at reading size when the page crosses a layout breakpoint.
-function observeChartWidth() {
-  if (!chart || typeof ResizeObserver === 'undefined') {
+function captureMetroTrendFocusState(panel) {
+  const detailsOpen = panel.querySelector('.canes-box-curl-details')?.open === true;
+  const activeElement = document.activeElement;
+  if (!activeElement || !panel.contains(activeElement)) {
+    return { detailsOpen, focusKind: null, focusedPointIndex: -1 };
+  }
+  const points = Array.from(panel.querySelectorAll('.canes-box-chart-point'));
+  const focusedPointIndex = points.indexOf(activeElement);
+  if (focusedPointIndex >= 0) {
+    return { detailsOpen, focusKind: 'chart-point', focusedPointIndex };
+  }
+  if (activeElement.matches?.('.canes-box-curl-details summary')) {
+    return { detailsOpen, focusKind: 'summary', focusedPointIndex: -1 };
+  }
+  if (activeElement.matches?.('.canes-box-copy-curl')) {
+    return { detailsOpen, focusKind: 'copy-curl', focusedPointIndex: -1 };
+  }
+  return { detailsOpen, focusKind: null, focusedPointIndex: -1 };
+}
+
+function restoreMetroTrendFocusState(panel, focusState) {
+  if (focusState.detailsOpen) {
+    const details = panel.querySelector('.canes-box-curl-details');
+    if (details) {
+      details.open = true;
+    }
+  }
+  if (focusState.focusKind === 'chart-point' && focusState.focusedPointIndex >= 0) {
+    panel.querySelectorAll('.canes-box-chart-point')[focusState.focusedPointIndex]?.focus({ preventScroll: true });
     return;
   }
-  let previousWidth = chart.clientWidth;
-  const observer = new ResizeObserver(() => {
-    if (!chart.clientWidth || chart.clientWidth === previousWidth) {
-      return;
-    }
-    previousWidth = chart.clientWidth;
-    const points = Array.from(chart.querySelectorAll('.canes-box-chart-point'));
-    const focusedIndex = points.indexOf(document.activeElement);
-    renderNationalChart();
-    if (focusedIndex >= 0) {
-      chart.querySelectorAll('.canes-box-chart-point')[focusedIndex]?.focus({ preventScroll: true });
-    }
-  });
-  observer.observe(chart);
+  if (focusState.focusKind === 'summary') {
+    panel.querySelector('.canes-box-curl-details summary')?.focus({ preventScroll: true });
+    return;
+  }
+  if (focusState.focusKind === 'copy-curl') {
+    panel.querySelector('.canes-box-copy-curl')?.focus({ preventScroll: true });
+  }
+}
+
+// Keep both charts scaled to container width without dropping keyboard focus or open details.
+function observeChartWidth() {
+  if (typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  if (chart) {
+    let previousNationalWidth = chart.clientWidth;
+    const nationalObserver = new ResizeObserver(() => {
+      if (!chart.clientWidth || chart.clientWidth === previousNationalWidth) {
+        return;
+      }
+      previousNationalWidth = chart.clientWidth;
+      const points = Array.from(chart.querySelectorAll('.canes-box-chart-point'));
+      const focusedIndex = points.indexOf(document.activeElement);
+      renderNationalChart();
+      if (focusedIndex >= 0) {
+        chart.querySelectorAll('.canes-box-chart-point')[focusedIndex]?.focus({ preventScroll: true });
+      }
+    });
+    nationalObserver.observe(chart);
+  }
+  if (metroTrendPanel) {
+    let previousMetroWidth = metroTrendPanel.clientWidth;
+    const metroObserver = new ResizeObserver(() => {
+      if (!metroTrendPanel.clientWidth || metroTrendPanel.clientWidth === previousMetroWidth) {
+        return;
+      }
+      previousMetroWidth = metroTrendPanel.clientWidth;
+      const focusState = captureMetroTrendFocusState(metroTrendPanel);
+      renderMetroTrend();
+      restoreMetroTrendFocusState(metroTrendPanel, focusState);
+    });
+    metroObserver.observe(metroTrendPanel);
+  }
 }
 
 if (hasDocument) {
