@@ -10,13 +10,14 @@
     <title th:text="${restaurantProfile.title}">CB | Restaurant</title>
 
     <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+    <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
     <link rel="stylesheet" type="text/css" href="/css/whats-for-lunch.css"
           th:href="@{/css/whats-for-lunch.css}"/>
     <script type="application/ld+json"
             th:utext="${restaurantProfile.structuredDataJson}">{"@context":"https://schema.org","@type":"Restaurant"}</script>
 </head>
 
-<body class="site-page void-shell-page lunch-page lunch-void-page restaurant-profile-page">
+<body class="site-page void-shell-page lunch-page lunch-void-page restaurant-profile-page quiet-page">
     <div id="nav"></div>
     <main class="site-main lunch-void-main" aria-labelledby="restaurantTitle">
         <div class="lunch-void-shell">

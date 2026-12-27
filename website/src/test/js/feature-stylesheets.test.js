@@ -71,6 +71,29 @@ test('feature templates link their versioned dedicated stylesheets', async () =>
     ['templates/index.html', 'quiet.css'],
     ['templates/void/index.html', 'quiet.css'],
     ['templates/canes-box-tracker.html', 'quiet.css'],
+    ['templates/post.html', 'quiet.css'],
+    ['templates/post-vanished.html', 'quiet.css'],
+    ['templates/profile.html', 'quiet.css'],
+    ['templates/user.html', 'quiet.css'],
+    ['templates/messages.html', 'quiet.css'],
+    ['templates/notifications.html', 'quiet.css'],
+    ['templates/whatsforlunch.html', 'quiet.css'],
+    ['templates/wfl-list.html', 'quiet.css'],
+    ['templates/restaurant.html', 'quiet.css'],
+    ['templates/login.html', 'quiet.css'],
+    ['templates/signup.html', 'quiet.css'],
+    ['templates/forgot-password.html', 'quiet.css'],
+    ['templates/reset-password.html', 'quiet.css'],
+    ['templates/report.html', 'quiet.css'],
+    ['templates/void/explore.html', 'quiet.css'],
+    ['templates/void/topic.html', 'quiet.css'],
+    ['templates/blog.html', 'quiet.css'],
+    ['templates/back-office.html', 'quiet.css'],
+    ['templates/shared-folder.html', 'quiet.css'],
+    ['templates/music.html', 'quiet.css'],
+    ['templates/site-monitor.html', 'quiet.css'],
+    ['templates/vin-decoder.html', 'quiet.css'],
+    ['templates/zip-coordinates.html', 'quiet.css'],
     ['templates/back-office.html', 'command-center.css'],
     ['templates/back-office.html', 'back-office.css'],
     ['templates/messages.html', 'messages.css'],
@@ -142,4 +165,79 @@ test('main.css stays within the 45,000 byte LF budget and drops legacy light bor
   const bytes = Buffer.byteLength(main, 'utf8');
   assert.ok(bytes <= 45_000, `main.css is ${bytes} bytes LF (limit 45,000)`);
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
+});
+
+test('all 23 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
+  const extendedTemplates = [
+    'templates/post.html',
+    'templates/post-vanished.html',
+    'templates/profile.html',
+    'templates/user.html',
+    'templates/messages.html',
+    'templates/notifications.html',
+    'templates/whatsforlunch.html',
+    'templates/wfl-list.html',
+    'templates/restaurant.html',
+    'templates/login.html',
+    'templates/signup.html',
+    'templates/forgot-password.html',
+    'templates/reset-password.html',
+    'templates/report.html',
+    'templates/void/explore.html',
+    'templates/void/topic.html',
+    'templates/blog.html',
+    'templates/back-office.html',
+    'templates/shared-folder.html',
+    'templates/music.html',
+    'templates/site-monitor.html',
+    'templates/vin-decoder.html',
+    'templates/zip-coordinates.html',
+  ];
+
+  for (const template of extendedTemplates) {
+    const source = await resource(template);
+    const mainIndex = source.indexOf('href="/css/main.css"');
+    const quietIndex = source.indexOf('href="/css/quiet.css"');
+    assert.ok(mainIndex >= 0, `${template} must link main.css`);
+    assert.ok(quietIndex > mainIndex, `${template} must link quiet.css after main.css`);
+    assert.match(source, /<body\b[^>]*\bclass="[^"]*\bquiet-page\b[^"]*"/);
+  }
+
+  const survive = await resource('templates/survive.html');
+  assert.doesNotMatch(survive, /quiet\.css/);
+  assert.doesNotMatch(survive, /\bquiet-page\b/);
+});
+
+test('Quiet palette drops legacy teal and blue accents across owned stylesheets and scopes font-size: 0', async () => {
+  const legacyPattern = /rgba\(79,\s*209,\s*197|rgba\(117,\s*202,\s*185|rgba\(32,\s*91,\s*118|rgba\(15,\s*118,\s*110|#4fd1c5|#0f766e|#7ddccd|#4f7d4d|#dc3545|#b8fff0|#9fe7d8|#b91c1c/i;
+  for (const file of [
+    'static/css/main.css',
+    'static/css/void.css',
+    'static/css/profile.css',
+    'static/css/messages.css',
+    'static/css/whats-for-lunch.css',
+  ]) {
+    const css = await resource(file);
+    assert.doesNotMatch(css, legacyPattern, `${file} must not keep legacy teal or blue colors`);
+  }
+
+  const main = await resource('static/css/main.css');
+  assert.match(main, /body:not\(\.survive-page\)\s+\.btn-primary[\s\S]*--bs-btn-active-bg:\s*var\(--cb-accent-fill-hover\)/);
+
+  const quiet = await resource('static/css/quiet.css');
+  const zeroFontRules = quiet.match(/[^{}]*\{[^{}]*font-size\s*:\s*0\b[^{}]*\}/g) ?? [];
+  assert.equal(zeroFontRules.length, 1);
+  assert.doesNotMatch(zeroFontRules[0], /\.notification-btn/);
+  assert.match(zeroFontRules[0], /\.command-palette-trigger/);
+  assert.match(zeroFontRules[0], /\.theme-toggle-btn/);
+
+  const wfl = await resource('static/css/whats-for-lunch.css');
+  assert.match(wfl, /\.lunch-void-page\s*\{[^}]*background-color:\s*transparent;/s);
+  assert.doesNotMatch(wfl, /\.lunch-void-page\s*\{[^}]*\bbackground:\s*transparent;/s);
+
+  const voidCss = await resource('static/css/void.css');
+  const gifBadgeRule = voidCss.match(/\.post-rich-gif-badge\s*\{[^}]*\}/);
+  assert.ok(gifBadgeRule, 'void.css must define .post-rich-gif-badge');
+  assert.doesNotMatch(gifBadgeRule[0], /var\(--cb-accent-hover\)/, 'fixed dark GIF badge scrim must use theme-invariant light ink');
+  assert.match(gifBadgeRule[0], /color:\s*#edeadf\b/i);
 });

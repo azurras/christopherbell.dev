@@ -60,8 +60,8 @@
     place-items: center;
     border-radius: 999px;
     border: 4px solid var(--cb-surface);
-    background: linear-gradient(135deg, var(--cb-accent), #0f766e);
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     font-size: 1.85rem;
     font-weight: 800;
     letter-spacing: -0.02em;
@@ -92,9 +92,10 @@
 .profile-display-name,
 .profile-identity h1 {
     color: var(--cb-ink);
-    font-size: 1.45rem;
-    font-weight: 800;
-    line-height: 1.2;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: clamp(1.65rem, 3vw, 2.05rem);
+    font-weight: 400;
+    line-height: 1.15;
     letter-spacing: -0.02em;
     margin: 0;
     overflow-wrap: anywhere;
@@ -208,8 +209,9 @@
 
 .profile-edit-panel h2 {
     color: var(--cb-ink);
-    font-size: 1.05rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.2rem;
+    font-weight: 400;
     margin: 0 0 0.85rem;
 }
 
@@ -315,8 +317,9 @@
 
 .profile-card h2 {
     color: var(--cb-ink);
-    font-size: 1rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.15rem;
+    font-weight: 400;
     margin: 0;
 }
 

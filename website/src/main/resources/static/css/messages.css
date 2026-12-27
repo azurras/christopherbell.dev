@@ -1,12 +1,12 @@
 /* Messages and Notifications center views. */
 
 .void-messages-page {
-    background: var(--cb-bg);
+    background: transparent;
     min-height: 100vh;
 }
 
 .void-notifications-page {
-    background: var(--cb-bg);
+    background: transparent;
     min-height: 100vh;
 }
 
@@ -191,10 +191,11 @@
 
 .void-messages-header h1 {
     color: var(--cb-ink);
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     margin: 0;
 }
 
@@ -234,8 +235,9 @@
 
 .messages-panel-header h2 {
     color: var(--cb-ink);
-    font-size: 1rem;
-    font-weight: 700;
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-size: 1.2rem;
+    font-weight: 400;
     margin-bottom: 0;
     overflow-wrap: anywhere;
 }
@@ -396,8 +398,8 @@
     min-width: 1.35rem;
     height: 1.35rem;
     border-radius: 999px;
-    background: #b91c1c;
-    color: #ffffff;
+    background: var(--cb-accent-fill);
+    color: #f9fafb;
     font-size: 0.75rem;
     font-weight: 900;
 }
@@ -527,7 +529,7 @@
 .void-messages-page .message-new-form .form-control:focus,
 .void-messages-page .message-form .form-control:focus {
     border-color: var(--cb-accent);
-    box-shadow: 0 0 0 0.2rem rgba(79, 209, 197, 0.16);
+    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--cb-accent) 28%, transparent);
 }
 
 .void-messages-page .message-suggestions {

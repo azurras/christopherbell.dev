@@ -1,4 +1,4 @@
-/* The three editorial pages share this palette. Keep other tools on main.css. */
+/* Non-Survive pages share the Quiet Japanese palette, bell nav, and paper texture. */
 .quiet-page {
     --quiet-serif: "Times New Roman", Times, serif;
     --quiet-landscape: #94a398;
@@ -123,8 +123,11 @@
     padding: 0;
     background: transparent;
     border: none;
-    font-size: 0;
     color: var(--cb-ink);
+}
+
+.quiet-page :is(.command-palette-trigger, .theme-toggle-btn) {
+    font-size: 0;
 }
 
 .quiet-page .theme-toggle-btn {
