@@ -83,11 +83,24 @@ val forwardedArchitectureTestSystemProperties = listOf(
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     forwardedArchitectureTestSystemProperties.forEach { propertyName ->
         providers.systemProperty(propertyName).orNull?.let { value ->
             systemProperty(propertyName, value)
         }
     }
+}
+
+tasks.register<Test>("fastTest") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Runs fast unit and slice tests without integration or Mongo contract suites."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    exclude(
+        "**/*IntegrationTest.class",
+        "**/*MongoContractTest.class",
+        "**/*MongoTest.class",
+        "**/Mongo*ContractTest.class")
 }
 
 springBoot {

@@ -68,14 +68,14 @@ test('applyTheme persists mode, sets data attributes, and updates theme-color', 
   assert.equal(env.store.get(THEME_STORAGE_KEY), 'light');
   assert.equal(env.rootDataset.themeMode, 'light');
   assert.equal(env.rootDataset.theme, 'light');
-  assert.equal(env.metaAttrs.get('content'), '#fafafa');
+  assert.equal(env.metaAttrs.get('content'), '#f8f7f1');
 
   assert.deepEqual(applyTheme('system', env), { mode: 'system', resolved: 'light' });
-  assert.equal(env.metaAttrs.get('content'), '#fafafa');
+  assert.equal(env.metaAttrs.get('content'), '#f8f7f1');
 
   env.win.matchMedia = () => ({ matches: false });
   assert.deepEqual(applyTheme('system', env), { mode: 'system', resolved: 'dark' });
-  assert.equal(env.metaAttrs.get('content'), '#0f1115');
+  assert.equal(env.metaAttrs.get('content'), '#1c211f');
 });
 
 test('theme-init script is synchronous, CSP-safe, and loaded once per template', () => {
@@ -83,6 +83,9 @@ test('theme-init script is synchronous, CSP-safe, and loaded once per template',
   assert.match(initScript, /cbellTheme/);
   assert.match(initScript, /prefers-color-scheme: light/);
   assert.match(initScript, /theme-color/);
+  assert.match(initScript, /#f8f7f1/);
+  assert.match(initScript, /#1c211f/);
+  assert.doesNotMatch(initScript, /#fafafa|#0f1115/i);
 
   const socialPreview = readFileSync(
     'website/src/main/resources/templates/fragments/social-preview.html',
@@ -97,4 +100,10 @@ test('theme-init script is synchronous, CSP-safe, and loaded once per template',
     const html = readFileSync(file, 'utf8');
     assert.match(html, /\/js\/theme-init\.js/);
   }
+
+  const error404 = readFileSync('website/src/main/resources/templates/error/404.html', 'utf8');
+  assert.match(error404, /<meta name="theme-color" content="#1c211f"/);
+  assert.match(error404, /\/css\/quiet\.css/);
+  assert.match(error404, /quiet-page/);
+  assert.doesNotMatch(error404, /#fafafa|#0f1115/i);
 });

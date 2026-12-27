@@ -81,7 +81,7 @@
 
 .admin-metric {
     background: var(--cb-surface);
-    border: 1px solid rgba(23, 32, 42, 0.12);
+    border: 1px solid var(--cb-border);
     border-left: 5px solid var(--cb-accent);
     border-radius: 0.5rem;
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
@@ -130,7 +130,7 @@
 .queue-panel,
 .activity-panel {
     background: var(--cb-surface);
-    border: 1px solid rgba(23, 32, 42, 0.12);
+    border: 1px solid var(--cb-border);
     border-radius: 0.5rem;
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.35);
     padding: clamp(1rem, 2vw, 1.35rem);
@@ -236,7 +236,7 @@
 
 .operation-stat-grid span {
     display: block;
-    border: 1px solid rgba(23, 32, 42, 0.10);
+    border: 1px solid color-mix(in srgb, var(--cb-border) 80%, transparent);
     border-radius: 0.5rem;
     background: var(--cb-surface-subtle);
     padding: 0.7rem;
@@ -442,7 +442,7 @@
     width: min(460px, 100vw);
     height: 100vh;
     background: var(--cb-surface);
-    border-left: 1px solid rgba(23, 32, 42, 0.16);
+    border-left: 1px solid var(--cb-border-strong);
     box-shadow: -24px 0 70px rgba(0, 0, 0, 0.35);
     display: grid;
     grid-template-rows: auto 1fr;

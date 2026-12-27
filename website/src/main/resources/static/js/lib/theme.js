@@ -60,7 +60,7 @@ export function applyTheme(mode, {
     }
     const meta = doc?.querySelector?.('meta[name="theme-color"]');
     if (meta?.setAttribute) {
-        meta.setAttribute('content', resolved === 'light' ? '#fafafa' : '#0f1115');
+        meta.setAttribute('content', resolved === 'light' ? '#f8f7f1' : '#1c211f');
     }
     return { mode: normalized, resolved };
 }
