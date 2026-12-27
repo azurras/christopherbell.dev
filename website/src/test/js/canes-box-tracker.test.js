@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -793,6 +794,54 @@ test('canes-box-tracker preserves all 29 original public named exports', async (
   for (const exportName of expectedExports) {
     assert.equal(typeof trackerModule[exportName], 'function', `Missing export ${exportName}`);
   }
+});
+
+test('canesBoxChartMarkup emits area wash only for multi-point USD charts and uses r=3.5 dots', () => {
+  const twoWeeks = [
+    { weekStartDate: '2026-06-01', averagePrice: 12.50 },
+    { weekStartDate: '2026-06-08', averagePrice: 12.95 },
+  ];
+  const usdMarkup = canesBoxChartMarkup(twoWeeks, 'Weekly price', { valueMode: 'usd' });
+  assert.match(usdMarkup, /class="canes-box-chart-area"/);
+  assert.equal((usdMarkup.match(/class="canes-box-chart-dot"[^>]*r="3\.5"/g) || []).length, 2);
+
+  const singleWeekMarkup = canesBoxChartMarkup([twoWeeks[0]], 'Weekly price', { valueMode: 'usd' });
+  assert.doesNotMatch(singleWeekMarkup, /class="canes-box-chart-area"/);
+
+  const pctMarkup = canesBoxChartMarkup(rebaseWeeksToPercentChange(twoWeeks), 'Weekly price', { valueMode: 'pct' });
+  assert.doesNotMatch(pctMarkup, /class="canes-box-chart-area"/);
+});
+
+test('canesBoxMetroTrendMarkup forwards container width to the SVG chart viewBox', () => {
+  const markup = canesBoxMetroTrendMarkup({
+    metroName: 'Austin',
+    latest: { weekStartDate: '2026-06-08', price: 12.99, restaurantRef: 'rc-140' },
+    periodTrends: {},
+    weeks: [
+      { weekStartDate: '2026-06-01', averagePrice: 12.50, price: 12.50 },
+      { weekStartDate: '2026-06-08', averagePrice: 12.99, price: 12.99 },
+    ],
+  }, { width: 358 });
+
+  assert.match(markup, /viewBox="0 0 358 [0-9]+"/);
+});
+
+test('canes-box-tracker template and CSS lock Quiet regression fixes and remove Bootstrap traps', () => {
+  const html = fs.readFileSync('website/src/main/resources/templates/canes-box-tracker.html', 'utf8');
+  const css = fs.readFileSync('website/src/main/resources/static/css/tools.css', 'utf8');
+
+  assert.match(html, /<div class="canes-box-hero-row">[\s\S]*?id="canesBoxShareBtn"[\s\S]*?<\/div>/);
+  assert.match(css, /\.canes-box-metrics strong\.canes-box-index-higher[\s\S]*?color:\s*var\(--cb-danger\)/);
+  assert.match(css, /\.canes-box-metrics strong\.canes-box-index-lower[\s\S]*?color:\s*var\(--cb-success\)/);
+  assert.match(css, /\.canes-box-metrics strong\.canes-box-index-neutral[\s\S]*?color:\s*var\(--cb-ink\)/);
+  assert.match(css, /\.canes-box-chart-dot\s*\{[^}]*opacity:\s*1;[^}]*stroke:\s*var\(--cb-bg\)/s);
+  assert.doesNotMatch(css, /\.canes-box-metro-chart svg\s*\{[^}]*min-width:\s*36rem/s);
+  assert.doesNotMatch(css, /grid-area:\s*3\s*\/\s*2/);
+  assert.doesNotMatch(css, /grid-area:\s*3\s*\/\s*1/);
+  assert.match(css, /\.canes-box-toolbar-controls button:hover:not\(\.is-active\)/);
+  assert.match(css, /\.canes-box-toolbar-controls button\.is-active\s*\{[^}]*font-weight:\s*500;[^}]*text-decoration:\s*underline 2px var\(--cb-accent\)/s);
+  assert.match(css, /body\.canes-box-tracker-page #canesZipLookupBtn[\s\S]*?background-color:\s*var\(--cb-accent-fill\)/);
+  assert.match(css, /body\.canes-box-tracker-page \.canes-box-container :is\(\.form-control, \.form-select\):focus/);
 });
 
 function fakeShareButton(initialLabel) {

@@ -48,7 +48,7 @@ function formatPointDetail(point, index, primary, valueMode) {
   return `${point.weekStartDate}: ${formatUsd(curr)} (${delta}${metros})`;
 }
 
-/** Render an interactive inline SVG chart with time-scaled axes, gridlines and overlays. */
+/** Render an interactive inline SVG chart with time-scaled axes, gridlines, area wash, and overlays. */
 export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo price', {
   overlayWeeks = [],
   overlayLabel = 'National avg',
@@ -92,6 +92,11 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     <text class="canes-box-chart-xlabel" x="${item.x.toFixed(1)}" y="${scale.height - 12}">${sanitize(item.label || formatChartDateLabel(item.date, scale.spansYears))}</text>`).join('');
 
   const primaryPath = linePathFor(primary, scale);
+  const firstX = scale.xForDate(primary[0].weekStartDate).toFixed(1);
+  const lastX = scale.xForDate(primary[primary.length - 1].weekStartDate).toFixed(1);
+  const areaPath = primary.length > 1 && valueMode !== 'pct'
+    ? `${primaryPath} L ${lastX} ${baselineY.toFixed(1)} L ${firstX} ${baselineY.toFixed(1)} Z`
+    : '';
   const overlayPath = overlay.length > 1
     ? `<path class="canes-box-chart-baseline" d="${linePathFor(overlay, scale)}"></path>`
     : '';
@@ -109,7 +114,7 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     return `
       <g class="canes-box-chart-point" tabindex="0" role="button" aria-label="${sanitize(detail)}" data-readout-target="${sanitize(readoutTarget)}" data-detail="${sanitize(detail)}">
         <circle class="canes-box-chart-hit" cx="${cx}" cy="${cy}" r="14"></circle>
-        <circle class="canes-box-chart-dot" cx="${cx}" cy="${cy}" r="4.5"></circle>
+        <circle class="canes-box-chart-dot" cx="${cx}" cy="${cy}" r="3.5"></circle>
       </g>`;
   }).join('');
 
@@ -135,6 +140,7 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     ${gridLines}
     ${zeroLine}
     <line class="canes-box-chart-axis" x1="${scale.padLeft}" y1="${baselineY.toFixed(1)}" x2="${scale.width - scale.padRight}" y2="${baselineY.toFixed(1)}"></line>
+    ${areaPath ? `<path class="canes-box-chart-area" d="${areaPath}"></path>` : ''}
     ${overlayPath}
     ${comparePath}
     ${cpiPath}
