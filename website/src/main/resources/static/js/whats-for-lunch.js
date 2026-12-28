@@ -10,9 +10,19 @@ import {
 } from './lib/wfl-anonymous-session.js';
 import { wflFreshnessMarkup } from './lib/wfl-freshness.js';
 import {
+  addVetoedId,
+  clearVetoedIds,
+  distanceMilesBetween,
+  extractCuisineChips,
+  filterRestaurants,
   formatCuisine,
-  voteSummary,
+  hasAnyPriceTier,
+  quickFilterBarMarkup,
+  readVetoedIds,
+  resolveVetoMode,
   restaurantAddressLine,
+  vetoBarMarkup,
+  voteSummary,
   wflSecondaryNavigation,
 } from './lib/wfl-ui.js';
 
@@ -23,7 +33,8 @@ const LOCATION_OPTIONS = {
   timeout: 10000,
 };
 const DEFAULT_RADIUS_MILES = 15;
-const RADIUS_OPTIONS = [1, 5, 10, 15, 20];
+const RADIUS_OPTIONS = [1, 3, 5, 10, 15, 20];
+const MAX_VETO_RETRY_ATTEMPTS = 2;
 const SESSION_POLL_INTERVAL_MS = 5000;
 const MEMBER_SESSION_KEY_PREFIX = 'cbellWflMemberSession';
 const CUISINE_FILTERS = [
@@ -50,6 +61,10 @@ let currentLocation = null;
 let currentZipCode = '';
 let selectedCuisines = new Set();
 let selectedRadiusMiles = DEFAULT_RADIUS_MILES;
+let quickCuisine = '';
+let quickPriceTier = '';
+let vetoedIds = readVetoedIds();
+let vetoStatusMessage = '';
 let activeControlPanel = 'filters';
 let currentPicks = [];
 let activeSession = null;
@@ -165,6 +180,14 @@ function restaurantCard(restaurant, index) {
   const cuisine = restaurant.cuisine
     ? `<span class="lunch-cuisine">${sanitize(formatCuisine(restaurant.cuisine))}</span>`
     : '';
+  const milesAway = distanceMilesBetween(currentLocation, restaurant.address);
+  const distanceLabel = milesAway !== null
+    ? `<span class="lunch-distance">${milesAway < 10 ? milesAway.toFixed(1) : Math.round(milesAway)} mi away</span>`
+    : '';
+  const vetoMode = resolveVetoMode(activeSession);
+  const vetoButton = id && vetoMode !== 'disabled'
+    ? `<button type="button" class="btn btn-outline-secondary btn-sm lunch-veto-button" data-restaurant-id="${sanitize(id)}">Veto / Spin again</button>`
+    : '';
   const favoriteButton = isLoggedIn && id
     ? `<button type="button" class="btn ${restaurant.myFavorite ? 'btn-success' : 'btn-outline-success'} btn-sm lunch-favorite-toggle" data-restaurant-id="${sanitize(id)}" aria-pressed="${restaurant.myFavorite ? 'true' : 'false'}">
         <span aria-hidden="true">&hearts;</span> ${restaurant.myFavorite ? 'Favorited' : 'Favorite'}
@@ -209,12 +232,12 @@ function restaurantCard(restaurant, index) {
             : sanitize(restaurant.name || 'Lunch spot')}</h2>
           ${deleteButton}
         </div>
-        ${cuisine}
+        <div class="lunch-pick-meta">${cuisine}${distanceLabel}</div>
         ${address ? `<p>${sanitize(address)}</p>` : ''}
         ${voteSummaryMarkup}
         ${voteControls}
         ${voterText}
-        <div class="lunch-pick-actions">${favoriteButton}${voteButton}${directionsButton}${website}${phone}</div>
+        <div class="lunch-pick-actions">${favoriteButton}${voteButton}${vetoButton}${directionsButton}${website}${phone}</div>
       </div>
     </article>
   `;
@@ -370,12 +393,75 @@ function selectedFilterLabel() {
   return ` Filtered by ${Array.from(selectedCuisines).join(', ')}.`;
 }
 
+function syncQuickFiltersToPicks(picks) {
+  if (quickCuisine && !extractCuisineChips(picks).some((chip) => chip.value === quickCuisine)) {
+    quickCuisine = '';
+  }
+  if (quickPriceTier && !hasAnyPriceTier(picks)) {
+    quickPriceTier = '';
+  }
+}
+
+function picksGridMarkup(visiblePicks, vetoMode) {
+  if (visiblePicks.length > 0) {
+    return `<div class="lunch-picks">${visiblePicks.map(restaurantCard).join('')}</div>`;
+  }
+  const allVetoed = vetoMode === 'solo'
+    && currentPicks.length > 0
+    && currentPicks.every((pick) => pick?.id && vetoedIds.includes(String(pick.id)));
+  if (allVetoed) {
+    return `
+      <div class="lunch-empty lunch-veto-empty">
+        <h2>You vetoed every pick in this draw.</h2>
+        <p>Reset your session vetoes or spin for a fresh set.</p>
+        <div class="lunch-empty-actions">
+          <button type="button" class="btn btn-primary lunch-veto-reset">Reset vetoes</button>
+          <button type="button" class="btn btn-outline-secondary lunch-location-refresh">Try 3 more</button>
+        </div>
+      </div>
+    `;
+  }
+  return `
+    <div class="lunch-empty lunch-filter-empty">
+      <h2>No picks match these quick filters.</h2>
+      <p>Choose Any cuisine or price tier, or widen the distance.</p>
+      <div class="lunch-empty-actions">
+        <button type="button" class="btn btn-outline-primary lunch-quick-reset">Show all picks</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderPicks(picks) {
   currentPicks = Array.isArray(picks) ? picks : [];
-  const suggestionLabel = picks.length === 1 ? 'suggestion' : 'suggestions';
+  vetoedIds = readVetoedIds();
+  const vetoMode = resolveVetoMode(activeSession);
+  const applyClientFilters = vetoMode === 'solo';
+  if (applyClientFilters) {
+    syncQuickFiltersToPicks(currentPicks);
+  }
+  const visiblePicks = filterRestaurants(currentPicks, {
+    cuisine: quickCuisine,
+    priceTier: quickPriceTier,
+    maxDistanceMiles: currentLocation ? selectedRadiusMiles : null,
+    origin: currentLocation,
+    vetoedIds,
+    applyClientFilters,
+  });
+  const suggestionLabel = visiblePicks.length === 1 ? 'suggestion' : 'suggestions';
   const toolbarText = activeSession
-    ? `Showing ${picks.length} lunch ${suggestionLabel} in this session.`
-    : `Showing ${picks.length} ${suggestionLabel} within ${selectedRadiusMiles} mile${selectedRadiusMiles === 1 ? '' : 's'}.${sanitize(selectedFilterLabel())}`;
+    ? `Showing ${visiblePicks.length} lunch ${suggestionLabel} in this session.`
+    : `Showing ${visiblePicks.length} ${suggestionLabel} within ${selectedRadiusMiles} mile${selectedRadiusMiles === 1 ? '' : 's'}.${sanitize(selectedFilterLabel())}`;
+  const vetoSummary = vetoMode !== 'disabled'
+    ? vetoBarMarkup(vetoedIds.length, { statusMessage: vetoStatusMessage })
+    : '';
+  const quickFilters = quickFilterBarMarkup({
+    restaurants: currentPicks,
+    selectedRadiusMiles,
+    quickCuisine,
+    quickPriceTier,
+    enabled: applyClientFilters,
+  });
   mount.innerHTML = `
     ${wflSecondaryNavigation('picks')}
     ${wflFreshnessMarkup(dataFreshness)}
@@ -383,13 +469,15 @@ function renderPicks(picks) {
       <div class="lunch-toolbar-copy">
         <p>${toolbarText}</p>
         <p class="lunch-weighting-note">Member approval influences the draw. Every eligible restaurant stays in the mix.</p>
+        ${vetoSummary}
       </div>
       <button type="button" class="btn btn-primary lunch-location-refresh lunch-primary-refresh" ${!sessionRecoveryController.canRequestNearbyPicks() ? 'disabled title="Only the active session host can change the picks"' : ''}>Try 3 more</button>
     </div>
+    ${quickFilters}
     ${controlsMarkup()}
-    <div class="lunch-picks">${picks.map(restaurantCard).join('')}</div>
+    ${picksGridMarkup(visiblePicks, vetoMode)}
   `;
-  attachRestaurantWebsiteLinks(currentPicks);
+  attachRestaurantWebsiteLinks(visiblePicks);
 }
 
 function renderPicksLoading(message = 'Picking lunch...') {
@@ -710,6 +798,26 @@ async function loadStoredAnonymousSession() {
   }
 }
 
+async function fetchNonVetoedPicks({ requireCount = 0 } = {}) {
+  const activeVetoes = new Set(readVetoedIds());
+  let latestPicks = [];
+  for (let attempt = 0; attempt <= MAX_VETO_RETRY_ATTEMPTS; attempt += 1) {
+    const picks = await fetchNearbyPicks();
+    latestPicks = Array.isArray(picks) ? picks : [];
+    const remaining = latestPicks.filter((pick) => !pick?.id || !activeVetoes.has(String(pick.id)));
+    if (requireCount > 0) {
+      if (remaining.length >= requireCount) {
+        return remaining.slice(0, requireCount);
+      }
+      continue;
+    }
+    if (remaining.length > 0 || activeVetoes.size === 0 || latestPicks.length === 0) {
+      return remaining.length > 0 ? remaining : latestPicks;
+    }
+  }
+  return requireCount > 0 ? [] : latestPicks;
+}
+
 async function loadSoloSession({ forceNew = false } = {}) {
   if (!mount) {
     return;
@@ -736,7 +844,7 @@ async function loadSoloSession({ forceNew = false } = {}) {
   }
 
   try {
-    const picks = await fetchNearbyPicks();
+    const picks = await fetchNonVetoedPicks();
     if (!Array.isArray(picks) || picks.length === 0) {
       renderEmpty();
       return;
@@ -842,11 +950,12 @@ async function refreshSharedSessionPicks() {
   }
   renderPicksLoading('Finding 3 more for everyone...');
   try {
-    const picks = await fetchNearbyPicks();
+    const picks = await fetchNonVetoedPicks({ requireCount: 3 });
     if (!Array.isArray(picks) || picks.length !== 3) {
-      throw new Error('A shared lunch session needs three nearby picks.');
+      throw new Error('Not enough unvetoed nearby picks for a shared lunch session.');
     }
     activeSession = await updateSessionRestaurants(picks);
+    vetoStatusMessage = '';
     renderPicks(Array.isArray(activeSession?.restaurants) ? activeSession.restaurants : picks);
   } catch (error) {
     mount.insertAdjacentHTML('afterbegin', `
@@ -945,7 +1054,75 @@ async function refreshLocation(button) {
 async function clearFilters() {
   selectedCuisines = new Set();
   selectedRadiusMiles = DEFAULT_RADIUS_MILES;
+  quickCuisine = '';
+  quickPriceTier = '';
   await loadNearbyPicks();
+}
+
+async function applyQuickRadius(button) {
+  const radius = normalizeRadius(button.dataset.quickRadius);
+  selectedRadiusMiles = radius;
+  if (!currentLocation && currentZipCode) {
+    await loadNearbyPicks();
+    return;
+  }
+  renderPicks(currentPicks);
+}
+
+function applyQuickCuisine(button) {
+  quickCuisine = String(button.dataset.quickCuisine || '');
+  renderPicks(currentPicks);
+}
+
+function applyQuickPrice(button) {
+  quickPriceTier = String(button.dataset.quickPrice || '');
+  renderPicks(currentPicks);
+}
+
+function resetQuickFilters() {
+  quickCuisine = '';
+  quickPriceTier = '';
+  selectedRadiusMiles = DEFAULT_RADIUS_MILES;
+  renderPicks(currentPicks);
+}
+
+async function vetoRestaurant(button) {
+  const restaurantId = String(button.dataset.restaurantId || '').trim();
+  const vetoMode = resolveVetoMode(activeSession);
+  if (!restaurantId || vetoMode === 'disabled') {
+    return;
+  }
+  vetoedIds = addVetoedId(restaurantId);
+  vetoStatusMessage = '';
+  if (vetoMode === 'solo') {
+    renderPicks(currentPicks);
+    return;
+  }
+  if (!currentLocation && !currentZipCode) {
+    vetoStatusMessage = 'Saved veto. Set a location or ZIP code to draw 3 replacement picks.';
+    renderPicks(currentPicks);
+    return;
+  }
+  button.disabled = true;
+  try {
+    const replacementPicks = await fetchNonVetoedPicks({ requireCount: 3 });
+    if (replacementPicks.length === 3) {
+      activeSession = await updateSessionRestaurants(replacementPicks);
+      renderPicks(Array.isArray(activeSession?.restaurants) ? activeSession.restaurants : replacementPicks);
+      return;
+    }
+    vetoStatusMessage = 'Not enough unvetoed spots nearby to replace the shared draw. Reset vetoes to unlock all picks.';
+    renderPicks(currentPicks);
+  } catch (error) {
+    vetoStatusMessage = error.message || 'Could not replace the shared draw.';
+    renderPicks(currentPicks);
+  }
+}
+
+function resetVetoes() {
+  vetoedIds = clearVetoedIds();
+  vetoStatusMessage = '';
+  renderPicks(currentPicks);
 }
 
 function showControlPanel(tab) {
@@ -1011,6 +1188,12 @@ function openPickCard(event) {
 const CLICK_ACTIONS = [
   ['.lunch-location-refresh, .lunch-location-request', refreshLocation],
   ['.lunch-filter-clear', () => clearFilters()],
+  ['.lunch-quick-reset', () => resetQuickFilters()],
+  ['.lunch-veto-reset', () => resetVetoes()],
+  ['.lunch-veto-button', vetoRestaurant],
+  ['[data-quick-radius]', applyQuickRadius],
+  ['[data-quick-cuisine]', applyQuickCuisine],
+  ['[data-quick-price]', applyQuickPrice],
   ['.lunch-tool-tab', showControlPanel],
   ['.lunch-filter-save', () => savePreferences()],
   ['.lunch-session-create', () => createSession()],

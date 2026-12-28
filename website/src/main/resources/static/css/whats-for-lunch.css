@@ -1032,6 +1032,208 @@
     }
 }
 
+/* Quiet Japanese editorial polish shared across /wfl, /wfl/top-liked, /wfl/favorites, and /wfl/restaurants/{id}. */
+.lunch-page .lunch-void-subtitle {
+    margin: 0.25rem 0 0;
+    color: var(--cb-ink-secondary);
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.lunch-page .wfl-secondary-nav {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--cb-border);
+    margin-bottom: 1rem;
+}
+
+.lunch-page .lunch-pick-body h2,
+.lunch-page .lunch-empty h2,
+.lunch-page .lunch-control-heading h2,
+.lunch-page .lunch-session-panel h2 {
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+}
+
+.lunch-page .lunch-pick-rank {
+    font-variant-numeric: tabular-nums;
+}
+
+.lunch-page .lunch-panel {
+    border: 0;
+    border-top: 1px solid var(--cb-border);
+    border-radius: 0;
+    background: transparent;
+    padding-inline: 0;
+}
+
+.lunch-page .wfl-list-heading {
+    padding-bottom: 0.75rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--cb-border);
+}
+
+.lunch-page .wfl-list .wfl-list-card {
+    border-width: 0 0 1px;
+    border-color: var(--cb-border);
+    border-radius: 0;
+    background: transparent;
+    padding: 1.1rem 0.25rem;
+    min-height: 0;
+}
+
+.lunch-page .wfl-list .wfl-list-card:hover,
+.lunch-page .wfl-list .wfl-list-card:focus-within {
+    border-color: var(--cb-accent);
+    background: var(--cb-accent-soft);
+}
+
+.lunch-page .lunch-pick-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.4rem;
+}
+
+.lunch-page .lunch-pick-meta .lunch-cuisine {
+    margin-bottom: 0;
+}
+
+.lunch-page .lunch-distance {
+    color: var(--cb-ink-secondary);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.lunch-page .lunch-quick-filters {
+    display: grid;
+    gap: 0.65rem;
+    margin-bottom: 0.85rem;
+    padding: 0.85rem 0;
+    border-top: 1px solid var(--cb-border);
+    border-bottom: 1px solid var(--cb-border);
+}
+
+.lunch-page .lunch-quick-group {
+    display: grid;
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+}
+
+.lunch-page .lunch-quick-label {
+    color: var(--cb-ink-secondary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.lunch-page .lunch-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.lunch-page .lunch-chip {
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--cb-border);
+    border-radius: 999px;
+    background: var(--cb-surface-subtle);
+    color: var(--cb-ink-secondary);
+    font-size: 0.86rem;
+    font-weight: 500;
+    line-height: 1.25;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.lunch-page .lunch-chip:hover:not(:disabled),
+.lunch-page .lunch-chip:focus-visible:not(:disabled),
+.lunch-page .lunch-chip.active {
+    border-color: var(--cb-accent);
+    background: var(--cb-accent-soft);
+    color: var(--cb-accent);
+}
+
+.lunch-page .lunch-chip:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+.lunch-page .lunch-quick-hint {
+    color: var(--cb-ink-secondary);
+    font-size: 0.82rem;
+    margin-left: 0.25rem;
+}
+
+.lunch-page .lunch-veto-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.65rem;
+    margin-top: 0.35rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--cb-border);
+}
+
+.lunch-page .lunch-veto-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--cb-border-strong);
+    border-radius: 999px;
+    color: var(--cb-ink);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.lunch-page .lunch-veto-note {
+    color: var(--cb-ink-secondary);
+    font-size: 0.85rem;
+}
+
+.lunch-page .lunch-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.lunch-page .restaurant-profile-hero {
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--cb-border);
+}
+
+.lunch-void-page .restaurant-vote-signal,
+.lunch-void-page .restaurant-member-panel {
+    border-top: 1px solid var(--cb-border);
+}
+
+.lunch-void-page .restaurant-vote-value {
+    font-family: var(--quiet-serif, Georgia, serif);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+    .lunch-page .lunch-quick-group {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.35rem;
+    }
+
+    .lunch-page .lunch-pick-actions .btn,
+    .lunch-page .lunch-empty-actions .btn {
+        max-width: 100%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .lunch-void-page *,
     .lunch-void-page *::before,
