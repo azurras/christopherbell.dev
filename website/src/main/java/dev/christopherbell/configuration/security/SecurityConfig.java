@@ -63,11 +63,11 @@ public class SecurityConfig {
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' data: blob: https:",
-      "connect-src 'self' https://gateway.raisingcanes.com https://order.raisingcanes.com",
-      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com https://w.soundcloud.com",
+      "connect-src 'self'",
+      "frame-src 'self' https://www.youtube-nocookie.com https://open.spotify.com https://w.soundcloud.com",
       "frame-ancestors 'self'",
-      "media-src 'self' blob:",
-      "worker-src 'self' blob:",
+      "media-src 'none'",
+      "worker-src 'none'",
       "form-action 'self'");
   private static final long HSTS_MAX_AGE_SECONDS = 31_536_000;
   private static final String PERMISSIONS_POLICY =

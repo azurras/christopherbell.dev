@@ -4,6 +4,7 @@ spring:
   web:
     resources:
       cache:
+        use-last-modified: true
         cachecontrol:
           max-age: 1h
           cache-public: true
