@@ -26,8 +26,28 @@
                         <button class="feed-filter" type="button" data-filter="following">Following</button>
                         <button class="feed-filter" type="button" data-filter="saved">Saved</button>
                     </div>
+                    <form id="voidSearchForm" class="void-rail-search" role="search" autocomplete="off">
+                        <label class="visually-hidden" for="voidSearchInput">Search posts and people</label>
+                        <div class="void-rail-search-row">
+                            <input id="voidSearchInput" class="void-rail-search-input" type="search" maxlength="80" placeholder="Search posts or @people" aria-label="Search posts and people" />
+                            <button id="voidSearchClear" class="void-rail-search-clear d-none" type="button" aria-label="Clear search">Clear</button>
+                        </div>
+                    </form>
                     <span id="feedStreamStatus" class="stream-status-pill d-none" role="status" aria-live="polite"></span>
                 </div>
+                <details id="voidDiscoveryRail" class="void-rail-discovery d-none">
+                    <summary class="void-rail-discovery-summary">Topics &amp; people</summary>
+                    <div class="void-rail-discovery-body">
+                        <section id="voidRailTopicsSection" class="void-rail-section d-none" aria-labelledby="voidRailTopicsHeading">
+                            <h2 id="voidRailTopicsHeading" class="void-rail-heading">Topics</h2>
+                            <ul id="voidRailTopicsList" class="void-rail-list"></ul>
+                        </section>
+                        <section id="voidRailPeopleSection" class="void-rail-section d-none" aria-labelledby="voidRailPeopleHeading">
+                            <h2 id="voidRailPeopleHeading" class="void-rail-heading">People</h2>
+                            <ul id="voidRailPeopleList" class="void-rail-list"></ul>
+                        </section>
+                    </div>
+                </details>
             </div>
         </section>
         <section class="feed-column" aria-label="Posts">

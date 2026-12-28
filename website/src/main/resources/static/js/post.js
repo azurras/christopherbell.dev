@@ -33,6 +33,22 @@ export function replyDraftKeyFor(postId) {
   return trimmedPostId ? `void:draft:reply:${trimmedPostId}` : '';
 }
 
+/** Map a stream or network state to an accessible thread pill presentation. */
+export function formatThreadStreamStatus(state) {
+  switch (state) {
+    case 'connected':
+      return { visible: true, label: 'Live', tone: 'live' };
+    case 'reconnecting':
+      return { visible: true, label: 'Reconnecting', tone: 'reconnecting' };
+    case 'offline':
+    case 'evicted':
+    case 'unavailable':
+      return { visible: true, label: 'Offline', tone: 'offline' };
+    default:
+      return { visible: false, label: '', tone: 'idle' };
+  }
+}
+
 function setStatusPill(label, tone, visible = true) {
   const statusPill = document.getElementById('threadStatus');
   if (!statusPill) {
@@ -42,13 +58,20 @@ function setStatusPill(label, tone, visible = true) {
   statusPill.className = `thread-status-pill is-${tone}${visible ? '' : ' d-none'}`;
 }
 
+function applyThreadStreamStatus(state) {
+  const effectiveState = typeof navigator !== 'undefined' && navigator.onLine === false
+    ? 'offline'
+    : state;
+  const presentation = formatThreadStreamStatus(effectiveState);
+  setStatusPill(presentation.label, presentation.tone, presentation.visible);
+}
+
 function replyCountLabel(count) {
   return `${count} ${count === 1 ? 'reply' : 'replies'}`;
 }
 
 function renderThreadSummary(post, directReplies) {
   const author = post.username ? `@${post.username}` : '@user';
-  setStatusPill('Live', 'live', false);
 
   const heroTitle = document.getElementById('postHeroTitle');
   if (heroTitle) {
@@ -487,12 +510,31 @@ document.addEventListener('DOMContentLoaded', async () => {
   wireThreadControls();
   try {
     await loadThreadPage(id);
+    let lastThreadStreamState = 'connecting';
+    let rootRemoved = false;
+    const handleStreamState = (state) => {
+      lastThreadStreamState = state;
+      if (!rootRemoved) {
+        applyThreadStreamStatus(state);
+      }
+    };
+    window.addEventListener('offline', () => {
+      if (!rootRemoved) {
+        applyThreadStreamStatus('offline');
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!rootRemoved) {
+        applyThreadStreamStatus(lastThreadStreamState);
+      }
+    });
     const handleEvent = (event) => {
       if (!matchesCurrentThread(event)) {
         return;
       }
       if (event.type === 'post-deleted' && (event.postId === currentPostId
           || (event.rootId && event.postId === event.rootId && event.rootId === currentPost?.rootId))) {
+        rootRemoved = true;
         const root = document.querySelector('#rootPost .thread-root-body');
         if (root) {
           renderRemovedRootState(root);
@@ -508,6 +550,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         'post-liked': handleEvent,
         'post-deleted': handleEvent,
       },
+      onStateChange: handleStreamState,
     });
   } catch (error) {
     const alert = document.getElementById('postAlert');

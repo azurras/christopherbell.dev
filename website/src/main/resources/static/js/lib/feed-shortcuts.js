@@ -1,12 +1,17 @@
 const SHORTCUT_ITEMS = [
   ['j / k', 'Select next or previous post'],
-  ['l', 'Keep alive (like) selected post'],
-  ['b', 'Bookmark or unbookmark selected post'],
+  ['l', 'Like selected post'],
+  ['s', 'Save or unsave selected post'],
   ['r', 'Reply to selected post'],
+  ['Enter', 'Open selected post thread'],
+  ['/', 'Focus search'],
   ['n', 'Focus the Void composer'],
   ['?', 'Show or hide this shortcuts help'],
-  ['Esc', 'Close help or clear post selection'],
+  ['Esc', 'Close help, clear search, or clear selection'],
 ];
+
+const IGNORED_INPUT_TAGS = new Set(['input', 'textarea', 'select']);
+const INTERACTIVE_ENTER_TAGS = new Set(['a', 'button', 'summary']);
 
 /**
  * Return true when a keydown event should not trigger global feed shortcuts.
@@ -18,7 +23,7 @@ export function shouldIgnoreShortcutEvent(event, doc = typeof document === 'unde
   const target = event.target;
   if (target) {
     const tag = String(target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable) {
+    if (IGNORED_INPUT_TAGS.has(tag) || target.isContentEditable) {
       return true;
     }
   }
@@ -26,6 +31,64 @@ export function shouldIgnoreShortcutEvent(event, doc = typeof document === 'unde
     return true;
   }
   return false;
+}
+
+/**
+ * Map a plain keydown event to a named Void shortcut action, or null when unhandled.
+ */
+export function resolveShortcutAction(event, {
+  modalOpen = false,
+  hasSelection = false,
+  hasActiveSearch = false,
+  doc = typeof document === 'undefined' ? null : document,
+} = {}) {
+  if (shouldIgnoreShortcutEvent(event, doc)) {
+    return null;
+  }
+  if (event.key === 'Escape') {
+    if (modalOpen) {
+      return 'close-modal';
+    }
+    if (hasActiveSearch) {
+      return 'clear-search';
+    }
+    return hasSelection ? 'clear-selection' : null;
+  }
+  if (event.key === '?') {
+    return 'toggle-modal';
+  }
+  if (modalOpen) {
+    return null;
+  }
+  switch (event.key) {
+    case 'j':
+      return 'select-next';
+    case 'k':
+      return 'select-prev';
+    case 'l':
+      return 'like';
+    case 's':
+    case 'b':
+      return 'bookmark';
+    case 'r':
+      return 'reply';
+    case '/':
+      return 'focus-search';
+    case 'n':
+      return 'focus-composer';
+    case 'Enter': {
+      if (!hasSelection) {
+        return null;
+      }
+      const targetTag = String(event.target?.tagName || '').toLowerCase();
+      if (INTERACTIVE_ENTER_TAGS.has(targetTag) || event.target?.closest?.('a, button, summary')) {
+        return null;
+      }
+      return 'open-thread';
+    }
+    default:
+      return null;
+  }
 }
 
 function createShortcutsModal(onClose) {
@@ -85,19 +148,24 @@ function createShortcutsModal(onClose) {
 }
 
 /**
- * Attach Void feed keyboard shortcuts (`j`, `k`, `l`, `b`, `r`, `n`, `?`, `Escape`).
+ * Attach Void feed keyboard shortcuts (`j`, `k`, `l`, `s`, `b`, `r`, `Enter`, `/`, `n`, `?`, `Escape`).
  */
 export function attachFeedShortcuts({
   listSelector = '#feedList',
   composerSelector = '#postText',
+  searchSelector = '#voidSearchInput',
+  hasActiveSearch = () => false,
+  onClearSearch = null,
+  onOpenThread = null,
 } = {}) {
   if (typeof document === 'undefined') {
-    return { destroy() {} };
+    return { destroy() {}, clearSelection() {}, reapplySelection() {} };
   }
 
   let selectedIndex = -1;
   let selectedPostId = null;
   let modal = null;
+  let previouslyFocusedElement = null;
 
   function items() {
     const list = document.querySelector(listSelector);
@@ -158,10 +226,15 @@ export function attachFeedShortcuts({
   }
 
   function closeModal() {
-    if (modal) {
-      modal.remove();
-      modal = null;
+    if (!modal) {
+      return;
     }
+    modal.remove();
+    modal = null;
+    if (previouslyFocusedElement && typeof previouslyFocusedElement.focus === 'function') {
+      previouslyFocusedElement.focus();
+    }
+    previouslyFocusedElement = null;
   }
 
   function toggleModal() {
@@ -169,61 +242,96 @@ export function attachFeedShortcuts({
       closeModal();
       return;
     }
+    previouslyFocusedElement = document.activeElement;
     modal = createShortcutsModal(closeModal);
     document.body.appendChild(modal);
+    modal.querySelector('.shortcuts-modal-close')?.focus?.();
+  }
+
+  function openSelectedThread() {
+    const targetNode = activeItem();
+    const postId = postIdOf(targetNode);
+    if (!postId) {
+      return;
+    }
+    if (typeof onOpenThread === 'function') {
+      onOpenThread(postId);
+      return;
+    }
+    window.location.href = `/p/${encodeURIComponent(postId)}`;
+  }
+
+  function focusElement(selector, block = 'center') {
+    const targetElement = document.querySelector(selector);
+    if (targetElement && !targetElement.closest?.('.d-none')) {
+      targetElement.scrollIntoView?.({ block });
+      targetElement.focus();
+      return true;
+    }
+    return false;
   }
 
   function handleKeydown(event) {
-    if (shouldIgnoreShortcutEvent(event, document)) {
+    const action = resolveShortcutAction(event, {
+      modalOpen: Boolean(modal),
+      hasSelection: selectedIndex >= 0,
+      hasActiveSearch: Boolean(hasActiveSearch()),
+      doc: document,
+    });
+    if (!action) {
       return;
     }
-    if (event.key === 'Escape') {
-      if (modal) {
+
+    switch (action) {
+      case 'close-modal':
         event.preventDefault();
         closeModal();
-      } else if (selectedIndex >= 0) {
+        break;
+      case 'clear-search':
+        event.preventDefault();
+        onClearSearch?.();
+        break;
+      case 'clear-selection':
         clearSelection();
-      }
-      return;
-    }
-    if (event.key === '?') {
-      event.preventDefault();
-      toggleModal();
-      return;
-    }
-    if (modal) {
-      return;
-    }
-    switch (event.key) {
-      case 'j':
+        break;
+      case 'toggle-modal':
+        event.preventDefault();
+        toggleModal();
+        break;
+      case 'select-next':
         event.preventDefault();
         selectIndex(selectedIndex < 0 ? 0 : selectedIndex + 1);
         break;
-      case 'k':
+      case 'select-prev':
         event.preventDefault();
         selectIndex(selectedIndex < 0 ? 0 : selectedIndex - 1);
         break;
-      case 'l':
+      case 'like':
         event.preventDefault();
         activeItem()?.querySelector('.post-keep-alive-btn')?.click();
         break;
-      case 'b':
+      case 'bookmark':
         event.preventDefault();
         activeItem()?.querySelector('.post-bookmark-btn')?.click();
         break;
-      case 'r':
+      case 'reply':
         event.preventDefault();
         activeItem()?.querySelector('.post-reply-btn')?.click();
         break;
-      case 'n': {
-        const composer = document.querySelector(composerSelector);
-        if (composer && !composer.closest('.d-none')) {
+      case 'open-thread':
+        event.preventDefault();
+        openSelectedThread();
+        break;
+      case 'focus-search':
+        if (focusElement(searchSelector, 'nearest')) {
           event.preventDefault();
-          composer.scrollIntoView?.({ block: 'center' });
-          composer.focus();
         }
         break;
-      }
+      case 'focus-composer':
+        if (focusElement(composerSelector, 'center')) {
+          event.preventDefault();
+        }
+        break;
       default:
         break;
     }
