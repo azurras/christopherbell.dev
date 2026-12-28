@@ -486,6 +486,7 @@ test('classifySurviveLogLine maps FFXI chat categories and renderSurviveState up
   assert.equal(classifySurviveLogLine('You cast your line. Wait for a bite.'), 'fishing');
   assert.equal(classifySurviveLogLine('Night 2: a raider approaches camp.'), 'phase');
   assert.equal(classifySurviveLogLine('You gathered one piece of wood.'), 'discovery');
+  assert.equal(classifySurviveLogLine('You spot a wild hog with 5 health.'), 'discovery');
   assert.equal(classifySurviveLogLine('A chill wind blows across the ridge.'), 'system');
   // Precedence: incoming damage wins over discovery or fishing words.
   assert.equal(classifySurviveLogLine('A wolf ambushes you while you gathered wood!'), 'combat-in');

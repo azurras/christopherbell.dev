@@ -1,6 +1,6 @@
 const MAX_LOG_LINES = 60;
 
-/** Create a bounded ring buffer that rejects invalid bounds and evicts the oldest entry first. */
+/** Create a standalone bounded ring buffer that rejects invalid bounds and evicts the oldest entry first. */
 export function createActivityRingBuffer(capacity = MAX_LOG_LINES) {
   if (!Number.isInteger(capacity) || capacity <= 0) {
     throw new RangeError(`Activity log capacity must be a positive integer, got ${String(capacity)}`);
@@ -35,7 +35,7 @@ export function classifySurviveLogLine(line) {
   if (/(you strike|you attack|you hit|you defeat|weapon skill|you block|you defend|you hunt|blocks the bite|you land|dealt \d+ damage|impact skillchain|crushing blow|heavy strike|piercing thrust|cleave)/.test(text)) {
     return 'combat-out';
   }
-  if (/(you eat|you rest|you sleep|recover|restored|healed|fullness|health)/.test(text)) {
+  if (/(you eat|you rest|you sleep|recover|restored|healed|fullness|gained? \d+ health)/.test(text)) {
     return 'heal';
   }
   if (/(party|invited|joined|left the party|trade|offer|counteroffer|gave|gift|received|shared)/.test(text)) {
