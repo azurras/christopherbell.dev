@@ -4,6 +4,7 @@ import dev.christopherbell.survive.model.SurviveEnemy;
 import dev.christopherbell.survive.model.SurviveFishing;
 import dev.christopherbell.survive.model.SurviveSavedWorld;
 import dev.christopherbell.survive.model.SurviveSnapshot.Status;
+import dev.christopherbell.survive.model.SurviveStats;
 import dev.christopherbell.survive.model.SurviveStrike;
 import dev.christopherbell.survive.model.SurviveWeapon;
 import dev.christopherbell.survive.model.SurvivePackedWeapon;
@@ -56,6 +57,7 @@ final class SurvivePlayer {
   Status status = Status.EXPLORING;
   long revision;
   String message = "You arrive at the camp. Gather wood, build together, and survive.";
+  SurviveStats stats = SurviveStats.empty();
 
   SurvivePlayer(String name, Instant joinedAt) {
     this(name, joinedAt, null, UUID.randomUUID().toString());

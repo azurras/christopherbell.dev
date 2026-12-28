@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { disposeSurviveOnPageHide, formatWorldCalendar, mountSurvive, renderSurviveState } from '../../main/resources/static/js/survive.js';
-import { classifySurviveLogLine } from '../../main/resources/static/js/survive-log.js';
+import { classifySurviveLogLine, createActivityRingBuffer } from '../../main/resources/static/js/survive-log.js';
 
 const snapshot = {
   name: '<img src=x onerror=alert(1)>', health: 8, strength: 3, stamina: 11,
@@ -33,7 +33,7 @@ function documentFixture() {
       setAttribute(name, value) { this.attributes.set(name, String(value)); },
       getAttribute(name) { return this.attributes.get(name) ?? null; },
       appendChild(child) { child.parent = this; this.children.push(child); return child; },
-      append(child) { this.appendChild(child); },
+      append(...children) { for (const child of children) { this.appendChild(child); } },
       closest() {
         for (let candidate = this; candidate; candidate = candidate.parent) {
           if (candidate.dataset.action) {
@@ -483,7 +483,25 @@ test('classifySurviveLogLine maps FFXI chat categories and renderSurviveState up
   assert.equal(classifySurviveLogLine('The grey wolf bites you for 2 damage.'), 'combat-in');
   assert.equal(classifySurviveLogLine('You eat food and recover 2 health.'), 'heal');
   assert.equal(classifySurviveLogLine('Bob joined your party.'), 'party');
+  assert.equal(classifySurviveLogLine('You cast your line. Wait for a bite.'), 'fishing');
+  assert.equal(classifySurviveLogLine('Night 2: a raider approaches camp.'), 'phase');
+  assert.equal(classifySurviveLogLine('You gathered one piece of wood.'), 'discovery');
   assert.equal(classifySurviveLogLine('A chill wind blows across the ridge.'), 'system');
+  // Precedence: incoming damage wins over discovery or fishing words.
+  assert.equal(classifySurviveLogLine('A wolf ambushes you while you gathered wood!'), 'combat-in');
+
+  assert.throws(() => createActivityRingBuffer(0), RangeError);
+  assert.throws(() => createActivityRingBuffer(-5), RangeError);
+  assert.throws(() => createActivityRingBuffer(2.5), RangeError);
+  const buffer = createActivityRingBuffer(3);
+  buffer.push('one');
+  buffer.push('two');
+  buffer.push('three');
+  buffer.push('four');
+  assert.deepEqual(buffer.entries(), ['two', 'three', 'four']);
+  assert.equal(buffer.size(), 3);
+  buffer.clear();
+  assert.equal(buffer.size(), 0);
 
   const documentRoot = documentFixture();
   for (const id of ['surviveHudHealthBar', 'surviveHudTpBar', 'surviveHudPartnerHealthBar', 'surviveHudPartnerTpBar']) {
@@ -505,7 +523,41 @@ test('classifySurviveLogLine maps FFXI chat categories and renderSurviveState up
   assert.equal(documentRoot.getElementById('surviveHudPartnerTpBar').dataset.ready, 'false');
   assert.deepEqual(documentRoot.getElementById('surviveRecentEvents').children.map(item => item.dataset.kind),
     ['combat-out', 'combat-in']);
+  assert.equal(documentRoot.getElementById('surviveLogCount').textContent, '2 / 60');
   renderSurviveState(documentRoot, { ...snapshot, health: 10, tacticalPoints: 0, party: null });
   assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').style.width, '0%');
   assert.equal(documentRoot.getElementById('surviveHudPartnerHealthBar').dataset.level, undefined);
+});
+
+test('renderSurviveState renders player stats and leaderboard safely with empty state', () => {
+  const documentRoot = documentFixture();
+  renderSurviveState(documentRoot, {
+    ...snapshot,
+    stats: { discoveries: 3, harvests: 7, victories: 2, fishCaught: 1 },
+    leaderboard: [
+      {
+        rank: 1,
+        survivorId: 'alice-public-id',
+        name: '<img src=x onerror=alert(1)>',
+        status: 'EXPLORING',
+        strength: 4,
+        discoveries: 3,
+        harvests: 7,
+        victories: 2,
+        fishCaught: 1,
+        totalScore: 28,
+        self: true,
+      },
+    ],
+  });
+  assert.equal(documentRoot.getElementById('surviveStatsLine').textContent,
+    'Discoveries 3 · Harvests 7 · Victories 2 · Fish 1');
+  assert.equal(documentRoot.getElementById('surviveLeaderboardEmpty').hidden, true);
+  assert.equal(documentRoot.getElementById('surviveLeaderboard').children.length, 1);
+  assert.equal(documentRoot.getElementById('surviveLeaderboard').children[0].dataset.self, 'true');
+  assert.match(documentRoot.getElementById('surviveLeaderboard').children[0].children[1].textContent, /<img/);
+
+  renderSurviveState(documentRoot, { ...snapshot, leaderboard: [] });
+  assert.equal(documentRoot.getElementById('surviveLeaderboardEmpty').hidden, false);
+  assert.equal(documentRoot.getElementById('surviveLeaderboard').children.length, 0);
 });
