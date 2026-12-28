@@ -210,6 +210,95 @@ export function canesBoxPeriodTrends(weeks) {
   };
 }
 
+/** Format a YYYY-MM calendar month key as "Mon YYYY" (for example "Dec 2026"). */
+export function formatCalendarMonthLabel(monthKey) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(monthKey ?? '').trim());
+  if (!match) {
+    return String(monthKey ?? '');
+  }
+  const monthIndex = Number(match[2]) - 1;
+  const monthName = MONTH_NAMES[monthIndex];
+  if (!monthName) {
+    return String(monthKey ?? '');
+  }
+  return `${monthName} ${match[1]}`;
+}
+
+function calendarMonthKeyFromIsoDate(isoDate) {
+  const match = /^(\d{4})-(\d{2})-\d{2}/.exec(String(isoDate ?? '').trim());
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return {
+    key: `${match[1]}-${match[2]}`,
+    year,
+    month,
+    paddedMonth: match[2],
+  };
+}
+
+/**
+ * Calculate monthly year-over-year change by averaging priced weeks per calendar month
+ * and comparing the latest calendar month that has a matching (YYYY-1)-MM prior-year month.
+ */
+export function canesBoxMonthlyYearOverYear(weeks) {
+  const monthlyTotals = new Map();
+  for (const week of weeks || []) {
+    if (week?.averagePrice == null || !Number.isFinite(Number(week.averagePrice))) {
+      continue;
+    }
+    const parsedMonth = calendarMonthKeyFromIsoDate(week.weekStartDate);
+    if (!parsedMonth) {
+      continue;
+    }
+    const existing = monthlyTotals.get(parsedMonth.key);
+    const price = Number(week.averagePrice);
+    if (existing) {
+      existing.sum += price;
+      existing.count += 1;
+    } else {
+      monthlyTotals.set(parsedMonth.key, {
+        ...parsedMonth,
+        sum: price,
+        count: 1,
+      });
+    }
+  }
+  const orderedMonths = [...monthlyTotals.values()].toSorted((left, right) => right.key.localeCompare(left.key));
+  for (const currentMonth of orderedMonths) {
+    const priorYearKey = `${currentMonth.year - 1}-${currentMonth.paddedMonth}`;
+    const comparisonMonth = monthlyTotals.get(priorYearKey);
+    if (!comparisonMonth) {
+      continue;
+    }
+    const currentAverage = currentMonth.sum / currentMonth.count;
+    const comparisonAverage = comparisonMonth.sum / comparisonMonth.count;
+    if (!Number.isFinite(comparisonAverage) || comparisonAverage <= 0) {
+      continue;
+    }
+    const rawPercent = ((currentAverage - comparisonAverage) / comparisonAverage) * 100;
+    const roundedPercent = Math.round(rawPercent * 10) / 10;
+    const normalizedPercent = Object.is(roundedPercent, -0) ? 0 : roundedPercent;
+    const direction = normalizedPercent > 0 ? 'higher' : normalizedPercent < 0 ? 'lower' : 'flat';
+    return {
+      percent: normalizedPercent,
+      direction,
+      latestMonth: currentMonth.key,
+      comparisonMonth: comparisonMonth.key,
+      latestPrice: Math.round(currentAverage * 100) / 100,
+      comparisonPrice: Math.round(comparisonAverage * 100) / 100,
+      latestWeekCount: currentMonth.count,
+      comparisonWeekCount: comparisonMonth.count,
+    };
+  }
+  return null;
+}
+
 /** Build verified week-by-week trend data for one metro. */
 export function canesBoxMetroTrend(weeks, metroName) {
   const requested = normalizeMetroName(metroName);
@@ -233,6 +322,7 @@ export function canesBoxMetroTrend(weeks, metroName) {
     latest: trendWeeks.length ? trendWeeks[trendWeeks.length - 1] : null,
     indexTrend: canesBoxIndexTrend(trendWeeks),
     periodTrends: canesBoxPeriodTrends(trendWeeks),
+    monthlyYearOverYear: canesBoxMonthlyYearOverYear(trendWeeks),
     weeks: trendWeeks,
   };
 }
@@ -724,17 +814,14 @@ export function buildCanesBoxSummaryText(history, { url = '' } = {}) {
     const suffix = url ? `\n${url}` : '';
     return `Raising Canes Box Index: No weekly price data collected yet.${suffix}`;
   }
-  const trends = canesBoxPeriodTrends(weeks);
+  const monthlyYearOverYear = canesBoxMonthlyYearOverYear(weeks);
   const summary = canesBoxMarketSummary(latest, weeks);
   const breakdown = canesBoxRegionalBreakdown(latest);
   const pricedRegions = breakdown.regions
     .filter(region => region.averagePrice !== null)
     .toSorted((left, right) => left.averagePrice - right.averagePrice);
-  const momText = trends.monthOverMonth
-    ? `${formatSignedPercent(trends.monthOverMonth.percent)} (vs ${trends.monthOverMonth.comparisonWeekStartDate})`
-    : 'N/A';
-  const yoyText = trends.yearOverYear
-    ? `${formatSignedPercent(trends.yearOverYear.percent)} (vs ${trends.yearOverYear.comparisonWeekStartDate})`
+  const yoyText = monthlyYearOverYear
+    ? `${formatSignedPercent(monthlyYearOverYear.percent)} (${formatCalendarMonthLabel(monthlyYearOverYear.latestMonth)} vs. ${formatCalendarMonthLabel(monthlyYearOverYear.comparisonMonth)})`
     : 'N/A';
   const extremesText = summary.cheapest && summary.priciest
     ? `${summary.cheapest.metroName} (${formatUsd(summary.cheapest.price)}) to ${summary.priciest.metroName} (${formatUsd(summary.priciest.price)})`
@@ -745,7 +832,7 @@ export function buildCanesBoxSummaryText(history, { url = '' } = {}) {
   const lines = [
     `Raising Canes Box Index (Week of ${latest.weekStartDate || 'unknown'})`,
     `Latest average: ${formatUsd(latest.averagePrice)} (${latest.verifiedMetroCount ?? 0}/${latest.totalMetroCount ?? 0} verified metros, ${summary.totalSamples} store samples)`,
-    `MoM: ${momText} | YoY: ${yoyText}`,
+    `YoY: ${yoyText}`,
     `Range: ${extremesText}`,
     `Regional spread: ${spreadText}`,
   ];

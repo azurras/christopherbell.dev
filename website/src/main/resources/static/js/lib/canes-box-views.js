@@ -1,8 +1,10 @@
 import {
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
+  canesBoxMonthlyYearOverYear,
   canesBoxPriceMovers,
   canesBoxRegionalBreakdown,
+  formatCalendarMonthLabel,
   formatSignedPercent,
   formatSignedUsd,
   formatUsd,
@@ -81,6 +83,16 @@ export function formatPeriodTrendContext(trend) {
     return '';
   }
   return `Latest priced week: ${trend.latestWeekStartDate}. Compared with week of ${trend.comparisonWeekStartDate}.`;
+}
+
+/** Format the monthly calendar-month comparison context beneath the YoY metric. */
+export function formatMonthlyYearOverYearContext(trend) {
+  if (!trend) {
+    return '';
+  }
+  const latestLabel = formatCalendarMonthLabel(trend.latestMonth);
+  const comparisonLabel = formatCalendarMonthLabel(trend.comparisonMonth);
+  return `${latestLabel} avg (${formatUsd(trend.latestPrice)}) vs. ${comparisonLabel} avg (${formatUsd(trend.comparisonPrice)}) · updates monthly`;
 }
 
 /** Return the semantic CSS class for a price trend direction. */
@@ -253,7 +265,7 @@ export function canesBoxSpreadsMarkup(latest, options = { limit: 5 }) {
   return `<ul class="canes-box-insight-list">${items}</ul>`;
 }
 
-/** Render a focused metro trend panel using full history for MoM/YoY cards and visible weeks for chart. */
+/** Render a focused metro trend panel using full history for monthly YoY and visible weeks for chart. */
 export function canesBoxMetroTrendMarkup(trend, {
   summaryTrend = null,
   nationalWeeks = [],
@@ -270,8 +282,12 @@ export function canesBoxMetroTrendMarkup(trend, {
   if (!trend?.weeks?.length && !cardTrend?.weeks?.length) {
     return `<p class="canes-box-empty">No verified trend data is available for ${sanitize(metroName)} yet.</p>`;
   }
-  const monthTrend = cardTrend?.periodTrends?.monthOverMonth;
-  const yearTrend = cardTrend?.periodTrends?.yearOverYear;
+  const yearTrend = cardTrend && Object.hasOwn(cardTrend, 'monthlyYearOverYear')
+    ? cardTrend.monthlyYearOverYear
+    : canesBoxMonthlyYearOverYear(cardTrend?.weeks || trend?.weeks || []);
+  const yearSub = yearTrend?.latestMonth && yearTrend?.comparisonMonth
+    ? `<span class="canes-box-kpi-sub">${sanitize(`${formatCalendarMonthLabel(yearTrend.latestMonth)} vs. ${formatCalendarMonthLabel(yearTrend.comparisonMonth)} · monthly`)}</span>`
+    : '';
   const latest = cardTrend?.latest || trend?.latest;
   const sampleRange = Number(latest?.sampleCount || 0) > 1 && latest?.minPrice != null && latest?.maxPrice != null
     ? ` (${latest.sampleCount} stores: ${formatUsd(latest.minPrice)}–${formatUsd(latest.maxPrice)})`
@@ -302,12 +318,9 @@ export function canesBoxMetroTrendMarkup(trend, {
         <strong>${sanitize(latest?.weekStartDate || '-')}</strong>
       </div>
       <div>
-        <p class="profile-label">Month over month</p>
-        <strong class="${trendClass(monthTrend)}">${sanitize(monthTrend ? formatIndexTrend(monthTrend) : 'No MoM yet')}</strong>
-      </div>
-      <div>
         <p class="profile-label">Year over year</p>
         <strong class="${trendClass(yearTrend)}">${sanitize(yearTrend ? formatIndexTrend(yearTrend) : 'No YoY yet')}</strong>
+        ${yearSub}
       </div>
     </div>
     <p class="canes-box-metro-trend-store">${sanitize((latest?.restaurantName || latest?.address || latest?.restaurantRef || '') + sampleRange)}</p>

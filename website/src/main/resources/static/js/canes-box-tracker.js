@@ -11,6 +11,7 @@ import {
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxMetroTrend,
+  canesBoxMonthlyYearOverYear,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
   canesBoxPriceDistribution,
@@ -19,6 +20,7 @@ import {
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
+  formatCalendarMonthLabel,
   formatChartDateLabel,
   formatSignedUsd,
   formatUsd,
@@ -46,6 +48,7 @@ import {
   canesBoxZipResultMarkup,
   formatCollectedDate,
   formatIndexTrend,
+  formatMonthlyYearOverYearContext,
   formatPeriodTrendContext,
   formatQualityStatus,
   preferredZipComparisonPrice,
@@ -67,6 +70,7 @@ export {
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrend,
   canesBoxMetroTrendMarkup,
+  canesBoxMonthlyYearOverYear,
   canesBoxOfficialApiCurl,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
@@ -78,9 +82,11 @@ export {
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
+  formatCalendarMonthLabel,
   formatChartDateLabel,
   formatCollectedDate,
   formatIndexTrend,
+  formatMonthlyYearOverYearContext,
   formatPeriodTrendContext,
   formatQualityStatus,
   formatUsd,
@@ -103,8 +109,6 @@ const metroCount = hasDocument ? document.getElementById('canesBoxMetroCount') :
 const verifiedCount = hasDocument ? document.getElementById('canesBoxVerifiedCount') : null;
 const provisionalCount = hasDocument ? document.getElementById('canesBoxProvisionalCount') : null;
 const excludedCount = hasDocument ? document.getElementById('canesBoxExcludedCount') : null;
-const monthIndexNumber = hasDocument ? document.getElementById('canesBoxMonthIndexNumber') : null;
-const monthIndexContext = hasDocument ? document.getElementById('canesBoxMonthIndexContext') : null;
 const yearIndexNumber = hasDocument ? document.getElementById('canesBoxYearIndexNumber') : null;
 const yearIndexContext = hasDocument ? document.getElementById('canesBoxYearIndexContext') : null;
 const marketSummaryEl = hasDocument ? document.getElementById('canesBoxMarketSummary') : null;
@@ -302,7 +306,7 @@ function renderMarketSummary(latest, weeks) {
   marketSummaryEl.innerHTML = canesBoxMarketSummaryMarkup(latest, weeks);
 }
 
-function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emptyContext) {
+function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emptyContext, formatContextFn = formatPeriodTrendContext) {
   if (!numberElement || !contextElement) {
     return;
   }
@@ -314,24 +318,19 @@ function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emp
       ? 'canes-box-index-lower'
       : 'canes-box-index-neutral');
   contextElement.textContent = trend
-    ? formatPeriodTrendContext(trend)
+    ? formatContextFn(trend)
     : emptyContext;
 }
 
 function renderIndex(weeks) {
-  const trends = canesBoxPeriodTrends(weeks);
-  renderIndexMetric(
-    monthIndexNumber,
-    monthIndexContext,
-    trends.monthOverMonth,
-    'No MoM yet',
-    'Needs a priced week near one month ago.');
+  const monthlyYearOverYear = canesBoxMonthlyYearOverYear(weeks);
   renderIndexMetric(
     yearIndexNumber,
     yearIndexContext,
-    trends.yearOverYear,
+    monthlyYearOverYear,
     'No YoY yet',
-    'Needs a priced week near one year ago.');
+    'Needs priced data in the same month one year ago.',
+    formatMonthlyYearOverYearContext);
 }
 
 function syncMetroUrlParam(metroName) {
