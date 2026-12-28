@@ -2,77 +2,106 @@ import { API } from './lib/api.js';
 import { renderAlert } from './lib/status-message.js';
 import { fetchJson } from './lib/util.js';
 import {
+  REGION_ORDER,
+  US_CENSUS_REGION_BY_STATE,
   buildCanesBoxCsv,
+  buildCanesBoxSummaryText,
   buildUsFoodCpiSeries,
   canesBoxIndexTrend,
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxMetroTrend,
+  canesBoxMonthlyYearOverYear,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
+  canesBoxPriceDistribution,
   canesBoxPriceMovers,
+  canesBoxRegionalBreakdown,
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
+  formatCalendarMonthLabel,
   formatChartDateLabel,
   formatSignedUsd,
   formatUsd,
   isVerifiedMetroPrice,
   normalizeMetroName,
   rebaseWeeksToPercentChange,
+  regionForMetro,
   sortAndFilterMetroRows,
 } from './lib/canes-box-analytics.js';
-import { canesBoxChartMarkup, canesBoxChartPoints } from './lib/canes-box-chart.js';
+import {
+  canesBoxChartMarkup,
+  canesBoxChartPoints,
+  canesBoxHistogramMarkup,
+} from './lib/canes-box-chart.js';
 import {
   DEFAULT_METRO_READOUT,
+  canesBoxActiveRegionMarkup,
   canesBoxMarketSummaryMarkup,
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrendMarkup,
   canesBoxMoversMarkup,
   canesBoxOfficialApiCurl,
+  canesBoxRegionalBreakdownMarkup,
   canesBoxSpreadsMarkup,
   canesBoxZipResultMarkup,
   formatCollectedDate,
   formatIndexTrend,
+  formatMonthlyYearOverYearContext,
   formatPeriodTrendContext,
   formatQualityStatus,
   preferredZipComparisonPrice,
 } from './lib/canes-box-views.js';
 
 export {
+  REGION_ORDER,
+  US_CENSUS_REGION_BY_STATE,
   buildCanesBoxCsv,
+  buildCanesBoxSummaryText,
   buildUsFoodCpiSeries,
+  canesBoxActiveRegionMarkup,
   canesBoxChartMarkup,
   canesBoxChartPoints,
+  canesBoxHistogramMarkup,
   canesBoxIndexTrend,
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrend,
   canesBoxMetroTrendMarkup,
+  canesBoxMonthlyYearOverYear,
   canesBoxOfficialApiCurl,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
+  canesBoxPriceDistribution,
   canesBoxPriceMovers,
+  canesBoxRegionalBreakdown,
+  canesBoxRegionalBreakdownMarkup,
   canesBoxZipResultMarkup,
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
+  formatCalendarMonthLabel,
   formatChartDateLabel,
   formatCollectedDate,
   formatIndexTrend,
+  formatMonthlyYearOverYearContext,
   formatPeriodTrendContext,
   formatQualityStatus,
   formatUsd,
   isVerifiedMetroPrice,
   preferredZipComparisonPrice,
   rebaseWeeksToPercentChange,
+  regionForMetro,
   sortAndFilterMetroRows,
 };
 
 const hasDocument = typeof document !== 'undefined';
 const DEFAULT_NATIONAL_READOUT = 'Hover or focus a point on the chart for weekly details.';
+const DEFAULT_HISTOGRAM_READOUT = 'Hover or focus a bar for bucket details.';
 const SHARE_BUTTON_LABEL = 'Copy link';
+const SUMMARY_BUTTON_LABEL = 'Copy summary';
 
 const latestPrice = hasDocument ? document.getElementById('canesBoxLatestPrice') : null;
 const latestWeek = hasDocument ? document.getElementById('canesBoxLatestWeek') : null;
@@ -80,8 +109,6 @@ const metroCount = hasDocument ? document.getElementById('canesBoxMetroCount') :
 const verifiedCount = hasDocument ? document.getElementById('canesBoxVerifiedCount') : null;
 const provisionalCount = hasDocument ? document.getElementById('canesBoxProvisionalCount') : null;
 const excludedCount = hasDocument ? document.getElementById('canesBoxExcludedCount') : null;
-const monthIndexNumber = hasDocument ? document.getElementById('canesBoxMonthIndexNumber') : null;
-const monthIndexContext = hasDocument ? document.getElementById('canesBoxMonthIndexContext') : null;
 const yearIndexNumber = hasDocument ? document.getElementById('canesBoxYearIndexNumber') : null;
 const yearIndexContext = hasDocument ? document.getElementById('canesBoxYearIndexContext') : null;
 const marketSummaryEl = hasDocument ? document.getElementById('canesBoxMarketSummary') : null;
@@ -95,6 +122,12 @@ const insightsEl = hasDocument ? document.getElementById('canesBoxInsights') : n
 const moversEl = hasDocument ? document.getElementById('canesBoxMovers') : null;
 const spreadsEl = hasDocument ? document.getElementById('canesBoxSpreads') : null;
 const shareBtn = hasDocument ? document.getElementById('canesBoxShareBtn') : null;
+const summaryBtn = hasDocument ? document.getElementById('canesBoxSummaryBtn') : null;
+const regionalGrid = hasDocument ? document.getElementById('canesBoxRegionalGrid') : null;
+const activeRegionBar = hasDocument ? document.getElementById('canesBoxActiveRegionBar') : null;
+const histogramEl = hasDocument ? document.getElementById('canesBoxHistogram') : null;
+const histogramMeta = hasDocument ? document.getElementById('canesBoxHistogramMeta') : null;
+const histogramReadout = hasDocument ? document.getElementById('canesBoxHistogramReadout') : null;
 const localPriceInput = hasDocument ? document.getElementById('canesLocalPriceInput') : null;
 const localPriceClear = hasDocument ? document.getElementById('canesLocalPriceClear') : null;
 const localPriceResult = hasDocument ? document.getElementById('canesLocalPriceResult') : null;
@@ -118,6 +151,7 @@ let chartMode = 'usd';
 let showCpiOverlay = false;
 let tableQuery = '';
 let tableSort = 'metro';
+let selectedRegion = '';
 
 function showAlert(message) {
   renderAlert(alertBox, message);
@@ -160,15 +194,15 @@ export function bindCanesBoxCurlCopyControl({
   return true;
 }
 
-/** Bind share-link copying with a fixed base label and timer cancellation for rapid clicks. */
-export function bindCanesBoxShareControl({
+function bindClipboardCopyButton({
   button,
-  getUrl = () => (typeof window !== 'undefined' ? window.location.href : ''),
+  getText,
+  errorMessage,
   clipboard = globalThis.navigator?.clipboard,
   showAlertFn = showAlert,
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
-  baseLabel = SHARE_BUTTON_LABEL,
+  baseLabel,
 }) {
   if (!button || typeof showAlertFn !== 'function' || typeof setTimeoutFn !== 'function') {
     return false;
@@ -176,11 +210,11 @@ export function bindCanesBoxShareControl({
   let resetTimerId = null;
   button.addEventListener('click', async () => {
     if (typeof clipboard?.writeText !== 'function') {
-      showAlertFn('Could not copy the share link.');
+      showAlertFn(errorMessage);
       return;
     }
     try {
-      await clipboard.writeText(getUrl());
+      await clipboard.writeText(getText());
       if (resetTimerId !== null && resetTimerId !== undefined && typeof clearTimeoutFn === 'function') {
         clearTimeoutFn(resetTimerId);
         resetTimerId = null;
@@ -191,10 +225,56 @@ export function bindCanesBoxShareControl({
         button.textContent = baseLabel;
       }, 1600);
     } catch (_) {
-      showAlertFn('Could not copy the share link.');
+      showAlertFn(errorMessage);
     }
   });
   return true;
+}
+
+/** Bind share-link copying with a fixed base label and timer cancellation for rapid clicks. */
+export function bindCanesBoxShareControl({
+  button,
+  getUrl = () => (typeof window !== 'undefined' ? window.location.href : ''),
+  clipboard = globalThis.navigator?.clipboard,
+  showAlertFn = showAlert,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+  baseLabel = SHARE_BUTTON_LABEL,
+}) {
+  return bindClipboardCopyButton({
+    button,
+    getText: getUrl,
+    errorMessage: 'Could not copy the share link.',
+    clipboard,
+    showAlertFn,
+    setTimeoutFn,
+    clearTimeoutFn,
+    baseLabel,
+  });
+}
+
+/** Bind summary-snapshot copying with rapid-click timer cancellation. */
+export function bindCanesBoxSummaryControl({
+  button,
+  getSummary = () => buildCanesBoxSummaryText(currentHistory, {
+    url: typeof window !== 'undefined' ? window.location.href : '',
+  }),
+  clipboard = globalThis.navigator?.clipboard,
+  showAlertFn = showAlert,
+  setTimeoutFn = setTimeout,
+  clearTimeoutFn = clearTimeout,
+  baseLabel = SUMMARY_BUTTON_LABEL,
+}) {
+  return bindClipboardCopyButton({
+    button,
+    getText: getSummary,
+    errorMessage: 'Could not copy the index summary.',
+    clipboard,
+    showAlertFn,
+    setTimeoutFn,
+    clearTimeoutFn,
+    baseLabel,
+  });
 }
 
 function renderLatest(latest) {
@@ -226,7 +306,7 @@ function renderMarketSummary(latest, weeks) {
   marketSummaryEl.innerHTML = canesBoxMarketSummaryMarkup(latest, weeks);
 }
 
-function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emptyContext) {
+function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emptyContext, formatContextFn = formatPeriodTrendContext) {
   if (!numberElement || !contextElement) {
     return;
   }
@@ -238,24 +318,19 @@ function renderIndexMetric(numberElement, contextElement, trend, emptyLabel, emp
       ? 'canes-box-index-lower'
       : 'canes-box-index-neutral');
   contextElement.textContent = trend
-    ? formatPeriodTrendContext(trend)
+    ? formatContextFn(trend)
     : emptyContext;
 }
 
 function renderIndex(weeks) {
-  const trends = canesBoxPeriodTrends(weeks);
-  renderIndexMetric(
-    monthIndexNumber,
-    monthIndexContext,
-    trends.monthOverMonth,
-    'No MoM yet',
-    'Needs a priced week near one month ago.');
+  const monthlyYearOverYear = canesBoxMonthlyYearOverYear(weeks);
   renderIndexMetric(
     yearIndexNumber,
     yearIndexContext,
-    trends.yearOverYear,
+    monthlyYearOverYear,
     'No YoY yet',
-    'Needs a priced week near one year ago.');
+    'Needs priced data in the same month one year ago.',
+    formatMonthlyYearOverYearContext);
 }
 
 function syncMetroUrlParam(metroName) {
@@ -395,6 +470,41 @@ function renderInsights(latest, weeks) {
   }
 }
 
+function renderRegionalBreakdown(latest) {
+  if (regionalGrid) {
+    regionalGrid.innerHTML = canesBoxRegionalBreakdownMarkup(latest, { selectedRegion });
+  }
+  if (activeRegionBar) {
+    activeRegionBar.innerHTML = canesBoxActiveRegionMarkup(selectedRegion);
+  }
+}
+
+function renderHistogram(latest) {
+  if (!histogramEl) {
+    return;
+  }
+  const distribution = canesBoxPriceDistribution(latest);
+  histogramEl.innerHTML = canesBoxHistogramMarkup(distribution, {
+    width: histogramEl.clientWidth || 720,
+    readoutTarget: 'histogram',
+  });
+  if (histogramMeta) {
+    if (!distribution.sampleCount) {
+      histogramMeta.textContent = '';
+    } else {
+      const sourceLabel = distribution.sourceMode === 'stores'
+        ? `${distribution.sampleCount} individual stores`
+        : distribution.sourceMode === 'mixed'
+          ? `${distribution.sampleCount} stores & metro averages`
+          : `${distribution.sampleCount} verified metros`;
+      histogramMeta.textContent = `${sourceLabel} · ${formatUsd(distribution.bucketSize)} buckets`;
+    }
+  }
+  if (histogramReadout) {
+    histogramReadout.textContent = DEFAULT_HISTOGRAM_READOUT;
+  }
+}
+
 function renderNationalChart() {
   if (!chart) {
     return;
@@ -450,7 +560,17 @@ function renderMetroRows(latest) {
   metroRows.innerHTML = canesBoxMetroRowsMarkup(latest, selectedMetroName, {
     query: tableQuery,
     sort: tableSort,
+    region: selectedRegion,
   });
+}
+
+function toggleRegionFilter(region) {
+  const normalized = String(region ?? '').trim();
+  selectedRegion = selectedRegion && selectedRegion.toLowerCase() === normalized.toLowerCase()
+    ? ''
+    : normalized;
+  renderRegionalBreakdown(currentHistory.latest);
+  renderMetroRows(currentHistory.latest);
 }
 
 function selectMetro(name, { updateUrl = true } = {}) {
@@ -472,6 +592,8 @@ function renderHistory(history) {
   renderLatest(currentHistory.latest);
   renderMarketSummary(currentHistory.latest, weeks);
   renderInsights(currentHistory.latest, weeks);
+  renderRegionalBreakdown(currentHistory.latest);
+  renderHistogram(currentHistory.latest);
   if (!selectedMetroName) {
     const requested = hasDocument && typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('metro')
@@ -500,7 +622,7 @@ async function loadHistory() {
 }
 
 function updateChartReadout(event) {
-  const point = event.target.closest?.('.canes-box-chart-point');
+  const point = event.target.closest?.('.canes-box-chart-point, .canes-box-histogram-bar');
   if (!point) {
     return;
   }
@@ -508,9 +630,12 @@ function updateChartReadout(event) {
   if (!detail) {
     return;
   }
-  const target = point.getAttribute('data-readout-target') === 'metro'
+  const targetName = point.getAttribute('data-readout-target');
+  const target = targetName === 'metro'
     ? document.getElementById('canesBoxMetroChartReadout')
-    : chartTooltip;
+    : targetName === 'histogram'
+      ? histogramReadout
+      : chartTooltip;
   if (target) {
     target.textContent = detail;
   }
@@ -520,7 +645,7 @@ function exportCsv() {
   if (!hasDocument) {
     return;
   }
-  const csv = buildCanesBoxCsv(currentHistory);
+  const csv = buildCanesBoxCsv(currentHistory, { region: selectedRegion, query: tableQuery });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -606,6 +731,22 @@ function observeChartWidth() {
     });
     metroObserver.observe(metroTrendPanel);
   }
+  if (histogramEl) {
+    let previousHistogramWidth = histogramEl.clientWidth;
+    const histogramObserver = new ResizeObserver(() => {
+      if (!histogramEl.clientWidth || histogramEl.clientWidth === previousHistogramWidth) {
+        return;
+      }
+      previousHistogramWidth = histogramEl.clientWidth;
+      const bars = Array.from(histogramEl.querySelectorAll('.canes-box-histogram-bar'));
+      const focusedIndex = bars.indexOf(document.activeElement);
+      renderHistogram(currentHistory.latest);
+      if (focusedIndex >= 0) {
+        histogramEl.querySelectorAll('.canes-box-histogram-bar')[focusedIndex]?.focus({ preventScroll: true });
+      }
+    });
+    histogramObserver.observe(histogramEl);
+  }
 }
 
 if (hasDocument) {
@@ -674,6 +815,18 @@ if (hasDocument) {
     }
   });
   bindCanesBoxShareControl({ button: shareBtn });
+  bindCanesBoxSummaryControl({ button: summaryBtn });
+  regionalGrid?.addEventListener('click', event => {
+    const button = event.target.closest?.('.canes-box-region-card');
+    if (button) {
+      toggleRegionFilter(button.dataset.region || '');
+    }
+  });
+  activeRegionBar?.addEventListener('click', event => {
+    if (event.target.closest?.('[data-clear-region]')) {
+      toggleRegionFilter('');
+    }
+  });
   compareSelect?.addEventListener('change', () => {
     compareMetroName = compareSelect.value || '';
     renderMetroTrend();
@@ -697,6 +850,8 @@ if (hasDocument) {
   exportCsvBtn?.addEventListener('click', exportCsv);
   chart?.addEventListener('mouseover', updateChartReadout);
   chart?.addEventListener('focusin', updateChartReadout);
+  histogramEl?.addEventListener('mouseover', updateChartReadout);
+  histogramEl?.addEventListener('focusin', updateChartReadout);
   metroTrendPanel?.addEventListener('mouseover', updateChartReadout);
   metroTrendPanel?.addEventListener('focusin', updateChartReadout);
   bindCanesBoxCurlCopyControl({ panel: metroTrendPanel });
