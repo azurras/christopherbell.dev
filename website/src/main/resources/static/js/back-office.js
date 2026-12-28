@@ -53,6 +53,9 @@ const wflInventory = document.getElementById('wflInventory');
 const wflInventoryMore = document.getElementById('wflInventoryMore');
 const canesBoxIndexOperationStatus = document.getElementById('canesBoxIndexOperationStatus');
 const canesBoxManualPriceForm = document.getElementById('canesBoxManualPriceForm');
+const canesBoxHealthCard = document.getElementById('canesBoxHealthCard');
+const canesBoxHealthStatusPill = document.getElementById('canesBoxHealthStatusPill');
+const canesBoxHealthSummary = document.getElementById('canesBoxHealthSummary');
 const locationOperationStatus = document.getElementById('locationOperationStatus');
 
 let accounts = [];
@@ -559,6 +562,7 @@ async function refreshDashboard() {
   renderUserNavigation();
   renderActivity();
   renderActivityNavigation();
+  void refreshCanesBoxHealth();
 }
 
 async function refreshReports() {
@@ -576,6 +580,7 @@ async function refreshActivity() {
   renderMetrics();
   renderActivity();
   renderActivityNavigation();
+  void refreshCanesBoxHealth();
 }
 
 async function refreshAccounts() {
@@ -763,17 +768,109 @@ async function dedupeRestaurants(button) {
   }
 }
 
+function canesBoxHealthBadge(status) {
+  const normalized = String(status || 'NO_DATA').toUpperCase();
+  if (normalized === 'HEALTHY') {
+    return { label: 'Healthy', pillClass: 'status-resolved', tone: 'success' };
+  }
+  if (normalized === 'DEGRADED') {
+    return { label: 'Degraded', pillClass: 'status-pending', tone: 'neutral' };
+  }
+  if (normalized === 'NEEDS_ATTENTION') {
+    return { label: 'Needs attention', pillClass: 'status-suspended', tone: 'neutral' };
+  }
+  return { label: 'No data', pillClass: 'status-neutral', tone: 'neutral' };
+}
+
+function renderCanesBoxHealth(health) {
+  if (!canesBoxHealthSummary || !canesBoxHealthStatusPill || !canesBoxHealthCard) {
+    return;
+  }
+  const badge = canesBoxHealthBadge(health?.status);
+  canesBoxHealthStatusPill.className = `status-pill ${badge.pillClass}`;
+  canesBoxHealthStatusPill.textContent = badge.label;
+  canesBoxHealthCard.className = `operation-result mb-3 operation-${badge.tone}`;
+
+  const weekLabel = health?.weekStartDate || '—';
+  const lastRunLabel = health?.collectedOn ? formatWhen(health.collectedOn) : 'No runs recorded yet';
+  const storeYieldText = health?.storeYieldPercent != null
+    ? `${Number(health.storeYieldPercent).toFixed(1)}%`
+    : '—';
+  const runMeta = health?.lastRunSource && health.lastRunSource !== 'NONE'
+    ? `Source: ${health.lastRunSource} · Status: ${health.lastRunStatus || '—'}${health.lastRunErrorCategory ? ` · Top issue: ${health.lastRunErrorCategory}` : ''}`
+    : 'No weekly snapshots stored yet.';
+  const issues = Array.isArray(health?.issues) ? health.issues : [];
+  const issueMarkup = issues.length
+    ? `<ul class="operation-list mt-2">${issues.slice(0, 10).map(issue => `
+        <li>
+          <strong>${sanitize(issue.metroName || 'Metro')} (${sanitize(issue.category || 'ISSUE')})</strong>
+          <span>${sanitize(issue.reason || 'Details unavailable')}</span>
+        </li>
+      `).join('')}</ul>${issues.length > 10 ? `<p class="mt-2 mb-0">${sanitize(issues.length - 10)} more issues not shown.</p>` : ''}`
+    : '<p class="mt-2 mb-0">No degraded or failed metros in the latest snapshot.</p>';
+
+  canesBoxHealthSummary.innerHTML = `
+    <p class="operation-message mb-2">Last run: ${sanitize(lastRunLabel)} · Week ${sanitize(weekLabel)}</p>
+    <div class="operation-stat-grid">
+      <span><strong>${sanitize(health?.verifiedMetroCount ?? 0)}/${sanitize(health?.totalMetroCount ?? 0)}</strong>Verified metros</span>
+      <span><strong>${sanitize(health?.sampledStoreCount ?? 0)}/${sanitize(health?.targetStoreCount ?? 0)}</strong>Store samples (${sanitize(storeYieldText)})</span>
+      <span><strong>${sanitize(health?.failedMetroCount ?? 0)}</strong>Failed · ${sanitize(health?.provisionalMetroCount ?? 0)} prov · ${sanitize(health?.excludedMetroCount ?? 0)} excl</span>
+    </div>
+    <p class="mt-2 mb-1">${sanitize(runMeta)}</p>
+    ${issueMarkup}
+  `;
+}
+
+function renderCanesBoxHealthError(message) {
+  if (!canesBoxHealthSummary || !canesBoxHealthStatusPill || !canesBoxHealthCard) {
+    return;
+  }
+  canesBoxHealthStatusPill.className = 'status-pill status-neutral';
+  canesBoxHealthStatusPill.textContent = 'Unavailable';
+  canesBoxHealthCard.className = 'operation-result mb-3 operation-neutral';
+  canesBoxHealthSummary.innerHTML = `<p class="mb-0">${sanitize(message || 'Collector health could not be loaded.')}</p>`;
+}
+
+async function refreshCanesBoxHealth(button = null) {
+  if (button) {
+    button.disabled = true;
+  }
+  try {
+    const health = await fetchJson(API.canesBoxTracker.health, { headers: authHeaders() });
+    renderCanesBoxHealth(health);
+  } catch (error) {
+    renderCanesBoxHealthError(error?.message || 'Collector health could not be loaded.');
+  } finally {
+    if (button) {
+      button.disabled = false;
+    }
+  }
+}
+
 async function collectCanesBoxIndex(button) {
   button.disabled = true;
-  renderOperationResult(canesBoxIndexOperationStatus, 'Pulling a new Raising Canes Box Index data point…');
+  const originalLabel = button.textContent;
+  button.textContent = 'Collecting…';
+  renderOperationResult(
+    canesBoxIndexOperationStatus,
+    '<p class="operation-message mb-0">Collecting Raising Canes Box Index prices across configured metros…</p>',
+    'neutral');
   try {
     const result = await fetchJson(API.canesBoxTracker.collect, {
       method: 'POST',
       headers: authHeaders(),
     });
     renderOperationResult(canesBoxIndexOperationStatus, canesBoxIndexResultMarkup(result), 'success');
+  } catch (error) {
+    renderOperationResult(
+      canesBoxIndexOperationStatus,
+      `<p class="operation-message mb-0">Collection failed: ${sanitize(error?.message || 'Unknown error.')}</p>`,
+      'neutral');
+    throw error;
   } finally {
+    button.textContent = originalLabel;
     button.disabled = false;
+    await refreshCanesBoxHealth();
   }
 }
 
@@ -805,6 +902,7 @@ async function reviewCanesBoxMetro(button) {
       body: JSON.stringify({ note }),
     });
     renderOperationResult(canesBoxIndexOperationStatus, canesBoxIndexResultMarkup(result), 'success');
+    await refreshCanesBoxHealth();
   } finally {
     button.disabled = false;
   }
@@ -829,6 +927,7 @@ async function saveManualCanesBoxPrice(form) {
   });
   form.reset();
   renderOperationResult(canesBoxIndexOperationStatus, canesBoxIndexResultMarkup(result), 'success');
+  await refreshCanesBoxHealth();
 }
 
 async function importZipCoordinates(button) {
@@ -957,6 +1056,8 @@ async function handleOperation(button) {
     } else if (operation === 'wfl-load') {
       button.disabled = true;
       await loadWflCounts();
+    } else if (operation === 'canes-box-health-refresh') {
+      await refreshCanesBoxHealth(button);
     } else if (operation === 'canes-box-index-collect') {
       await collectCanesBoxIndex(button);
     } else if (operation === 'location-zip-import') {

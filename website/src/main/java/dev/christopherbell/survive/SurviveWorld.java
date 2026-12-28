@@ -125,6 +125,7 @@ final class SurviveWorld {
       player.status = stored.status();
       player.revision = stored.revision();
       player.message = stored.message();
+      player.stats = stored.stats();
       world.players.put(stored.accountId() == null ? stored.token() : "account:" + stored.accountId(), player);
     }
     return world;
@@ -139,7 +140,7 @@ final class SurviveWorld {
           player.status, player.revision, player.message, player.stone, player.hunger, player.enemy,
           player.weapon, player.weaponDurability, player.guarding, player.sleptAt, player.struckFirst,
           player.nextStrikeAt, player.tacticalPoints, player.defending, player.combatOutcome,
-          player.activeFullnessMilliseconds, player.waystationAssignment, player.packedWeapons, player.lastStrike, player.fishing, player.packExpansions);
+          player.activeFullnessMilliseconds, player.waystationAssignment, player.packedWeapons, player.lastStrike, player.fishing, player.packExpansions, player.stats);
     }).toList();
     return new SurviveSavedWorld("shared", storageVersion, revision, shelters, boats, List.copyOf(events),
         storedPlayers, settledBoundaries, activeRaidNight, parties.save(), List.copyOf(fieldFights.values()), List.copyOf(trades.values()));
@@ -169,7 +170,7 @@ final class SurviveWorld {
         player.packedWeapons.stream().map(SurviveSnapshot.WeaponChoice::from).toList(),
         player.fishing == null ? null : player.fishing.timingAt(now), player.attackDelayMilliseconds(),
         player.lastStrike != null && player.lastStrike.visibleAt(now) ? player.lastStrike : null, enemyAttentionFor(player, now),
-        tradeView(player, now), fieldEncounter);
+        tradeView(player, now), fieldEncounter, player.stats, SurviveLeaderboard.build(players.values(), player.survivorId));
   }
 
   /** Settles elapsed fights even when their participants did not send any requests. */
@@ -542,6 +543,7 @@ final class SurviveWorld {
       case NIGHT -> rollPercent.getAsInt() <= 80 ? SurviveEnemy.WOLF : SurviveEnemy.BEAR;
     };
     player.startFighting(ambusher);
+    player.stats = player.stats.withDiscoveryRecorded();
     return "A " + ambusher.displayName() + " ambushes you! It has " + ambusher.health()
         + " health. Select it to check or engage, or flee to camp.";
   }
@@ -562,6 +564,7 @@ final class SurviveWorld {
       };
     }
     addSupplies(player, resource, 1);
+    player.stats = player.stats.withHarvestRecorded();
     int previousStrength = player.strength;
     player.gainExperience();
     String gathered = switch (resource) {
@@ -640,6 +643,7 @@ final class SurviveWorld {
 
   private static String revealAnimal(SurvivePlayer player, SurviveEnemy animal) {
     player.startFighting(animal);
+    player.stats = player.stats.withDiscoveryRecorded();
     return "You spot a " + animal.displayName() + " with " + animal.health() + " health.";
   }
 
@@ -652,6 +656,7 @@ final class SurviveWorld {
       return "You cast your line, but the fish got away.";
     }
     player.food++;
+    player.stats = player.stats.withFishCaughtRecorded();
     return "You reel in a fish. You gained 1 food.";
   }
 
@@ -693,12 +698,14 @@ final class SurviveWorld {
 
   void aggro(SurvivePlayer player, SurviveEnemy animal, Instant now) {
     player.startFighting(animal);
+    player.stats = player.stats.withDiscoveryRecorded();
     engage(player, now);
     recordAction(player, "The " + animal.displayName() + " spots you and attacks!", false);
   }
 
   void engageFieldTarget(SurvivePlayer player, SurviveEnemy target, Instant now) {
     player.startFighting(target);
+    player.stats = player.stats.withDiscoveryRecorded();
     recordAction(player, engage(player, now), false);
   }
 
@@ -755,6 +762,7 @@ final class SurviveWorld {
     fighters.add(player.survivorId);
     fieldFights.put(fight.routeId(), fight.withProgress(fight.health(), fighters, null));
     player.startFighting(fight.enemy());
+    player.stats = player.stats.withDiscoveryRecorded();
     player.enemyHealth = fight.health();
     engage(player, now);
     recordAction(player, "You join the party's fight against the " + fight.enemy().displayName() + ".", false);
@@ -920,10 +928,14 @@ final class SurviveWorld {
       }
       int food = fighter.struckFirst ? awardFieldFood(fighter, totalFood) : 0;
       totalFood -= food;
+      if (fighter.struckFirst) {
+        fighter.stats = fighter.stats.withVictoryRecorded();
+      }
       String patrolCredit = creditWaystationPatrol(fighter);
       fighter.stopFighting();
       recordAction(fighter, "Your party won the fight." + foodNotice(food) + patrolCredit, true);
     }
+    attacker.stats = attacker.stats.withVictoryRecorded();
     String patrolCredit = creditWaystationPatrol(attacker);
     attacker.stopFighting();
     return strike + " Your party won the fight." + foodNotice(attackerFood) + patrolCredit;
@@ -941,6 +953,7 @@ final class SurviveWorld {
     return switch (survivor.waystationAssignment) {
       case AVAILABLE -> {
         survivor.waystationAssignment = Assignment.ACTIVE;
+        survivor.stats = survivor.stats.withDiscoveryRecorded();
         yield "Assignment accepted: North Gate Patrol. Fight a roaming creature alongside your party, then report back.";
       }
       case ACTIVE -> "North Gate Patrol: Land a hit and survive a victory in a shared party fight.";
@@ -1051,6 +1064,7 @@ final class SurviveWorld {
       return hit + damage + " damage." + biteNote + weaponNote;
     }
     player.stopFighting();
+    player.stats = player.stats.withVictoryRecorded();
     int foodGained = Math.min(enemy.foodReward(), player.inventoryCapacity() - player.inventoryCount());
     player.food += foodGained;
     String reward = enemy == SurviveEnemy.RAIDER ? "" : foodGained == 0

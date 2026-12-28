@@ -85,6 +85,10 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
   setText('surviveStrength', state.strength);
   setText('surviveStamina', state.stamina);
   setText('surviveExperience', `${state.experience} / ${state.experienceToNextLevel}`);
+  const stats = state.stats ?? { discoveries: 0, harvests: 0, victories: 0, fishCaught: 0 };
+  setText('surviveStatsLine',
+    `Discoveries ${stats.discoveries ?? 0} · Harvests ${stats.harvests ?? 0} · Victories ${stats.victories ?? 0} · Fish ${stats.fishCaught ?? 0}`);
+  renderLeaderboard(documentRoot, state.leaderboard ?? []);
   setText('surviveHungerText', `${state.hunger} / 10`);
   documentRoot.getElementById('surviveHunger').value = state.hunger;
   documentRoot.getElementById('surviveHungerWarning').hidden = state.hunger > HUNGER_WARNING_LEVEL;
@@ -141,6 +145,32 @@ export function renderSurviveState(documentRoot, state, pending = false, mutatio
     ? 'You and another survivor must be at camp to share supplies.'
     : 'Give supplies to help another survivor. Their inventory must have room.');
   renderTrade(documentRoot, state, pending);
+}
+
+function renderLeaderboard(documentRoot, entries) {
+  const list = documentRoot.getElementById('surviveLeaderboard');
+  const empty = documentRoot.getElementById('surviveLeaderboardEmpty');
+  if (!list || !empty) return;
+  empty.hidden = entries.length > 0;
+  const rows = entries.map(entry => {
+    const row = documentRoot.createElement('li');
+    row.dataset.self = String(Boolean(entry.self));
+    const rank = documentRoot.createElement('span');
+    rank.className = 'survive-leaderboard-rank';
+    rank.textContent = `#${entry.rank}`;
+    const name = documentRoot.createElement('span');
+    name.className = 'survive-leaderboard-name';
+    name.textContent = entry.self ? `${entry.name} (you)` : entry.name;
+    const score = documentRoot.createElement('span');
+    score.className = 'survive-leaderboard-score';
+    score.textContent = `${entry.totalScore} pts`;
+    const meta = documentRoot.createElement('span');
+    meta.className = 'survive-leaderboard-meta';
+    meta.textContent = `V ${entry.victories} · D ${entry.discoveries} · F ${entry.fishCaught} · H ${entry.harvests} · ${STATUS_LABELS[entry.status] || entry.status}`;
+    row.append(rank, name, score, meta);
+    return row;
+  });
+  list.replaceChildren(...rows);
 }
 
 function syncHealthGauge(bar, health, maxHealth) {

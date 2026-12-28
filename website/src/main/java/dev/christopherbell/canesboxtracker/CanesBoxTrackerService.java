@@ -1,5 +1,8 @@
 package dev.christopherbell.canesboxtracker;
 
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealth;
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealthStatus;
+import dev.christopherbell.canesboxtracker.model.CanesBoxMetroIssue;
 import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceQuality;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSnapshot;
@@ -25,6 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,7 +51,19 @@ import org.springframework.web.server.ResponseStatusException;
 public class CanesBoxTrackerService {
   public static final String LEASE_NAME = "canes-box-price-collection";
   private static final int AVERAGE_PRICE_SCALE = 2;
+  private static final int YIELD_PERCENT_SCALE = 1;
+  private static final int MAX_ISSUE_REASON_LENGTH = 240;
   private static final String PUBLIC_MISSING_DETAIL = "details unavailable";
+  private static final Pattern STACK_FRAME_PATTERN = Pattern.compile("(?s)\\r?\\n\\s*at\\s+.*$");
+  private static final Pattern AUTH_HEADER_PATTERN =
+      Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+");
+  private static final Pattern SECRET_PAIR_PATTERN =
+      Pattern.compile("(?i)\\b(api[_-]?key|token|secret|password|cookie|authorization)\\s*([:=])\\s*[^\\s;,]+");
+  private static final Pattern URL_USERINFO_PATTERN =
+      Pattern.compile("(?i)(https?://)[^/@\\s]+@");
+  private static final Pattern URL_QUERY_PATTERN =
+      Pattern.compile("(?i)(https?://[^\\s?#]+)\\?[^\\s#]+");
+  private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
 
   private final CanesBoxPriceSnapshotRepository repository;
   private final CanesBoxPriceClient priceClient;
@@ -211,6 +227,229 @@ public class CanesBoxTrackerService {
         .toList();
     CanesBoxWeeklyPriceDetail latestWeek = weeks.isEmpty() ? null : weeks.getLast();
     return new CanesBoxTrackerHistory(latestWeek, weeks);
+  }
+
+  /**
+   * Computes read-only collector health metadata from the latest stored weekly snapshot.
+   *
+   * <p>Never modifies stored snapshots. Failure diagnostics are sanitized and categorized before
+   * being returned to Back Office admins.</p>
+   */
+  public CanesBoxCollectorHealth getCollectorHealth() {
+    int configuredMetroCount = properties.getMetros().size();
+    int samplesPerMetro = Math.max(1, properties.getOfficialSamplesPerMetro());
+    Optional<CanesBoxPriceSnapshot> latestSnapshot =
+        repository.findTop60ByOrderByWeekStartDateDesc().stream()
+            .filter(snapshot -> snapshot != null && snapshot.getWeekStartDate() != null)
+            .max(Comparator.comparing(CanesBoxPriceSnapshot::getWeekStartDate));
+    if (latestSnapshot.isEmpty()) {
+      return new CanesBoxCollectorHealth(
+          CanesBoxCollectorHealthStatus.NO_DATA,
+          null,
+          null,
+          0,
+          configuredMetroCount,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          configuredMetroCount * samplesPerMetro,
+          null,
+          "NONE",
+          CanesBoxCollectorHealthStatus.NO_DATA.name(),
+          null,
+          null,
+          null,
+          List.of());
+    }
+
+    CanesBoxWeeklyPriceDetail latest = detailOf(latestSnapshot.get());
+    List<CanesBoxMetroPrice> metroPrices = latest.metroPrices() == null ? List.of() : latest.metroPrices();
+    int totalMetroCount = latest.totalMetroCount();
+    int successfulMetroCount = latest.successfulMetroCount();
+    int verifiedMetroCount = latest.verifiedMetroCount();
+    int provisionalMetroCount = latest.provisionalMetroCount();
+    int excludedMetroCount = latest.excludedMetroCount();
+    int failedMetroCount = (int) metroPrices.stream()
+        .filter(metroPrice -> !metroPrice.hasCollectedPrice())
+        .count();
+    int sampledStoreCount = metroPrices.stream()
+        .filter(CanesBoxMetroPrice::hasCollectedPrice)
+        .filter(metroPrice -> metroPrice.effectiveQuality() == CanesBoxPriceQuality.VERIFIED)
+        .mapToInt(CanesBoxTrackerService::storeCountForVerifiedMetro)
+        .sum();
+    int targetStoreCount = totalMetroCount * samplesPerMetro;
+    BigDecimal storeYieldPercent = targetStoreCount > 0
+        ? BigDecimal.valueOf(sampledStoreCount)
+            .multiply(BigDecimal.valueOf(100))
+            .divide(BigDecimal.valueOf(targetStoreCount), YIELD_PERCENT_SCALE, RoundingMode.HALF_UP)
+        : null;
+    CanesBoxCollectorHealthStatus status = classifyHealthStatus(
+        totalMetroCount, verifiedMetroCount, provisionalMetroCount, excludedMetroCount, failedMetroCount);
+    List<CanesBoxMetroIssue> issues = metroPrices.stream()
+        .filter(CanesBoxTrackerService::isIssueMetro)
+        .map(CanesBoxTrackerService::toMetroIssue)
+        .sorted(Comparator
+            .comparingInt(CanesBoxTrackerService::issueSeverityRank)
+            .thenComparing(CanesBoxMetroIssue::metroName, Comparator.nullsLast(String::compareToIgnoreCase)))
+        .toList();
+    String dominantErrorCategory = issues.isEmpty() ? null : issues.getFirst().category();
+    Instant collectedOn = latest.collectedOn();
+
+    return new CanesBoxCollectorHealth(
+        status,
+        latest.weekStartDate(),
+        collectedOn,
+        totalMetroCount,
+        configuredMetroCount,
+        successfulMetroCount,
+        verifiedMetroCount,
+        provisionalMetroCount,
+        excludedMetroCount,
+        failedMetroCount,
+        sampledStoreCount,
+        targetStoreCount,
+        storeYieldPercent,
+        "SNAPSHOT",
+        status.name(),
+        collectedOn,
+        collectedOn,
+        dominantErrorCategory,
+        issues);
+  }
+
+  private static int storeCountForVerifiedMetro(CanesBoxMetroPrice metroPrice) {
+    int sampleListSize = metroPrice.getStoreSamples() == null ? 0 : metroPrice.getStoreSamples().size();
+    int reportedCount = Math.max(metroPrice.getSampleCount(), sampleListSize);
+    return reportedCount > 0 ? reportedCount : 1;
+  }
+
+  private static CanesBoxCollectorHealthStatus classifyHealthStatus(
+      int totalMetroCount,
+      int verifiedMetroCount,
+      int provisionalMetroCount,
+      int excludedMetroCount,
+      int failedMetroCount
+  ) {
+    if (totalMetroCount == 0) {
+      return CanesBoxCollectorHealthStatus.NO_DATA;
+    }
+    if (verifiedMetroCount == 0 || failedMetroCount * 2 > totalMetroCount) {
+      return CanesBoxCollectorHealthStatus.NEEDS_ATTENTION;
+    }
+    if (failedMetroCount > 0 || provisionalMetroCount > 0 || excludedMetroCount > 0) {
+      return CanesBoxCollectorHealthStatus.DEGRADED;
+    }
+    return CanesBoxCollectorHealthStatus.HEALTHY;
+  }
+
+  private static boolean isIssueMetro(CanesBoxMetroPrice metroPrice) {
+    if (!metroPrice.hasCollectedPrice()) {
+      return true;
+    }
+    CanesBoxPriceQuality quality = metroPrice.effectiveQuality();
+    return quality == CanesBoxPriceQuality.EXCLUDED || quality == CanesBoxPriceQuality.PROVISIONAL;
+  }
+
+  private static int issueSeverityRank(CanesBoxMetroIssue issue) {
+    if (!"SUCCESS".equals(issue.status())) {
+      return 0;
+    }
+    if ("EXCLUDED".equals(issue.qualityStatus())) {
+      return 1;
+    }
+    return 2;
+  }
+
+  private static CanesBoxMetroIssue toMetroIssue(CanesBoxMetroPrice metroPrice) {
+    CanesBoxPriceQuality quality = metroPrice.effectiveQuality();
+    String sanitizedReason = sanitizeIssueReason(metroPrice.getFailureReason(), quality);
+    String category = categorizeIssue(metroPrice, quality, sanitizedReason);
+    return new CanesBoxMetroIssue(
+        metroPrice.getMetroName(),
+        metroPrice.getState(),
+        metroPrice.getStatus(),
+        quality.name(),
+        metroPrice.getSourceName(),
+        category,
+        sanitizedReason);
+  }
+
+  private static String sanitizeIssueReason(String rawReason, CanesBoxPriceQuality quality) {
+    if (rawReason == null || rawReason.isBlank()) {
+      if (quality == CanesBoxPriceQuality.PROVISIONAL) {
+        return "Awaiting admin verification.";
+      }
+      if (quality == CanesBoxPriceQuality.EXCLUDED) {
+        return "Excluded from public index.";
+      }
+      return PUBLIC_MISSING_DETAIL;
+    }
+    String withoutNull = publicFailureReason(rawReason);
+    String withoutTrace = STACK_FRAME_PATTERN.matcher(withoutNull).replaceAll("");
+    String withoutUserinfo = URL_USERINFO_PATTERN.matcher(withoutTrace).replaceAll("$1");
+    String withoutQuery = URL_QUERY_PATTERN.matcher(withoutUserinfo).replaceAll("$1");
+    String withoutAuth = AUTH_HEADER_PATTERN.matcher(withoutQuery).replaceAll("$1 [redacted]");
+    String withoutSecrets = SECRET_PAIR_PATTERN.matcher(withoutAuth).replaceAll("$1$2[redacted]");
+    String collapsed = WHITESPACE_PATTERN.matcher(withoutSecrets).replaceAll(" ").trim();
+    if (collapsed.isEmpty()) {
+      return PUBLIC_MISSING_DETAIL;
+    }
+    if (collapsed.length() <= MAX_ISSUE_REASON_LENGTH) {
+      return collapsed;
+    }
+    return collapsed.substring(0, MAX_ISSUE_REASON_LENGTH - 3) + "...";
+  }
+
+  private static String categorizeIssue(
+      CanesBoxMetroPrice metroPrice,
+      CanesBoxPriceQuality quality,
+      String sanitizedReason
+  ) {
+    String lower = sanitizedReason.toLowerCase(Locale.ROOT);
+    if (lower.contains("implausibl")) {
+      return "IMPLAUSIBLE_PRICE";
+    }
+    if (lower.contains("403")
+        || lower.contains("waf")
+        || lower.contains("cloudflare")
+        || lower.contains("akamai")
+        || lower.contains("forbidden")
+        || lower.contains("access denied")) {
+      return "WAF_OR_FORBIDDEN";
+    }
+    if (lower.contains("429") || lower.contains("rate limit") || lower.contains("too many requests")) {
+      return "RATE_LIMITED";
+    }
+    if (lower.contains("timeout") || lower.contains("timed out")) {
+      return "TIMEOUT";
+    }
+    if (lower.contains("missing field")
+        || lower.contains("invalid json")
+        || lower.contains("schema")
+        || lower.contains("deserializ")
+        || lower.contains("unexpected response")
+        || lower.contains("parse")) {
+      return "SCHEMA_MISMATCH";
+    }
+    if (lower.contains("connection")
+        || lower.contains("connect")
+        || lower.contains("dns")
+        || lower.contains("unknown host")
+        || lower.contains("ssl")
+        || lower.contains("io error")
+        || lower.contains("unreachable")) {
+      return "NETWORK";
+    }
+    if (quality == CanesBoxPriceQuality.PROVISIONAL) {
+      return "PROVISIONAL";
+    }
+    if (quality == CanesBoxPriceQuality.EXCLUDED && metroPrice.hasCollectedPrice()) {
+      return "EXCLUDED";
+    }
+    return "UPSTREAM_ERROR";
   }
 
   private boolean hasAllConfiguredMetroPrices(CanesBoxPriceSnapshot snapshot) {

@@ -91,7 +91,24 @@ public record SurviveSavedWorld(@Id String id, @Version Long version, long revis
       SurviveWeapon weapon, Integer weaponDurability, Boolean guarding, Instant sleptAt, Boolean struckFirst,
       Instant nextStrikeAt, Integer tacticalPoints, Boolean defending, String combatOutcome,
       Integer activeFullnessMilliseconds, SurviveWaystation.Assignment waystationAssignment,
-      List<SurvivePackedWeapon> packedWeapons, SurviveStrike lastStrike, SurviveFishing fishing, Integer packExpansions) {
+      List<SurvivePackedWeapon> packedWeapons, SurviveStrike lastStrike, SurviveFishing fishing, Integer packExpansions,
+      SurviveStats stats) {
+    /** Compatibility constructor for legacy callers and documents saved before persistent stats existed. */
+    public Player(String accountId, String token, String survivorId, String name,
+        Instant lastSeen, int health, int strength, int stamina, int experience,
+        int experienceToNextLevel, int wood, int food, int enemyHealth, Status status,
+        long revision, String message, Integer stone, Integer hunger, SurviveEnemy enemy,
+        SurviveWeapon weapon, Integer weaponDurability, Boolean guarding, Instant sleptAt, Boolean struckFirst,
+        Instant nextStrikeAt, Integer tacticalPoints, Boolean defending, String combatOutcome,
+        Integer activeFullnessMilliseconds, SurviveWaystation.Assignment waystationAssignment,
+        List<SurvivePackedWeapon> packedWeapons, SurviveStrike lastStrike, SurviveFishing fishing, Integer packExpansions) {
+      this(accountId, token, survivorId, name, lastSeen, health, strength, stamina, experience,
+          experienceToNextLevel, wood, food, enemyHealth, status, revision, message, stone, hunger, enemy,
+          weapon, weaponDurability, guarding, sleptAt, struckFirst, nextStrikeAt, tacticalPoints, defending,
+          combatOutcome, activeFullnessMilliseconds, waystationAssignment, packedWeapons, lastStrike, fishing,
+          packExpansions, null);
+    }
+
     public static final int MAX_PACK_EXPANSIONS = 4;
 
     public static int packCapacity(int expansions) {
@@ -99,6 +116,7 @@ public record SurviveSavedWorld(@Id String id, @Version Long version, long revis
     }
 
     public Player {
+      stats = stats == null ? SurviveStats.empty() : stats;
       packExpansions = packExpansions == null ? 0 : packExpansions;
       stone = stone == null ? 0 : stone;
       hunger = hunger == null ? 10 : hunger;

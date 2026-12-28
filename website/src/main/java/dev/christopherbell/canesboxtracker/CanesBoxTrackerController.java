@@ -1,5 +1,6 @@
 package dev.christopherbell.canesboxtracker;
 
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealth;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxManualPriceRequest;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceReviewRequest;
@@ -54,6 +55,20 @@ public class CanesBoxTrackerController {
     return new ResponseEntity<>(
         Response.<CanesBoxZipLookupResult>builder()
             .payload(zipLookupService.lookupByZip(zipCode))
+            .success(true)
+            .build(),
+        HttpStatus.OK);
+  }
+
+  /**
+   * Returns sanitized collector health derived from the latest stored snapshot for admins.
+   */
+  @GetMapping(value = "/admin/health", produces = MediaType.APPLICATION_JSON_VALUE)
+  @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
+  public ResponseEntity<Response<CanesBoxCollectorHealth>> getCollectorHealth() {
+    return new ResponseEntity<>(
+        Response.<CanesBoxCollectorHealth>builder()
+            .payload(service.getCollectorHealth())
             .success(true)
             .build(),
         HttpStatus.OK);

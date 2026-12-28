@@ -1,5 +1,8 @@
 package dev.christopherbell.canesboxtracker;
 
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealth;
+import dev.christopherbell.canesboxtracker.model.CanesBoxCollectorHealthStatus;
+import dev.christopherbell.canesboxtracker.model.CanesBoxMetroIssue;
 import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
@@ -98,6 +101,61 @@ class CanesBoxTrackerControllerTest {
         .andExpect(jsonPath("$.payload.latest.successfulMetroCount").value(14))
         .andExpect(jsonPath("$.payload.latest.verifiedMetroCount").value(14))
         .andExpect(jsonPath("$.payload.weeks[0].currency").value("USD"));
+  }
+
+  @Test
+  @WithMockUser
+  void adminHealthReturnsSanitizedCollectorHealthForAdmins() throws Exception {
+    var health = new CanesBoxCollectorHealth(
+        CanesBoxCollectorHealthStatus.DEGRADED,
+        "2026-06-01",
+        Instant.parse("2026-06-04T12:00:00Z"),
+        50,
+        50,
+        48,
+        47,
+        1,
+        2,
+        2,
+        141,
+        150,
+        new BigDecimal("94.0"),
+        "SNAPSHOT",
+        "DEGRADED",
+        Instant.parse("2026-06-04T12:00:00Z"),
+        Instant.parse("2026-06-04T12:00:00Z"),
+        "WAF_OR_FORBIDDEN",
+        List.of(new CanesBoxMetroIssue(
+            "Phoenix", "AZ", "FAILED", "EXCLUDED", "NONE", "WAF_OR_FORBIDDEN",
+            "HTTP 403 forbidden")));
+    when(permissionService.hasAuthority("ADMIN")).thenReturn(true);
+    when(service.getCollectorHealth()).thenReturn(health);
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/admin/health"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.payload.status").value("DEGRADED"))
+        .andExpect(jsonPath("$.payload.weekStartDate").value("2026-06-01"))
+        .andExpect(jsonPath("$.payload.sampledStoreCount").value(141))
+        .andExpect(jsonPath("$.payload.targetStoreCount").value(150))
+        .andExpect(jsonPath("$.payload.storeYieldPercent").value(94.0))
+        .andExpect(jsonPath("$.payload.lastRunSource").value("SNAPSHOT"))
+        .andExpect(jsonPath("$.payload.issues[0].category").value("WAF_OR_FORBIDDEN"));
+  }
+
+  @Test
+  @WithMockUser
+  void adminHealthRejectsNonAdmins() throws Exception {
+    when(permissionService.hasAuthority("ADMIN")).thenReturn(false);
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/admin/health"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void adminHealthRejectsUnauthenticatedRequests() throws Exception {
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/admin/health"))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test

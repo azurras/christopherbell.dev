@@ -19,6 +19,13 @@ export function worldToGridSquare(x, z) {
   return `${COLUMNS[col]}-${row + 1}`;
 }
 
+/** Format rounded island coordinates in metres, defaulting non-finite values to 0, 0 m. */
+export function formatWorldCoords(x, z) {
+  const safeX = Number.isFinite(x) ? Math.round(x) : 0;
+  const safeZ = Number.isFinite(z) ? Math.round(z) : 0;
+  return `${Object.is(safeX, -0) ? 0 : safeX}, ${Object.is(safeZ, -0) ? 0 : safeZ} m`;
+}
+
 /** Return 8-wind cardinal label for camera yaw radians where -Z is North. */
 export function cardinalHeading(yawRadians) {
   const safeYaw = Number.isFinite(yawRadians) ? yawRadians : 0;
@@ -54,6 +61,7 @@ function isPartyMember(state, other) {
 export function createSurviveMinimap(documentRoot) {
   const root = documentRoot.getElementById('surviveMinimap');
   const gridLabel = documentRoot.getElementById('surviveMinimapGrid');
+  const coordsLabel = documentRoot.getElementById('surviveMinimapCoords');
   const headingLabel = documentRoot.getElementById('surviveMinimapHeading');
   const toggleButton = documentRoot.getElementById('surviveMinimapToggle');
   const body = documentRoot.getElementById('surviveMinimapBody');
@@ -61,6 +69,7 @@ export function createSurviveMinimap(documentRoot) {
   const playerArrow = documentRoot.getElementById('surviveMinimapPlayer');
   let collapsed = false;
   let lastGrid = '';
+  let lastCoords = '';
   let lastHeading = '';
   let lastAngle = '';
   let lastBlipsKey = '';
@@ -82,13 +91,21 @@ export function createSurviveMinimap(documentRoot) {
     const entries = [];
     for (const landmark of LANDMARKS) {
       const point = projectToRadar(position.x, position.z, landmark.x, landmark.z);
-      if (point.clamped && landmark.name !== 'Camp') continue;
+      const isWaystation = landmark.name === 'Waystation';
+      if (point.clamped && landmark.name !== 'Camp' && !isWaystation) continue;
       entries.push({
-        kind: landmark.name === 'Camp' ? 'camp' : 'landmark',
+        kind: landmark.name === 'Camp' ? 'camp' : isWaystation ? 'waystation' : 'landmark',
         x: point.x,
         y: point.y,
-        r: landmark.name === 'Camp' ? 2.6 : 1.9,
+        r: landmark.name === 'Camp' ? 2.6 : isWaystation ? 2.8 : 1.9,
       });
+    }
+    const keeper = state?.waystationKeeper;
+    if (keeper && Number.isFinite(keeper.x) && Number.isFinite(keeper.z)) {
+      const point = projectToRadar(position.x, position.z, keeper.x, keeper.z);
+      if (!point.clamped) {
+        entries.push({ kind: 'keeper', x: point.x, y: point.y, r: 2.3 });
+      }
     }
     for (const animal of wildlife || []) {
       const point = projectToRadar(position.x, position.z, animal.drawX ?? animal.x, animal.drawZ ?? animal.z);
@@ -131,6 +148,11 @@ export function createSurviveMinimap(documentRoot) {
         lastGrid = grid;
         gridLabel.textContent = grid;
       }
+      const coords = formatWorldCoords(position.x, position.z);
+      if (coordsLabel && coords !== lastCoords) {
+        lastCoords = coords;
+        coordsLabel.textContent = coords;
+      }
       const heading = cardinalHeading(yaw);
       if (headingLabel && heading !== lastHeading) {
         lastHeading = heading;
@@ -148,17 +170,29 @@ export function createSurviveMinimap(documentRoot) {
       const key = entries.map(item => `${item.kind}:${item.x.toFixed(1)},${item.y.toFixed(1)}`).join('|');
       if (key === lastBlipsKey) return;
       lastBlipsKey = key;
-      const nodes = entries.map(item => createSvgNode(documentRoot, 'circle', {
-        cx: item.x.toFixed(1),
-        cy: item.y.toFixed(1),
-        r: item.r,
-        class: `survive-minimap-blip is-${item.kind}`,
-      }));
+      const nodes = entries.map(item => {
+        if (item.kind === 'waystation') {
+          const x = item.x;
+          const y = item.y;
+          const size = item.r;
+          return createSvgNode(documentRoot, 'polygon', {
+            points: `${x.toFixed(1)},${(y - size).toFixed(1)} ${(x + size).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + size).toFixed(1)} ${(x - size).toFixed(1)},${y.toFixed(1)}`,
+            class: 'survive-minimap-blip is-waystation',
+          });
+        }
+        return createSvgNode(documentRoot, 'circle', {
+          cx: item.x.toFixed(1),
+          cy: item.y.toFixed(1),
+          r: item.r,
+          class: `survive-minimap-blip is-${item.kind}`,
+        });
+      });
       blipsLayer.replaceChildren(...nodes);
     },
     dispose() {
       clearBlips();
       lastGrid = '';
+      lastCoords = '';
       lastHeading = '';
       lastAngle = '';
     },

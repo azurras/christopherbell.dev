@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cardinalHeading, createSurviveMinimap, projectToRadar, worldToGridSquare } from '../../main/resources/static/js/survive-minimap.js';
+import { cardinalHeading, createSurviveMinimap, formatWorldCoords, projectToRadar, worldToGridSquare } from '../../main/resources/static/js/survive-minimap.js';
 import { blendPhaseLighting, PHASE_LIGHTING } from '../../main/resources/static/js/survive-three-renderer.js';
 
 test('worldToGridSquare maps island bounds into A-1..H-8 with camp near E-5', () => {
@@ -9,6 +9,13 @@ test('worldToGridSquare maps island bounds into A-1..H-8 with camp near E-5', ()
   assert.equal(worldToGridSquare(79.9, 79.9), 'H-8');
   assert.equal(worldToGridSquare(-120, 120), 'A-8');
   assert.equal(worldToGridSquare(120, -120), 'H-1');
+});
+
+test('formatWorldCoords formats integer metres and safely defaults non-finite inputs', () => {
+  assert.equal(formatWorldCoords(0, 0), '0, 0 m');
+  assert.equal(formatWorldCoords(-0.2, 0.2), '0, 0 m');
+  assert.equal(formatWorldCoords(-24.4, 38.6), '-24, 39 m');
+  assert.equal(formatWorldCoords(Number.NaN, Number.POSITIVE_INFINITY), '0, 0 m');
 });
 
 test('cardinalHeading treats -Z as North across the compass', () => {
@@ -78,9 +85,13 @@ test('createSurviveMinimap highlights party members by state.party.name and togg
   };
   const minimap = createSurviveMinimap(documentRoot);
   minimap.draw({
-    position: { x: 0, z: 0, heading: Math.PI },
+    position: { x: 0, z: -20, heading: Math.PI },
     yaw: 0,
-    state: { status: 'EXPLORING', party: { state: 'MEMBER', name: 'Shantotto' } },
+    state: {
+      status: 'EXPLORING',
+      party: { state: 'MEMBER', name: 'Shantotto' },
+      waystationKeeper: { id: 'waystation-keeper', name: 'Waystation Keeper', x: 2, z: -35 },
+    },
     others: [
       { survivorId: 'p1', name: 'Shantotto', x: 5, z: -5 },
       { survivorId: 'p2', name: 'Kupipi', x: -5, z: -5 },
@@ -88,11 +99,14 @@ test('createSurviveMinimap highlights party members by state.party.name and togg
     wildlife: [],
     enemy: null,
   });
-  assert.equal(documentRoot.getElementById('surviveMinimapGrid').textContent, 'E-5');
+  assert.equal(documentRoot.getElementById('surviveMinimapGrid').textContent, 'E-4');
+  assert.equal(documentRoot.getElementById('surviveMinimapCoords').textContent, '0, -20 m');
   assert.equal(documentRoot.getElementById('surviveMinimapHeading').textContent, 'N');
   const blips = documentRoot.getElementById('surviveMinimapBlips').children;
   assert.ok(blips.some(node => node.getAttribute('class').includes('is-party')));
   assert.ok(blips.some(node => node.getAttribute('class').includes('is-player')));
+  assert.ok(blips.some(node => node.getAttribute('class').includes('is-waystation')));
+  assert.ok(blips.some(node => node.getAttribute('class').includes('is-keeper')));
 
   minimap.toggle();
   assert.equal(documentRoot.getElementById('surviveMinimapBody').hidden, true);
