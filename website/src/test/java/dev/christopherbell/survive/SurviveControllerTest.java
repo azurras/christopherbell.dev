@@ -164,6 +164,11 @@ class SurviveControllerTest {
         .andExpect(header().string("Set-Cookie", allOf(containsString("HttpOnly"),
             containsString("Secure"), containsString("SameSite=Strict"), containsString("Path=/api/survive/v1"))))
         .andExpect(jsonPath("$.health").value(10))
+        .andExpect(jsonPath("$.stats.harvests").value(0))
+        .andExpect(jsonPath("$.leaderboard[0].rank").value(1))
+        .andExpect(jsonPath("$.leaderboard[0].name").value("Chris"))
+        .andExpect(jsonPath("$.leaderboard[0].accountId").doesNotExist())
+        .andExpect(jsonPath("$.leaderboard[0].token").doesNotExist())
         .andExpect(jsonPath("$.token").doesNotExist()).andReturn();
     var cookie = joined.getResponse().getCookie(SurviveController.COOKIE_NAME);
     mvc.perform(get("/api/survive/v1/game").cookie(cookie))

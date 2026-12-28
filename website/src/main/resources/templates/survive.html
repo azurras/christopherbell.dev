@@ -50,6 +50,7 @@
                 <span id="surviveMinimapHeading" class="survive-minimap-heading">N</span>
                 <button type="button" id="surviveMinimapToggle" class="survive-minimap-toggle" aria-expanded="true" aria-controls="surviveMinimapBody" aria-keyshortcuts="M" title="Toggle radar (M)">Radar</button>
               </div>
+              <div id="surviveMinimapCoords" class="survive-minimap-coords" aria-live="off">0, 0 m</div>
               <div id="surviveMinimapBody" class="survive-minimap-body">
                 <svg class="survive-minimap-radar" viewBox="-52 -52 104 104" role="img" aria-label="Nearby landmarks, players, and creatures">
                   <circle cx="0" cy="0" r="49" class="survive-minimap-ring" />
@@ -57,6 +58,9 @@
                   <line x1="0" y1="-49" x2="0" y2="49" class="survive-minimap-axis" />
                   <line x1="-49" y1="0" x2="49" y2="0" class="survive-minimap-axis" />
                   <text x="0" y="-39" text-anchor="middle" class="survive-minimap-cardinal">N</text>
+                  <text x="41" y="3" text-anchor="middle" class="survive-minimap-cardinal">E</text>
+                  <text x="0" y="44" text-anchor="middle" class="survive-minimap-cardinal">S</text>
+                  <text x="-41" y="3" text-anchor="middle" class="survive-minimap-cardinal">W</text>
                   <g id="surviveMinimapBlips"></g>
                   <g id="surviveMinimapPlayer" transform="rotate(0)">
                     <path d="M0 -5.5 L3.8 4 L0 2 L-3.8 4 Z" class="survive-minimap-player-arrow" />
@@ -91,7 +95,10 @@
             <div id="surviveGameLog" class="survive-game-log">
               <div class="survive-recent-heading">
                 <h3 id="surviveLogTitle">Chat log</h3>
-                <button type="button" id="surviveLogToggle" aria-controls="surviveLogScrollback" aria-expanded="false" aria-keyshortcuts="+">Expand</button>
+                <span class="survive-log-controls">
+                  <span id="surviveLogCount" class="survive-log-count" aria-label="Activity log entries">0 / 60</span>
+                  <button type="button" id="surviveLogToggle" aria-controls="surviveLogScrollback" aria-expanded="false" aria-keyshortcuts="+">Expand</button>
+                </span>
               </div>
               <div id="surviveLogScrollback" class="survive-log-scrollback" role="log" aria-labelledby="surviveLogTitle" tabindex="0">
                 <ol id="surviveRecentEvents" class="survive-recent"></ol>
@@ -111,6 +118,7 @@
                     <meter id="surviveHunger" min="0" max="10" low="4" high="7" optimum="10" value="10"></meter>
                     <p id="surviveHungerWarning" class="survive-warning" role="status" hidden>You are hungry. At zero fullness, active play costs health over time.</p>
                     <p class="survive-card-line survive-muted">Strength <strong id="surviveStrength"></strong> · Stamina <strong id="surviveStamina"></strong> · XP <strong id="surviveExperience"></strong></p>
+                    <p id="surviveStatsLine" class="survive-card-line survive-muted"></p>
                     <div class="survive-card-footer"><span id="survivePublicId" class="survive-muted"></span><span class="survive-secondary"><button id="surviveRefresh" type="button">Refresh world</button><button id="surviveRestart" type="button">New survivor</button></span></div>
                   </div>
                 </details>
@@ -247,6 +255,15 @@
                       </form>
                     </details>
                     <p class="survive-muted">Camp updates every 5 seconds while this page is visible.</p>
+                  </div>
+                </details>
+                <details name="survive-main-category" data-menu-page="2" id="surviveSectionLeaderboard" class="survive-panel survive-section">
+                  <summary>Leaderboard</summary>
+                  <div class="survive-main-menu-panel">
+                    <header class="survive-window-heading"><h2>Leaderboard</h2><button type="button" data-menu-back>Back</button></header>
+                    <p id="surviveLeaderboardEmpty" class="survive-muted">No survivors ranked yet.</p>
+                    <ol id="surviveLeaderboard" class="survive-leaderboard" aria-label="Top survivors"></ol>
+                    <p class="survive-muted">Score: 5V · 3D · 2F · 1H (V=victories, D=discoveries, F=fish, H=harvests).</p>
                   </div>
                 </details>
                 <details name="survive-main-category" data-menu-page="2" id="surviveSectionGuide" class="survive-panel survive-section survive-guide">

@@ -19,6 +19,7 @@ import dev.christopherbell.survive.model.SurviveEnmity;
 import dev.christopherbell.survive.model.SurviveFieldFight;
 import dev.christopherbell.survive.model.SurviveParty;
 import dev.christopherbell.survive.model.SurviveSnapshot.Status;
+import dev.christopherbell.survive.model.SurviveStats;
 import dev.christopherbell.survive.model.SurviveWeapon;
 import dev.christopherbell.survive.model.SurviveFishing;
 import dev.christopherbell.survive.model.SurviveStrike;
@@ -118,7 +119,7 @@ class SurviveWorldMongoCodecTest {
         Status.COMBAT, 19, "A hog blocks your path.", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     var envelope = codec.encode(new SurviveSavedWorld("shared", 7L, 37, 1, 2, List.of(), List.of(fighter), null, null,
         List.of(), List.of()));
-    var newFields = List.of("stone", "hunger", "enemy", "weapon", "weaponDurability", "guarding", "sleptAt", "struckFirst", "nextStrikeAt", "tacticalPoints", "defending", "combatOutcome", "activeFullnessMilliseconds", "waystationAssignment");
+    var newFields = List.of("stone", "hunger", "enemy", "weapon", "weaponDurability", "guarding", "sleptAt", "struckFirst", "nextStrikeAt", "tacticalPoints", "defending", "combatOutcome", "activeFullnessMilliseconds", "waystationAssignment", "stats");
     var payload = envelope.get("payload", Document.class);
     payload.remove("settledBoundaries");
     payload.remove("activeRaidNight");
@@ -147,5 +148,12 @@ class SurviveWorldMongoCodecTest {
     assertEquals(null, restoredFighter.nextStrikeAt());
     assertEquals(0, restoredFighter.tacticalPoints());
     assertEquals(false, restoredFighter.defending());
+    assertEquals(SurviveStats.empty(), restoredFighter.stats());
+
+    // Partial stats subdocument missing a boxed counter also defaults missing fields to zero.
+    var partialStats = new Document("harvests", 4).append("victories", 2);
+    payload.getList("players", Document.class).getFirst().put("stats", partialStats);
+    var restoredPartial = codec.decode(envelope).players().getFirst();
+    assertEquals(new SurviveStats(0, 4, 2, 0), restoredPartial.stats());
   }
 }
