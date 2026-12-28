@@ -94,7 +94,7 @@ public class RestaurantService {
   private static final Set<String> UNITED_STATES_NAMES = Set.of("us", "usa", "unitedstates");
   private static final int NEARBY_LUNCH_PICK_COUNT = 3;
   private static final int DEFAULT_NEARBY_LUNCH_RADIUS_MILES = 15;
-  private static final List<Integer> ALLOWED_NEARBY_LUNCH_RADII_MILES = List.of(1, 5, 10, 15, 20);
+  private static final List<Integer> ALLOWED_NEARBY_LUNCH_RADII_MILES = List.of(1, 3, 5, 10, 15, 20);
   private static final int MAX_CUISINE_FILTERS = 20;
   private static final Duration DAILY_PICK_LEASE_DURATION = Duration.ofMinutes(10);
 
@@ -130,6 +130,9 @@ public class RestaurantService {
     restaurant.setWebsite(RestaurantWebsiteUrlPolicy.requireSafe(restaurant.getWebsite()));
     applyNormalizedName(restaurant);
     ensureRestaurantNameUnique(restaurant.getNormalizedName(), null);
+    if (restaurant.getId() == null || restaurant.getId().isBlank()) {
+      restaurant.setId(UUID.randomUUID().toString());
+    }
 
     try {
       var savedRestaurant = restaurantRepository.save(restaurant);
@@ -1235,7 +1238,7 @@ public class RestaurantService {
 
   private int validateRadiusMiles(Integer radiusMiles) throws InvalidRequestException {
     if (!ALLOWED_NEARBY_LUNCH_RADII_MILES.contains(radiusMiles)) {
-      throw new InvalidRequestException("Radius must be one of: 1, 5, 10, 15, or 20 miles.");
+      throw new InvalidRequestException("Radius must be one of: 1, 3, 5, 10, 15, or 20 miles.");
     }
     return radiusMiles;
   }

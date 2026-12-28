@@ -143,6 +143,26 @@ public class RestaurantServiceTest {
   }
 
   @Test
+  @DisplayName("Create assigns a generated id before saving when mapper leaves id blank")
+  void createRestaurant_whenMapperLeavesIdBlank_assignsGeneratedId() throws Exception {
+    var request = RestaurantStub.getRestaurantCreateRequestStub();
+    var restaurant = RestaurantStub.getRestaurantStub(null);
+    var detail = RestaurantStub.getRestaurantDetailStub("generated-id");
+
+    when(restaurantMapper.toRestaurant(eq(request))).thenReturn(restaurant);
+    when(restaurantRepository.findByNormalizedName(eq("pflugerville taco house"))).thenReturn(Optional.empty());
+    when(restaurantRepository.findAll()).thenReturn(List.of());
+    when(restaurantRepository.save(eq(restaurant))).thenReturn(restaurant);
+    when(restaurantMapper.toRestaurantDetail(eq(restaurant))).thenReturn(detail);
+
+    var result = restaurantService.createRestaurant(request);
+
+    assertSame(detail, result);
+    assertTrue(restaurant.getId() != null && !restaurant.getId().isBlank());
+    verify(restaurantRepository).save(eq(restaurant));
+  }
+
+  @Test
   @DisplayName("Create rejects a non-HTTP(S) restaurant website before persistence")
   void createRestaurant_whenWebsiteIsUnsafe_rejectsWithoutSaving() {
     var request = RestaurantStub.getRestaurantCreateRequestStub();
@@ -603,6 +623,22 @@ public class RestaurantServiceTest {
     assertEquals(List.of(closeDetail), result);
     verify(permissionService, times(2)).currentAccountId();
     verify(whatsForLunchPreferenceRepository).findById(eq("account-1"));
+  }
+
+  @Test
+  @DisplayName("Nearby lunch picks: 3-mile radius is accepted")
+  public void testGetNearbyLunchPicks_whenThreeMileRadiusProvided_UsesThreeMiles()
+      throws Exception {
+    var withinThree = nearbyRestaurant("r-2mi", "Two Mile Ramen", 30.2961, -97.7431);
+    var outsideThree = nearbyRestaurant("r-4mi", "Four Mile BBQ", 30.3251, -97.7431);
+    var expectedDetail = RestaurantStub.getRestaurantDetailStub("r-2mi");
+
+    stubCoordinateCandidates(List.of(withinThree, outsideThree));
+    when(restaurantMapper.toRestaurantDetail(eq(withinThree))).thenReturn(expectedDetail);
+
+    var picks = restaurantService.getNearbyLunchPicks(30.2672, -97.7431, 3, List.of(), false);
+
+    assertEquals(List.of(expectedDetail), picks);
   }
 
   @Test
