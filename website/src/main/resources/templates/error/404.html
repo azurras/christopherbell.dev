@@ -5,21 +5,99 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="The requested christopherbell.dev page could not be found." />
   <meta name="robots" content="noindex,nofollow" />
-  <meta name="theme-color" content="#0f1115" />
+  <meta name="theme-color" content="#1c211f" />
   <link rel="icon" href="/images/icon.svg" th:href="@{/images/icon.svg}" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" th:href="@{/manifest.webmanifest}" />
   <script src="/js/theme-init.js" th:src="@{/js/theme-init.js}"></script>
-  <title>404</title>
+  <title>404 | christopherbell.dev</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
+  <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
+  <style>
+    .error-page {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .error-page .site-main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .error-shell {
+      width: min(86%, 720px);
+      margin: clamp(2.5rem, 10vh, 6rem) auto;
+      padding: 0;
+    }
+
+    .error-code {
+      margin: 0 0 1rem;
+      color: var(--cb-accent);
+      font-size: 0.875rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .error-heading {
+      margin: 0 0 2rem;
+      color: var(--cb-ink);
+      font: 400 clamp(2.5rem, 7vw, 4.75rem) / 0.98 var(--quiet-serif);
+      letter-spacing: -0.028em;
+    }
+
+    .error-body {
+      border-top: 1px solid var(--cb-border);
+      padding-top: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.25rem 2rem;
+    }
+
+    .error-message {
+      margin: 0;
+      color: var(--cb-ink-secondary);
+      font-size: 1rem;
+      max-width: 34rem;
+    }
+
+    .error-home-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 0;
+      color: var(--cb-ink);
+      font: 400 1.25rem / 1.2 var(--quiet-serif);
+      letter-spacing: -0.015em;
+      text-decoration: none;
+      border-bottom: 1px solid var(--cb-border-strong);
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+
+    .error-home-link:is(:hover, :focus-visible) {
+      color: var(--cb-accent);
+      border-bottom-color: var(--cb-accent);
+    }
+
+    @media (max-width: 767.98px) {
+      .error-body {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
 </head>
-<body class="site-page">
+<body class="site-page quiet-page error-page">
   <div id="nav"></div>
   <main class="site-main" role="main">
-    <section class="site-content">
-      <div class="container text-center py-5">
-        <h1 class="mb-2">Page not found</h1>
-        <p class="text-muted mb-4">The page you are looking for does not exist.</p>
-        <a href="/" class="btn btn-primary">Go home</a>
+    <section class="error-shell" aria-labelledby="errorTitle">
+      <p class="error-code">404</p>
+      <h1 id="errorTitle" class="error-heading">Page not found.</h1>
+      <div class="error-body">
+        <p class="error-message">The page you are looking for does not exist.</p>
+        <a href="/" th:href="@{/}" class="error-home-link">Go home &rarr;</a>
       </div>
     </section>
   </main>

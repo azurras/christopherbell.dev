@@ -18,7 +18,6 @@ Useful feature docs:
 - `website/src/main/java/dev/christopherbell/location/README.md`
 - `website/src/main/java/dev/christopherbell/post/README.md`
 - `website/src/main/java/dev/christopherbell/report/README.md`
-- `website/src/main/java/dev/christopherbell/vehicle/README.md`
 - `website/src/main/java/dev/christopherbell/whatsforlunch/README.md`
 - `website/src/main/resources/static/js/README.md`
 - `website/src/main/resources/static/css/README.md`
@@ -81,7 +80,7 @@ socket directory and their cleanup. See `README.md`.
 - Keep backend code organized by feature package, not by technical layer.
 - Respect the current small subfeature package layout. Before adding or moving
   code, look for the narrowest existing package that owns that behavior, such
-  as `account.passwordreset`, `post.preview`, `vehicle.vin`, or
+  as `account.passwordreset`, `post.preview`, or
   `whatsforlunch.restaurant.session`.
 - Do not add new behavior to an old broad package root when a focused
   subfeature package already exists. Package roots should stay as facades,

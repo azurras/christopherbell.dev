@@ -37,3 +37,11 @@ test('survive stylesheet isolates its dark shell and light mobile toggler icon',
   assert.match(surviveCss, /body\.survive-page\s*\{[^}]*background:\s*#070b10;/s);
   assert.match(surviveCss, /\.survive-page #nav \.navbar-toggler-icon\s*\{/);
 });
+
+test('back-office stylesheet uses Quiet border tokens instead of legacy slate rgba literals', () => {
+  const backOfficeCss = readFileSync('website/src/main/resources/static/css/back-office.css', 'utf8');
+  assert.doesNotMatch(backOfficeCss, /rgba\(\s*23\s*,\s*32\s*,\s*42/i);
+  assert.match(backOfficeCss, /var\(--cb-border\)/);
+  assert.match(backOfficeCss, /var\(--cb-border-strong\)/);
+  assert.match(backOfficeCss, /color-mix\(in srgb, var\(--cb-border\) 80%, transparent\)/);
+});

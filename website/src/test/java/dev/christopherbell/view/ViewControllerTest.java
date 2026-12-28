@@ -299,6 +299,10 @@ public class ViewControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(content().string(containsString("Page not found")))
         .andExpect(content().string(containsString("noindex,nofollow")))
+        .andExpect(content().string(containsString("content=\"#1c211f\"")))
+        .andExpect(content().string(containsString("/css/quiet.css")))
+        .andExpect(content().string(containsString("quiet-page")))
+        .andExpect(content().string(not(containsString("#0f1115"))))
         .andExpect(content().string(not(containsString("Whitelabel Error Page"))));
   }
 
