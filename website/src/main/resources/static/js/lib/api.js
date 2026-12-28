@@ -49,6 +49,7 @@ export const API = {
     history: '/api/canes-box-tracker/2026-06-04/history',
     nearbyByZip: (zipCode) =>
       `/api/canes-box-tracker/2026-06-04/nearby/zip/${encodeURIComponent(zipCode)}`,
+    health: '/api/canes-box-tracker/2026-06-04/admin/health',
     collect: '/api/canes-box-tracker/2026-06-04/collect',
     approveMetro: (weekStartDate, metroName) =>
       `/api/canes-box-tracker/2026-06-04/${encodeURIComponent(weekStartDate)}/metros/${encodeURIComponent(metroName)}/approve`,

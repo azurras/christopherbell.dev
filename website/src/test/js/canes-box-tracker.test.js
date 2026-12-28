@@ -5,32 +5,43 @@ import test from 'node:test';
 import {
   bindCanesBoxCurlCopyControl,
   bindCanesBoxShareControl,
+  bindCanesBoxSummaryControl,
   buildCanesBoxCsv,
+  buildCanesBoxSummaryText,
   buildUsFoodCpiSeries,
+  canesBoxActiveRegionMarkup,
   canesBoxChartMarkup,
   canesBoxChartPoints,
+  canesBoxHistogramMarkup,
   canesBoxIndexTrend,
   canesBoxIntraMetroSpreads,
   canesBoxMarketSummary,
   canesBoxMetroRowsMarkup,
   canesBoxMetroTrend,
   canesBoxMetroTrendMarkup,
+  canesBoxMonthlyYearOverYear,
   canesBoxOfficialApiCurl,
   canesBoxPeriodTrend,
   canesBoxPeriodTrends,
+  canesBoxPriceDistribution,
   canesBoxPriceMovers,
+  canesBoxRegionalBreakdown,
+  canesBoxRegionalBreakdownMarkup,
   canesBoxZipResultMarkup,
   compareLocalBoxPrice,
   computeChartScale,
   filterWeeksByRange,
+  formatCalendarMonthLabel,
   formatChartDateLabel,
   formatCollectedDate,
   formatIndexTrend,
+  formatMonthlyYearOverYearContext,
   formatQualityStatus,
   formatUsd,
   isVerifiedMetroPrice,
   preferredZipComparisonPrice,
   rebaseWeeksToPercentChange,
+  regionForMetro,
   sortAndFilterMetroRows,
 } from '../../main/resources/static/js/canes-box-tracker.js';
 
@@ -305,7 +316,7 @@ test('canesBoxMetroTrend returns verified priced weeks for one metro', () => {
   assert.equal(trend.latest.price, 12.59);
 });
 
-test('canesBoxMetroTrendMarkup renders metro-only trend content', () => {
+test('canesBoxMetroTrendMarkup renders metro-only trend content with monthly YoY and no MoM', () => {
   const markup = canesBoxMetroTrendMarkup({
     metroName: 'Austin',
     latest: {
@@ -314,9 +325,13 @@ test('canesBoxMetroTrendMarkup renders metro-only trend content', () => {
       restaurantName: 'Austin Cane\'s',
       restaurantRef: 'raising-canes-140',
     },
-    periodTrends: {
-      monthOverMonth: { percent: 5, direction: 'higher' },
-      yearOverYear: { percent: 12.4, direction: 'higher' },
+    monthlyYearOverYear: {
+      percent: 12.4,
+      direction: 'higher',
+      latestMonth: '2026-06',
+      comparisonMonth: '2025-06',
+      latestPrice: 12.59,
+      comparisonPrice: 11.20,
     },
     weeks: [
       { weekStartDate: '2026-06-01', averagePrice: 11.99, price: 11.99 },
@@ -326,8 +341,9 @@ test('canesBoxMetroTrendMarkup renders metro-only trend content', () => {
 
   assert.match(markup, /Austin/);
   assert.match(markup, /Austin Cane&#39;s/);
-  assert.match(markup, /\+5\.0%/);
   assert.match(markup, /\+12\.4%/);
+  assert.match(markup, /Jun 2026 vs\. Jun 2025 · monthly/);
+  assert.doesNotMatch(markup, /Month over month|MoM/i);
   assert.match(markup, /Weekly Austin Box Combo price/);
   assert.match(markup, /Verify with official API/);
   assert.match(markup, /raising-canes-140/);
@@ -547,23 +563,31 @@ test('rebaseWeeksToPercentChange, buildUsFoodCpiSeries, and pct chart markup wor
   assert.match(markup, /\+5\.0%/);
 });
 
-test('canesBoxMetroTrendMarkup preserves full-history MoM and YoY cards via summaryTrend', () => {
+test('canesBoxMetroTrendMarkup preserves full-history monthly YoY card via summaryTrend', () => {
   const fullTrend = {
     metroName: 'Austin',
     latest: { weekStartDate: '2026-06-22', price: 13.0, restaurantRef: 'rc-1' },
-    periodTrends: {
-      monthOverMonth: { percent: 2.0, direction: 'higher' },
-      yearOverYear: { percent: 8.5, direction: 'higher' },
+    monthlyYearOverYear: {
+      percent: 8.5,
+      direction: 'higher',
+      latestMonth: '2026-06',
+      comparisonMonth: '2025-06',
+      latestPrice: 13.0,
+      comparisonPrice: 11.98,
     },
     weeks: [
       { weekStartDate: '2025-06-23', averagePrice: 11.98 },
       { weekStartDate: '2026-06-22', averagePrice: 13.0 },
     ],
   };
-  const filteredTrend = { ...fullTrend, periodTrends: {}, weeks: [fullTrend.weeks[1]] };
+  const filteredTrend = { ...fullTrend, monthlyYearOverYear: null, weeks: [fullTrend.weeks[1]] };
   const markup = canesBoxMetroTrendMarkup(filteredTrend, { summaryTrend: fullTrend });
   assert.match(markup, /\+8\.5%/);
   assert.doesNotMatch(markup, /No YoY yet/);
+  assert.doesNotMatch(markup, /Month over month|MoM/i);
+
+  const nullTrendMarkup = canesBoxMetroTrendMarkup({ ...fullTrend, monthlyYearOverYear: null });
+  assert.match(nullTrendMarkup, /No YoY yet/);
 });
 
 test('canesBoxShareControl resets to Copy link across rapid double-clicks within 1600ms', async () => {
@@ -842,6 +866,313 @@ test('canes-box-tracker template and CSS lock Quiet regression fixes and remove 
   assert.match(css, /\.canes-box-toolbar-controls button\.is-active\s*\{[^}]*font-weight:\s*500;[^}]*text-decoration:\s*underline 2px var\(--cb-accent\)/s);
   assert.match(css, /body\.canes-box-tracker-page #canesZipLookupBtn[\s\S]*?background-color:\s*var\(--cb-accent-fill\)/);
   assert.match(css, /body\.canes-box-tracker-page \.canes-box-container :is\(\.form-control, \.form-select\):focus/);
+});
+
+test('regionForMetro maps U.S. Census regions and falls back to Other', () => {
+  assert.equal(regionForMetro({ state: 'TX' }), 'South');
+  assert.equal(regionForMetro({ state: 'dc' }), 'South');
+  assert.equal(regionForMetro({ state: 'IL' }), 'Midwest');
+  assert.equal(regionForMetro({ state: 'CA' }), 'West');
+  assert.equal(regionForMetro({ state: 'NY' }), 'Northeast');
+  assert.equal(regionForMetro({ state: '' }), 'Other');
+  assert.equal(regionForMetro({ state: 'ZZ' }), 'Other');
+});
+
+test('canesBoxRegionalBreakdown computes unweighted averages, deltas, and store counts', () => {
+  const latest = {
+    averagePrice: 13.00,
+    metroPrices: [
+      { metroName: 'Austin', state: 'TX', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED', sampleCount: 3 },
+      { metroName: 'Houston', state: 'TX', price: 11.00, status: 'SUCCESS', qualityStatus: 'VERIFIED', storeSamples: [{ price: 10.99 }, { price: 11.01 }] },
+      { metroName: 'New York', state: 'NY', price: 16.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'Boston', state: 'MA', price: 15.00, status: 'FAILED', qualityStatus: 'EXCLUDED' },
+    ],
+  };
+  const breakdown = canesBoxRegionalBreakdown(latest);
+  const south = breakdown.regions.find(r => r.region === 'South');
+  const northeast = breakdown.regions.find(r => r.region === 'Northeast');
+
+  assert.equal(south.averagePrice, 11.50);
+  assert.equal(south.deltaVsNational, -1.50);
+  assert.equal(south.metroCount, 2);
+  assert.equal(south.verifiedMetroCount, 2);
+  assert.equal(south.storeCount, 5);
+  assert.equal(northeast.averagePrice, 16.00);
+  assert.equal(northeast.metroCount, 2);
+  assert.equal(northeast.verifiedMetroCount, 1);
+  assert.equal(northeast.storeCount, 1);
+  assert.equal(breakdown.regions.some(r => r.region === 'Other'), false);
+
+  const markup = canesBoxRegionalBreakdownMarkup(latest, { selectedRegion: 'South' });
+  assert.match(markup, /class="canes-box-region-card is-active" data-region="South" aria-pressed="true"/);
+  assert.match(canesBoxActiveRegionMarkup('South'), /data-clear-region="true"/);
+  assert.equal(canesBoxActiveRegionMarkup(''), '');
+});
+
+test('region filter composes with search, sort, and filtered CSV while keeping unfiltered CSV intact', () => {
+  const history = {
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 13.00,
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', restaurantName: 'South Store', price: 12.00 },
+        { metroName: 'Dallas', state: 'TX', restaurantName: 'North Store', price: 13.00 },
+        { metroName: 'Chicago', state: 'IL', restaurantName: 'Loop Store', price: 14.00 },
+      ],
+    },
+    weeks: [{
+      weekStartDate: '2026-06-08',
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', restaurantName: 'South Store', price: 12.00 },
+        { metroName: 'Dallas', state: 'TX', restaurantName: 'North Store', price: 13.00 },
+        { metroName: 'Chicago', state: 'IL', restaurantName: 'Loop Store', price: 14.00 },
+      ],
+    }],
+  };
+
+  assert.deepEqual(
+    sortAndFilterMetroRows(history.latest.metroPrices, { region: 'South', query: 'north', sort: 'price-desc' })
+      .map(r => r.metroName),
+    ['Dallas']);
+  assert.equal(buildCanesBoxCsv(history).split('\n').length, 4);
+  const filteredCsv = buildCanesBoxCsv(history, { region: 'South', query: 'austin' });
+  assert.equal(filteredCsv.split('\n').length, 2);
+  assert.match(filteredCsv, /Austin/);
+  assert.doesNotMatch(filteredCsv, /Chicago/);
+});
+
+test('canesBoxPriceDistribution flattens verified storeSamples, falls back when empty, and adapts buckets', () => {
+  const mixed = canesBoxPriceDistribution({
+    averagePrice: 12.50,
+    metroPrices: [
+      {
+        metroName: 'Austin',
+        price: 12.00,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [{ price: 11.75 }, { price: 12.25 }],
+      },
+      {
+        metroName: 'Dallas',
+        price: 13.10,
+        status: 'SUCCESS',
+        qualityStatus: 'VERIFIED',
+        storeSamples: [],
+      },
+      {
+        metroName: 'Stale',
+        price: 9.00,
+        status: 'SUCCESS',
+        qualityStatus: 'PROVISIONAL',
+        storeSamples: [{ price: 9.00 }],
+      },
+    ],
+  });
+  assert.equal(mixed.sourceMode, 'mixed');
+  assert.equal(mixed.sampleCount, 3);
+  assert.equal(mixed.bucketSize, 0.50);
+  assert.equal(mixed.buckets.reduce((sum, b) => sum + b.count, 0), 3);
+
+  const narrow = canesBoxPriceDistribution({
+    averagePrice: 12.20,
+    metroPrices: [
+      { metroName: 'A', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 12.60, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.equal(narrow.bucketSize, 0.25);
+
+  const wide = canesBoxPriceDistribution({
+    averagePrice: 15.00,
+    metroPrices: [
+      { metroName: 'A', price: 11.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 17.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.equal(wide.bucketSize, 1.00);
+
+  const huge = canesBoxPriceDistribution({
+    averagePrice: 20.00,
+    metroPrices: [
+      { metroName: 'A', price: 10.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      { metroName: 'B', price: 32.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+    ],
+  });
+  assert.ok(huge.buckets.length <= 16);
+
+  const svg = canesBoxHistogramMarkup(mixed, { width: 358 });
+  assert.match(svg, /viewBox="0 0 358 [0-9]+"/);
+  assert.match(svg, /class="canes-box-histogram-avg"/);
+  assert.match(svg, /Avg \$12\.50/);
+  assert.match(svg, /data-readout-target="histogram"/);
+});
+
+test('buildCanesBoxSummaryText includes monthly YoY, omits MoM, and handles N/A fallbacks cleanly', () => {
+  const minimal = buildCanesBoxSummaryText({
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 12.99,
+      verifiedMetroCount: 1,
+      totalMetroCount: 1,
+      metroPrices: [{ metroName: 'Austin', state: 'TX', price: 12.99, status: 'SUCCESS', qualityStatus: 'VERIFIED' }],
+    },
+    weeks: [{ weekStartDate: '2026-06-08', averagePrice: 12.99 }],
+  }, { url: 'https://example.test/canes-box-tracker' });
+  assert.match(minimal, /Week of 2026-06-08/);
+  assert.match(minimal, /YoY: N\/A/);
+  assert.doesNotMatch(minimal, /MoM/i);
+  assert.match(minimal, /Regional spread: N\/A/);
+  assert.match(minimal, /https:\/\/example\.test\/canes-box-tracker/);
+
+  const rich = buildCanesBoxSummaryText({
+    latest: {
+      weekStartDate: '2026-06-08',
+      averagePrice: 13.50,
+      verifiedMetroCount: 2,
+      totalMetroCount: 2,
+      metroPrices: [
+        { metroName: 'Austin', state: 'TX', price: 12.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+        { metroName: 'NYC', state: 'NY', price: 15.00, status: 'SUCCESS', qualityStatus: 'VERIFIED' },
+      ],
+    },
+    weeks: [
+      { weekStartDate: '2025-06-09', averagePrice: 12.00 },
+      { weekStartDate: '2026-05-11', averagePrice: 13.00 },
+      { weekStartDate: '2026-06-08', averagePrice: 13.50 },
+    ],
+  }, { url: 'https://example.test/canes-box-tracker?metro=Austin' });
+  assert.match(rich, /Regional spread: South \(\$12\.00\) to Northeast \(\$15\.00\), spread \$3\.00/);
+  assert.doesNotMatch(rich, /MoM/i);
+  assert.match(rich, /YoY: \+12\.5% \(Jun 2026 vs\. Jun 2025\)/);
+});
+
+test('canesBoxMonthlyYearOverYear averages calendar months, matches exact prior year, rolls over, and falls back', () => {
+  // Multiple weeks in Dec 2025 and Dec 2026 averaged arithmetically
+  const decTrend = canesBoxMonthlyYearOverYear([
+    { weekStartDate: '2025-12-01', averagePrice: 11.60 },
+    { weekStartDate: '2025-12-15', averagePrice: 12.00 },
+    { weekStartDate: '2025-12-22', averagePrice: null },
+    { weekStartDate: '2026-12-07', averagePrice: 12.30 },
+    { weekStartDate: '2026-12-14', averagePrice: 12.60 },
+  ]);
+  assert.deepEqual(decTrend, {
+    percent: 5.5,
+    direction: 'higher',
+    latestMonth: '2026-12',
+    comparisonMonth: '2025-12',
+    latestPrice: 12.45,
+    comparisonPrice: 11.80,
+    latestWeekCount: 2,
+    comparisonWeekCount: 2,
+  });
+  assert.equal(formatCalendarMonthLabel('2026-12'), 'Dec 2026');
+  assert.equal(
+    formatMonthlyYearOverYearContext(decTrend),
+    'Dec 2026 avg ($12.45) vs. Dec 2025 avg ($11.80) · updates monthly',
+  );
+
+  // Rolls forward automatically to Jan 2027 vs Jan 2026 once Jan 2026 exists
+  const rolledOver = canesBoxMonthlyYearOverYear([
+    { weekStartDate: '2025-12-08', averagePrice: 11.80 },
+    { weekStartDate: '2026-01-05', averagePrice: 12.00 },
+    { weekStartDate: '2026-12-07', averagePrice: 12.45 },
+    { weekStartDate: '2027-01-04', averagePrice: 12.60 },
+  ]);
+  assert.equal(rolledOver.latestMonth, '2027-01');
+  assert.equal(rolledOver.comparisonMonth, '2026-01');
+  assert.equal(rolledOver.percent, 5);
+
+  // Falls back cleanly to Dec 2026 vs Dec 2025 when Jan 2027 lacks a Jan 2026 match
+  const fallback = canesBoxMonthlyYearOverYear([
+    { weekStartDate: '2025-12-08', averagePrice: 11.80 },
+    { weekStartDate: '2026-12-07', averagePrice: 12.45 },
+    { weekStartDate: '2027-01-04', averagePrice: 12.90 },
+  ]);
+  assert.equal(fallback.latestMonth, '2026-12');
+  assert.equal(fallback.comparisonMonth, '2025-12');
+
+  // Empty / missing prior year / non-positive prior average return null
+  assert.equal(canesBoxMonthlyYearOverYear([]), null);
+  assert.equal(canesBoxMonthlyYearOverYear([
+    { weekStartDate: '2026-05-04', averagePrice: 12.00 },
+    { weekStartDate: '2026-06-08', averagePrice: 12.50 },
+  ]), null);
+  assert.equal(canesBoxMonthlyYearOverYear([
+    { weekStartDate: '2025-12-01', averagePrice: 0 },
+    { weekStartDate: '2026-12-07', averagePrice: 12.45 },
+  ]), null);
+
+  // Metro trend exposes monthlyYearOverYear computed from verified weeks only
+  const metroTrend = canesBoxMetroTrend([
+    {
+      weekStartDate: '2025-12-01',
+      metroPrices: [{ metroName: 'Austin', price: 11.50, status: 'SUCCESS', qualityStatus: 'VERIFIED' }],
+    },
+    {
+      weekStartDate: '2026-12-07',
+      metroPrices: [{ metroName: 'Austin', price: 12.65, status: 'SUCCESS', qualityStatus: 'VERIFIED' }],
+    },
+    {
+      weekStartDate: '2027-01-04',
+      metroPrices: [{ metroName: 'Austin', price: 13.00, status: 'FAILED', qualityStatus: 'EXCLUDED' }],
+    },
+  ], 'Austin');
+  assert.equal(metroTrend.monthlyYearOverYear.latestMonth, '2026-12');
+  assert.equal(metroTrend.monthlyYearOverYear.percent, 10);
+});
+
+test('canes-box-tracker template and scripts remove all MoM UI elements', () => {
+  const html = fs.readFileSync('website/src/main/resources/templates/canes-box-tracker.html', 'utf8');
+  const trackerJs = fs.readFileSync('website/src/main/resources/static/js/canes-box-tracker.js', 'utf8');
+  const viewsJs = fs.readFileSync('website/src/main/resources/static/js/lib/canes-box-views.js', 'utf8');
+
+  assert.doesNotMatch(html, /canesBoxMonthIndexNumber|canesBoxMonthIndexContext|Month over month|No MoM yet/i);
+  assert.match(html, /Needs priced data in the same month one year ago\./);
+  assert.doesNotMatch(trackerJs, /canesBoxMonthIndexNumber|canesBoxMonthIndexContext|monthIndexNumber|monthIndexContext|No MoM yet/);
+  assert.doesNotMatch(viewsJs, /Month over month|No MoM yet/);
+});
+
+test('bindCanesBoxSummaryControl cancels prior timer on rapid clicks and reports errors', async () => {
+  const button = fakeShareButton('Copy summary');
+  const timers = new Map();
+  const clearedIds = [];
+  let nextTimerId = 0;
+  let copiedText = '';
+
+  bindCanesBoxSummaryControl({
+    button,
+    getSummary: () => 'Raising Canes Box Index Summary',
+    clipboard: { writeText: async text => { copiedText = text; } },
+    showAlertFn: () => assert.fail('Successful copy must not show an alert.'),
+    setTimeoutFn: callback => {
+      const id = nextTimerId;
+      nextTimerId += 1;
+      timers.set(id, callback);
+      return id;
+    },
+    clearTimeoutFn: id => {
+      clearedIds.push(id);
+      timers.delete(id);
+    },
+  });
+
+  await button.click();
+  assert.equal(copiedText, 'Raising Canes Box Index Summary');
+  assert.equal(button.textContent, 'Copied');
+  await button.click();
+  assert.deepEqual(clearedIds, [0]);
+  timers.get(1)();
+  assert.equal(button.textContent, 'Copy summary');
+
+  const failingButton = fakeShareButton('Copy summary');
+  const alerts = [];
+  bindCanesBoxSummaryControl({
+    button: failingButton,
+    clipboard: null,
+    showAlertFn: message => alerts.push(message),
+  });
+  await failingButton.click();
+  assert.deepEqual(alerts, ['Could not copy the index summary.']);
 });
 
 function fakeShareButton(initialLabel) {

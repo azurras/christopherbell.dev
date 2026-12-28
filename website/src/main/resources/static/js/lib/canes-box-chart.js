@@ -149,3 +149,98 @@ export function canesBoxChartMarkup(weeks, label = 'Weekly average Box Combo pri
     ${xLabels}
   </svg>${footnote}`;
 }
+
+/** Render a minimal Quiet SVG price distribution histogram with a national-average marker. */
+export function canesBoxHistogramMarkup(distribution, {
+  width = 720,
+  readoutTarget = 'histogram',
+} = {}) {
+  const buckets = Array.isArray(distribution?.buckets) ? distribution.buckets : [];
+  if (!buckets.length || !distribution?.sampleCount) {
+    return '<p class="canes-box-empty">No verified store prices have been collected yet.</p>';
+  }
+  const safeWidth = Math.max(280, Math.round(Number(width) || 720));
+  const height = Math.max(190, Math.min(250, Math.round(safeWidth * 0.34)));
+  const padLeft = 44;
+  const padRight = 20;
+  const padTop = 28;
+  const padBottom = 40;
+  const plotW = Math.max(1, safeWidth - padLeft - padRight);
+  const plotH = Math.max(1, height - padTop - padBottom);
+  const baselineY = padTop + plotH;
+  const maxCount = Math.max(1, ...buckets.map(bucket => Number(bucket.count || 0)));
+  const barStep = plotW / buckets.length;
+  const barGap = Math.min(8, Math.max(2, barStep * 0.16));
+  const barWidth = Math.max(4, barStep - barGap);
+  const rangeMin = buckets[0].min;
+  const rangeMax = buckets.at(-1).upperExclusive;
+  const rangeSpan = Math.max(0.01, rangeMax - rangeMin);
+
+  const midTick = Math.ceil(maxCount / 2);
+  const yTicks = [...new Set([0, midTick, maxCount])].map(value => {
+    const y = baselineY - (value / maxCount) * plotH;
+    return `
+      <g class="canes-box-chart-grid">
+        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${safeWidth - padRight}" y2="${y.toFixed(1)}"></line>
+        <text x="${padLeft - 8}" y="${(y + 4).toFixed(1)}">${sanitize(value)}</text>
+      </g>`;
+  }).join('');
+
+  const bars = buckets.map((bucket, index) => {
+    const count = Number(bucket.count || 0);
+    const x = padLeft + index * barStep + barGap / 2;
+    const barHeight = count > 0 ? Math.max(3, (count / maxCount) * plotH) : 0;
+    const y = baselineY - barHeight;
+    const noun = count === 1 ? 'store' : 'stores';
+    const detail = `${bucket.label}: ${count} ${noun} (${Number(bucket.sharePercent || 0).toFixed(1)}%)`;
+    return `
+      <g class="canes-box-histogram-bar" tabindex="0" role="button" aria-label="${sanitize(`${bucket.label}: ${count} ${noun}`)}" data-readout-target="${sanitize(readoutTarget)}" data-detail="${sanitize(detail)}">
+        <rect class="canes-box-histogram-hit" x="${x.toFixed(1)}" y="${padTop}" width="${barWidth.toFixed(1)}" height="${plotH.toFixed(1)}"></rect>
+        ${count > 0 ? `<rect class="canes-box-histogram-rect" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" rx="1"></rect>` : ''}
+      </g>`;
+  }).join('');
+
+  const minLabelGapPx = 62;
+  const xLabels = [];
+  for (let i = 0; i < buckets.length; i += 1) {
+    const centerX = padLeft + i * barStep + barStep / 2;
+    const isLast = i === buckets.length - 1;
+    const text = formatUsd(buckets[i].min);
+    if (xLabels.length === 0) {
+      xLabels.push({ x: centerX, text });
+    } else if (isLast) {
+      if (centerX - xLabels.at(-1).x < minLabelGapPx && xLabels.length > 1) {
+        xLabels.pop();
+      }
+      if (centerX - xLabels.at(-1).x >= minLabelGapPx) {
+        xLabels.push({ x: centerX, text });
+      }
+    } else if (centerX - xLabels.at(-1).x >= minLabelGapPx) {
+      xLabels.push({ x: centerX, text });
+    }
+  }
+  const xLabelMarkup = xLabels.map(label => `
+    <text class="canes-box-chart-xlabel" x="${label.x.toFixed(1)}" y="${height - 12}">${sanitize(label.text)}</text>`).join('');
+
+  const avg = distribution.nationalAverage;
+  let avgMarkerMarkup = '';
+  if (avg != null && Number.isFinite(Number(avg))) {
+    const clampedAvg = Math.max(rangeMin, Math.min(rangeMax, Number(avg)));
+    const avgX = padLeft + ((clampedAvg - rangeMin) / rangeSpan) * plotW;
+    const avgLabelAnchor = avgX > safeWidth - padRight - 72 ? 'end' : 'start';
+    const avgLabelX = avgLabelAnchor === 'end' ? avgX - 6 : avgX + 6;
+    avgMarkerMarkup = `
+      <g class="canes-box-histogram-avg">
+        <line x1="${avgX.toFixed(1)}" y1="${padTop - 4}" x2="${avgX.toFixed(1)}" y2="${baselineY.toFixed(1)}"></line>
+        <text x="${avgLabelX.toFixed(1)}" y="${padTop - 10}" text-anchor="${avgLabelAnchor}">${sanitize(`Avg ${formatUsd(avg)}`)}</text>
+      </g>`;
+  }
+
+  return `<svg viewBox="0 0 ${safeWidth} ${height}" role="img" aria-label="Distribution of verified Box Combo store prices">
+    ${yTicks}
+    <line class="canes-box-chart-axis" x1="${padLeft}" y1="${baselineY.toFixed(1)}" x2="${safeWidth - padRight}" y2="${baselineY.toFixed(1)}"></line>
+    ${bars}
+    ${avgMarkerMarkup}
+    ${xLabelMarkup}
+  </svg>`;
+}
