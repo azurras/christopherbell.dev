@@ -16,8 +16,10 @@ public final class ProductionSettingsApplicationContextInitializer
   private static final Pattern EMAIL = Pattern.compile(
       "^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$", Pattern.CASE_INSENSITIVE);
   private static final int MIN_JWT_SECRET_LENGTH = 32;
+  private static final String LOCAL_DEV_JWT_SECRET =
+      "local-development-jwt-secret-change-me-at-least-32-bytes";
   private static final List<String> PLACEHOLDER_FRAGMENTS = List.of(
-      "replace-with", "your_resend", "your-verified-domain", "example");
+      "replace-with", "your_resend", "your-verified-domain", "example", "local-development");
 
   @Override
   public void initialize(ConfigurableApplicationContext context) {
@@ -29,6 +31,8 @@ public final class ProductionSettingsApplicationContextInitializer
     var violations = new ArrayList<String>();
     validatePersistence(environment, violations);
     validateJwt(environment, violations);
+    validateBrowserSecurity(environment, violations);
+    validateTrustedProxies(environment, violations);
     validateMail(environment, violations);
     if (!violations.isEmpty()) {
       throw new IllegalStateException(
@@ -58,9 +62,80 @@ public final class ProductionSettingsApplicationContextInitializer
 
   private static void validateJwt(Environment environment, List<String> violations) {
     var value = trimmed(environment, "APP_JWT_SECRET");
-    if (value.length() < MIN_JWT_SECRET_LENGTH || isPlaceholder(value)) {
+    if (value.length() < MIN_JWT_SECRET_LENGTH
+        || value.equals(LOCAL_DEV_JWT_SECRET)
+        || isPlaceholder(value)) {
       violations.add("APP_JWT_SECRET must be a non-placeholder value of at least 32 characters.");
     }
+  }
+
+  private static void validateBrowserSecurity(Environment environment, List<String> violations) {
+    validateMustBeTrue(
+        environment,
+        "app.browser-security.authentication-cookie-secure",
+        "APP_BROWSER_SECURITY_AUTHENTICATION_COOKIE_SECURE",
+        violations);
+    validateMustBeTrue(
+        environment,
+        "app.browser-security.hsts-enabled",
+        "APP_BROWSER_SECURITY_HSTS_ENABLED",
+        violations);
+    var baseUrl = firstNonEmpty(
+        environment, "app.browser-security.public-base-url", "APP_PUBLIC_BASE_URL");
+    if (!baseUrl.isEmpty() && !baseUrl.toLowerCase(Locale.ROOT).startsWith("https://")) {
+      violations.add("app.browser-security.public-base-url must use https:// in production.");
+    }
+  }
+
+  private static void validateMustBeTrue(
+      Environment environment,
+      String propertyKey,
+      String envKey,
+      List<String> violations) {
+    var value = firstNonEmpty(environment, propertyKey, envKey);
+    if (!value.isEmpty() && !value.equalsIgnoreCase("true")) {
+      violations.add(propertyKey + " must be true in production.");
+    }
+  }
+
+  private static void validateTrustedProxies(Environment environment, List<String> violations) {
+    var entries = new ArrayList<String>();
+    collectCommaSeparated(trimmed(environment, "client-ip.trusted-proxies"), entries);
+    collectCommaSeparated(trimmed(environment, "CLIENT_IP_TRUSTED_PROXIES"), entries);
+    for (int index = 0; ; index++) {
+      var indexed = trimmed(environment, "client-ip.trusted-proxies[" + index + "]");
+      if (indexed.isEmpty()) {
+        break;
+      }
+      entries.add(indexed);
+    }
+    for (var entry : entries) {
+      if (isWildcardCidr(entry)) {
+        violations.add("client-ip.trusted-proxies must not include wildcard CIDR entries.");
+        return;
+      }
+    }
+  }
+
+  private static void collectCommaSeparated(String raw, List<String> target) {
+    if (raw.isEmpty()) {
+      return;
+    }
+    for (var part : raw.split(",", -1)) {
+      var trimmedPart = part.trim();
+      if (!trimmedPart.isEmpty()) {
+        target.add(trimmedPart);
+      }
+    }
+  }
+
+  private static boolean isWildcardCidr(String entry) {
+    int slash = entry.indexOf('/');
+    if (slash < 0) {
+      return false;
+    }
+    var prefix = entry.substring(slash + 1).trim();
+    return prefix.matches("0+");
   }
 
   private static void validateMail(Environment environment, List<String> violations) {
@@ -83,6 +158,11 @@ public final class ProductionSettingsApplicationContextInitializer
     if (key.isEmpty() || isPlaceholder(key)) {
       violations.add("RESEND_API_KEY must be a non-placeholder value.");
     }
+  }
+
+  private static String firstNonEmpty(Environment environment, String primary, String fallback) {
+    var value = trimmed(environment, primary);
+    return value.isEmpty() ? trimmed(environment, fallback) : value;
   }
 
   private static String trimmed(Environment environment, String key) {

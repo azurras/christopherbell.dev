@@ -984,6 +984,100 @@ public class AccountServiceTest {
   }
 
   @Test
+  @DisplayName("Login: five failed attempts lock the normalized email even for a valid password")
+  void loginAccount_whenFiveFailuresOccur_locksOutEvenValidPasswordAndSkipsLookup()
+      throws Exception {
+    var password = "CorrectHorseBatteryStaple";
+    var hash = PasswordUtil.hashPassword(password);
+    var account = Account.builder()
+        .id("acc-lockout")
+        .email("victim@example.com")
+        .passwordHash(hash)
+        .role(Role.USER)
+        .status(AccountStatus.ACTIVE)
+        .build();
+    when(accountRepository.findByEmailIgnoreCase("victim@example.com"))
+        .thenReturn(Optional.of(account));
+
+    for (int attempt = 0; attempt < 5; attempt++) {
+      var failure = assertThrows(InvalidTokenException.class,
+          () -> accountService.loginAccount(
+              new AccountLoginRequest("Victim@Example.com", "wrong-password")));
+      assertEquals("Login failed.", failure.getMessage());
+    }
+
+    var throttled = assertThrows(InvalidTokenException.class,
+        () -> accountService.loginAccount(
+            new AccountLoginRequest("VICTIM@example.com", password)));
+    assertEquals("Login failed.", throttled.getMessage());
+    verify(accountRepository, times(5)).findByEmailIgnoreCase("victim@example.com");
+    verifyNoMoreInteractions(accountLoginStore);
+  }
+
+  @Test
+  @DisplayName("Login: successful authentication clears prior failed attempts")
+  void loginAccount_whenSuccessfulAfterFailures_clearsThrottleState() throws Exception {
+    var password = "CorrectHorseBatteryStaple";
+    var hash = PasswordUtil.hashPassword(password);
+    var account = Account.builder()
+        .id("acc-reset-throttle")
+        .email("recover@example.com")
+        .passwordHash(hash)
+        .role(Role.USER)
+        .status(AccountStatus.ACTIVE)
+        .build();
+    when(accountRepository.findByEmailIgnoreCase("recover@example.com"))
+        .thenReturn(Optional.of(account));
+    when(accountLoginStore.completeLogin(eq(account), eq(hash), any(Instant.class)))
+        .thenReturn(Optional.of(account));
+
+    for (int attempt = 0; attempt < 4; attempt++) {
+      assertThrows(InvalidTokenException.class,
+          () -> accountService.loginAccount(
+              new AccountLoginRequest("recover@example.com", "wrong-password")));
+    }
+
+    assertNotNull(accountService.loginAccount(
+        new AccountLoginRequest("recover@example.com", password)));
+
+    for (int attempt = 0; attempt < 4; attempt++) {
+      assertThrows(InvalidTokenException.class,
+          () -> accountService.loginAccount(
+              new AccountLoginRequest("recover@example.com", "wrong-password")));
+    }
+    assertNotNull(accountService.loginAccount(
+        new AccountLoginRequest("recover@example.com", password)));
+  }
+
+  @Test
+  @DisplayName("Login: suspended account failures count toward lockout")
+  void loginAccount_whenSuspendedAccountFailsFiveTimes_locksOut() throws Exception {
+    var password = "CorrectHorseBatteryStaple";
+    var hash = PasswordUtil.hashPassword(password);
+    var account = Account.builder()
+        .id("acc-suspended-lock")
+        .email("suspended-lock@example.com")
+        .passwordHash(hash)
+        .role(Role.USER)
+        .status(AccountStatus.SUSPENDED)
+        .build();
+    when(accountRepository.findByEmailIgnoreCase("suspended-lock@example.com"))
+        .thenReturn(Optional.of(account));
+
+    for (int attempt = 0; attempt < 5; attempt++) {
+      var failure = assertThrows(InvalidTokenException.class,
+          () -> accountService.loginAccount(
+              new AccountLoginRequest("suspended-lock@example.com", password)));
+      assertEquals("Login failed.", failure.getMessage());
+    }
+    var throttled = assertThrows(InvalidTokenException.class,
+        () -> accountService.loginAccount(
+            new AccountLoginRequest("suspended-lock@example.com", password)));
+    assertEquals("Login failed.", throttled.getMessage());
+    verify(accountRepository, times(5)).findByEmailIgnoreCase("suspended-lock@example.com");
+  }
+
+  @Test
   @DisplayName("Legacy admin account list is bounded to a stable first page")
   void getAccounts_usesBoundedCompatibilityPage() {
     var account = Account.builder().id("account-1").build();

@@ -69,10 +69,42 @@ public class RateLimitProperties {
     rules.add(new Rule("survive-movement", 250, Duration.ofSeconds(5),
         List.of("POST"), List.of("/api/survive/v1/movement")));
     rules.add(new Rule(
+        "survive-join",
+        20,
+        Duration.ofMinutes(1),
+        List.of("POST"),
+        List.of("/api/survive/v1/game")));
+    rules.add(new Rule(
+        "sse-streams",
+        30,
+        Duration.ofMinutes(1),
+        List.of("GET"),
+        List.of(
+            "/api/posts/*/stream",
+            "/api/messages/*/stream",
+            "/api/notifications/*/stream")));
+    rules.add(new Rule(
+        "wfl-public-lookups",
+        60,
+        Duration.ofMinutes(1),
+        List.of("GET"),
+        List.of(
+            "/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/nearby",
+            "/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/nearby/zip/**",
+            "/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/today",
+            "/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/top-liked",
+            "/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/profile/**")));
+    rules.add(new Rule(
         "api-mutations",
         300,
         Duration.ofMinutes(1),
         List.of("POST", "PUT", "PATCH", "DELETE"),
+        List.of("/api/**")));
+    rules.add(new Rule(
+        "public-api-reads",
+        300,
+        Duration.ofMinutes(1),
+        List.of("GET"),
         List.of("/api/**")));
     rules.add(new Rule(
         "static-assets",

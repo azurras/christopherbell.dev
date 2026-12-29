@@ -284,6 +284,31 @@ public class RateLimitFilterTest {
   }
 
   @Test
+  void newPublicRulesUseDedicatedBucketsWithoutShadowingSpecificLimits() throws Exception {
+    assertUsesDedicatedBucket("POST", "/api/survive/v1/game", "survive-join");
+    assertUsesDedicatedBucket("GET", "/api/posts/2026-07-29/stream", "sse-streams");
+    assertUsesDedicatedBucket("GET", "/api/messages/2026-07-29/stream", "sse-streams");
+    assertUsesDedicatedBucket("GET", "/api/notifications/2026-07-29/stream", "sse-streams");
+    assertUsesDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/nearby", "wfl-public-lookups");
+    assertUsesDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/nearby/zip/78701", "wfl-public-lookups");
+    assertUsesDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/today", "wfl-public-lookups");
+    assertUsesDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/top-liked", "wfl-public-lookups");
+    assertUsesDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/profile/abc", "wfl-public-lookups");
+    assertUsesDedicatedBucket("GET", "/api/posts/2026-07-26/feed", "public-api-reads");
+    assertReadDoesNotUseDedicatedBucket(
+        "GET", "/api/canes-box-tracker/2026-06-04/nearby/zip/78701", "public-api-reads");
+    assertReadDoesNotUseDedicatedBucket(
+        "GET", "/api/posts/2026-07-29/stream", "public-api-reads");
+    assertReadDoesNotUseDedicatedBucket(
+        "GET", "/api/whatsforlunch/restaurant/2026-05-17/today", "public-api-reads");
+  }
+
+  @Test
   void trustedProxyClientsReceiveIndependentBuckets() throws Exception {
     var clientIp = new ClientIpProperties();
     clientIp.setTrustedProxies(List.of("10.0.0.10"));

@@ -11,15 +11,14 @@ import dev.christopherbell.libs.security.PasswordUtil;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
 import java.time.Clock;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
  * Handles account authentication so login rules can evolve without expanding account CRUD.
  */
-@RequiredArgsConstructor
 @Slf4j
 @Service
 public class AccountAuthenticationService {
@@ -30,6 +29,39 @@ public class AccountAuthenticationService {
   private final AccountSessionRevoker sessionRevoker;
   private final LoginTokens loginTokens;
   private final Clock clock;
+  private final LoginAttemptGuard loginAttemptGuard;
+
+  @Autowired
+  public AccountAuthenticationService(
+      AccountRepository accountRepository,
+      AccountLoginStore accountLoginStore,
+      AccountSessionRevoker sessionRevoker,
+      LoginTokens loginTokens,
+      Clock clock) {
+    this(
+        accountRepository,
+        accountLoginStore,
+        sessionRevoker,
+        loginTokens,
+        clock,
+        new LoginAttemptGuard(clock));
+  }
+
+  public AccountAuthenticationService(
+      AccountRepository accountRepository,
+      AccountLoginStore accountLoginStore,
+      AccountSessionRevoker sessionRevoker,
+      LoginTokens loginTokens,
+      Clock clock,
+      LoginAttemptGuard loginAttemptGuard) {
+    this.accountRepository = accountRepository;
+    this.accountLoginStore = accountLoginStore;
+    this.sessionRevoker = sessionRevoker;
+    this.loginTokens = loginTokens;
+    this.clock = clock;
+    this.loginAttemptGuard = loginAttemptGuard;
+  }
+
   /**
    * Validates login information and returns a signed JWT for active accounts.
    */
@@ -37,15 +69,21 @@ public class AccountAuthenticationService {
       throws InvalidTokenException {
     try {
       var sanitizedEmail = EmailSanitizer.sanitize(accountLoginRequest.email());
+      var password = accountLoginRequest.password();
+      if (loginAttemptGuard.isLocked(sanitizedEmail)) {
+        PasswordUtil.verifyPassword(password, null, DUMMY_CURRENT_HASH);
+        log.info("Rejected account login category=throttled");
+        throw rejectedLogin();
+      }
       var account = accountRepository
           .findByEmailIgnoreCase(sanitizedEmail)
           .orElse(null);
-      var password = accountLoginRequest.password();
       var verified = account == null
           ? PasswordUtil.verifyPassword(password, null, DUMMY_CURRENT_HASH)
           : PasswordUtil.verifyPassword(
               password, account.getPasswordSalt(), account.getPasswordHash());
       if (account == null || !verified || account.getStatus() != AccountStatus.ACTIVE) {
+        loginAttemptGuard.recordFailure(sanitizedEmail);
         log.info("Rejected account login category={}", rejectionCategory(account, verified));
         throw rejectedLogin();
       }
@@ -62,6 +100,7 @@ public class AccountAuthenticationService {
       if (rehashRequired) {
         sessionRevoker.revokeAll(current.getId());
       }
+      loginAttemptGuard.clear(sanitizedEmail);
       log.info("Successful login for account with id: {}", current.getId());
       return loginTokens.issueFor(current);
     } catch (NoSuchAlgorithmException | InvalidKeySpecException | IllegalArgumentException

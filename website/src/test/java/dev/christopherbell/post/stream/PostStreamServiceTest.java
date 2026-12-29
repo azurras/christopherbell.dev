@@ -85,6 +85,53 @@ class PostStreamServiceTest {
   }
 
   @Test
+  void subscribeByClientEnforcesPerClientCapBeforeGlobalCapAndCleansUpIdempotently() {
+    var assembler = mock(PostFeedItemAssembler.class);
+    var emitters = new ArrayList<RecordingEmitter>();
+    var service = new PostStreamService(assembler, 3, 2, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new RecordingEmitter(timeoutMs);
+        emitters.add(emitter);
+        return emitter;
+      }
+    };
+
+    var clientA1 = service.subscribe("198.51.100.1");
+    var clientA2 = service.subscribe("198.51.100.1");
+    var clientA3 = service.subscribe("198.51.100.1");
+    var clientB1 = service.subscribe("198.51.100.2");
+    var clientB2 = service.subscribe("198.51.100.2");
+    var clientA4WhenGlobalFull = service.subscribe("198.51.100.1");
+
+    assertThat(clientA1).isInstanceOf(PostStreamService.SubscribeResult.Subscribed.class);
+    assertThat(clientA2).isInstanceOf(PostStreamService.SubscribeResult.Subscribed.class);
+    assertThat(clientA3).isInstanceOf(PostStreamService.SubscribeResult.ClientLimitReached.class);
+    assertThat(clientB1).isInstanceOf(PostStreamService.SubscribeResult.Subscribed.class);
+    assertThat(clientB2).isInstanceOf(PostStreamService.SubscribeResult.GlobalLimitReached.class);
+    assertThat(clientA4WhenGlobalFull)
+        .isInstanceOf(PostStreamService.SubscribeResult.ClientLimitReached.class);
+    assertThat(service.activeEmitterCount()).isEqualTo(3);
+    assertThat(service.activeEmitterCountFor("198.51.100.1")).isEqualTo(2);
+    assertThat(service.activeEmitterCountFor("198.51.100.2")).isEqualTo(1);
+
+    // Duplicate timeout/completion callbacks must decrement exactly once.
+    var first = emitters.getFirst();
+    first.triggerTimeout();
+    first.triggerCompletion();
+    assertThat(service.activeEmitterCount()).isEqualTo(2);
+    assertThat(service.activeEmitterCountFor("198.51.100.1")).isEqualTo(1);
+
+    assertThat(service.subscribe("198.51.100.1"))
+        .isInstanceOf(PostStreamService.SubscribeResult.Subscribed.class);
+    service.shutdown();
+    first.triggerCompletion();
+    assertThat(service.activeEmitterCount()).isZero();
+    assertThat(service.activeEmitterCountFor("198.51.100.1")).isZero();
+    assertThat(service.activeEmitterCountFor("198.51.100.2")).isZero();
+  }
+
+  @Test
   void publishCreatedSwallowsAssemblerFailures() {
     var assembler = mock(PostFeedItemAssembler.class);
     when(assembler.single(any(Post.class), any(), isNull()))
@@ -111,10 +158,14 @@ class PostStreamServiceTest {
       }
     };
 
-    assertThat(service.subscribe()).isEmpty();
+    assertThat(service.subscribe("198.51.100.5"))
+        .isInstanceOf(PostStreamService.SubscribeResult.GlobalLimitReached.class);
     assertThat(service.activeEmitterCount()).isZero();
-    assertThat(service.subscribe()).isPresent();
+    assertThat(service.activeEmitterCountFor("198.51.100.5")).isZero();
+    assertThat(service.subscribe("198.51.100.5"))
+        .isInstanceOf(PostStreamService.SubscribeResult.Subscribed.class);
     assertThat(service.activeEmitterCount()).isEqualTo(1);
+    assertThat(service.activeEmitterCountFor("198.51.100.5")).isEqualTo(1);
     service.shutdown();
   }
 
@@ -135,15 +186,39 @@ class PostStreamServiceTest {
 
   private static final class RecordingEmitter extends SseEmitter {
     private final List<String> chunks = new ArrayList<>();
+    private Runnable completionCallback;
+    private Runnable timeoutCallback;
 
     RecordingEmitter(long timeoutMs) {
       super(timeoutMs);
     }
 
     @Override
+    public synchronized void onCompletion(Runnable callback) {
+      this.completionCallback = callback;
+    }
+
+    @Override
+    public synchronized void onTimeout(Runnable callback) {
+      this.timeoutCallback = callback;
+    }
+
+    @Override
     public synchronized void send(SseEventBuilder builder) {
       for (DataWithMediaType part : builder.build()) {
         chunks.add(String.valueOf(part.getData()));
+      }
+    }
+
+    void triggerCompletion() {
+      if (completionCallback != null) {
+        completionCallback.run();
+      }
+    }
+
+    void triggerTimeout() {
+      if (timeoutCallback != null) {
+        timeoutCallback.run();
       }
     }
 

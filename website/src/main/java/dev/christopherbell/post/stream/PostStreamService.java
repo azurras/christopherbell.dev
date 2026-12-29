@@ -6,8 +6,11 @@ import dev.christopherbell.post.model.PostFeedItem;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -18,62 +21,68 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /**
  * In-memory bounded SSE broadcaster for public Void feed updates.
  *
- * <p>All locks guard only in-memory list changes; network writes and emitter completion happen
- * outside locks so slow clients cannot block HTTP mutations or shutdown.</p>
+ * <p>All locks guard only in-memory collection changes; network writes and emitter completion
+ * happen outside locks so slow clients cannot block HTTP mutations or shutdown. Each callback
+ * removes its {@link EmitterSlot} at most once so duplicate completion or timeout notifications
+ * never corrupt subscriber counts.</p>
  */
 @Slf4j
 @Service
 public class PostStreamService {
-  private static final int DEFAULT_MAX_EMITTERS = 200;
+  static final int DEFAULT_MAX_EMITTERS = 200;
+  static final int DEFAULT_MAX_EMITTERS_PER_CLIENT = 5;
+  private static final String UNKNOWN_CLIENT_KEY = "unknown";
   private static final long DEFAULT_TIMEOUT_MS = 30 * 60 * 1000L;
   private static final long HEARTBEAT_DELAY_MS = 25_000L;
 
   private final PostFeedItemAssembler feedItems;
   private final int maxEmitters;
+  private final int maxEmittersPerClient;
   private final long timeoutMs;
   private final Object lock = new Object();
-  private final List<SseEmitter> emitters = new ArrayList<>();
+  private final List<EmitterSlot> emitters = new ArrayList<>();
+  private final Map<String, List<EmitterSlot>> emittersByClient = new HashMap<>();
 
   @Autowired
   public PostStreamService(PostFeedItemAssembler feedItems) {
-    this(feedItems, DEFAULT_MAX_EMITTERS, DEFAULT_TIMEOUT_MS);
+    this(feedItems, DEFAULT_MAX_EMITTERS, DEFAULT_MAX_EMITTERS_PER_CLIENT, DEFAULT_TIMEOUT_MS);
   }
 
   public PostStreamService(PostFeedItemAssembler feedItems, int maxEmitters, long timeoutMs) {
+    this(feedItems, maxEmitters, DEFAULT_MAX_EMITTERS_PER_CLIENT, timeoutMs);
+  }
+
+  public PostStreamService(
+      PostFeedItemAssembler feedItems,
+      int maxEmitters,
+      int maxEmittersPerClient,
+      long timeoutMs) {
     this.feedItems = feedItems;
     this.maxEmitters = maxEmitters;
+    this.maxEmittersPerClient = maxEmittersPerClient;
     this.timeoutMs = timeoutMs;
   }
 
   /**
-   * Registers one public feed stream subscriber if capacity allows.
+   * Registers one unscoped public feed stream subscriber if global capacity allows.
    *
    * @return an initialized emitter, or empty when the global subscriber cap is full
    */
   public Optional<SseEmitter> subscribe() {
-    SseEmitter emitter = createEmitter(timeoutMs);
-    synchronized (lock) {
-      if (emitters.size() >= maxEmitters) {
-        return Optional.empty();
-      }
-      emitters.add(emitter);
+    if (register(null) instanceof SubscribeResult.Subscribed subscribed) {
+      return Optional.of(subscribed.emitter());
     }
+    return Optional.empty();
+  }
 
-    emitter.onCompletion(() -> remove(emitter));
-    emitter.onTimeout(() -> {
-      remove(emitter);
-      completeSafely(emitter);
-    });
-    emitter.onError(ignored -> remove(emitter));
-
-    try {
-      emitter.send(SseEmitter.event().comment("connected"));
-    } catch (IOException | IllegalStateException sendFailure) {
-      remove(emitter);
-      completeSafely(emitter);
-      return Optional.empty();
-    }
-    return Optional.of(emitter);
+  /**
+   * Registers one public feed stream subscriber scoped to a resolved client IP key.
+   *
+   * <p>The per-client limit is checked before the global limit so an abusive client receives
+   * {@link SubscribeResult.ClientLimitReached} rather than reporting global exhaustion.</p>
+   */
+  public SubscribeResult subscribe(String clientKey) {
+    return register(normalizeClientKey(clientKey));
   }
 
   /** Broadcasts a newly saved post or reply with viewer-neutral {@code liked=false}. */
@@ -117,12 +126,12 @@ public class PostStreamService {
   /** Sends a lightweight SSE comment heartbeat to keep proxies open and prune dead clients. */
   @Scheduled(fixedDelay = HEARTBEAT_DELAY_MS)
   public void sendHeartbeats() {
-    for (SseEmitter emitter : snapshot()) {
+    for (EmitterSlot slot : snapshot()) {
       try {
-        emitter.send(SseEmitter.event().comment("keepalive"));
+        slot.emitter().send(SseEmitter.event().comment("keepalive"));
       } catch (IOException | IllegalStateException sendFailure) {
-        remove(emitter);
-        completeSafely(emitter);
+        remove(slot);
+        completeSafely(slot.emitter());
       }
     }
   }
@@ -130,13 +139,17 @@ public class PostStreamService {
   /** Completes every active emitter outside locks so server shutdown finishes promptly. */
   @PreDestroy
   public void shutdown() {
-    List<SseEmitter> active;
+    List<EmitterSlot> active;
     synchronized (lock) {
       active = new ArrayList<>(emitters);
+      for (EmitterSlot slot : active) {
+        slot.removed().set(true);
+      }
       emitters.clear();
+      emittersByClient.clear();
     }
-    for (SseEmitter emitter : active) {
-      completeSafely(emitter);
+    for (EmitterSlot slot : active) {
+      completeSafely(slot.emitter());
     }
   }
 
@@ -146,17 +159,61 @@ public class PostStreamService {
     }
   }
 
+  public int activeEmitterCountFor(String clientKey) {
+    String key = normalizeClientKey(clientKey);
+    synchronized (lock) {
+      return emittersByClient.getOrDefault(key, List.of()).size();
+    }
+  }
+
   SseEmitter createEmitter(long emitterTimeoutMs) {
     return new SseEmitter(emitterTimeoutMs);
   }
 
+  private SubscribeResult register(String clientKey) {
+    SseEmitter emitter = createEmitter(timeoutMs);
+    EmitterSlot slot = new EmitterSlot(clientKey, emitter, new AtomicBoolean(false));
+    synchronized (lock) {
+      if (clientKey != null) {
+        List<EmitterSlot> clientSlots = emittersByClient.getOrDefault(clientKey, List.of());
+        if (clientSlots.size() >= maxEmittersPerClient) {
+          return new SubscribeResult.ClientLimitReached();
+        }
+      }
+      if (emitters.size() >= maxEmitters) {
+        return new SubscribeResult.GlobalLimitReached();
+      }
+      emitters.add(slot);
+      if (clientKey != null) {
+        emittersByClient.computeIfAbsent(clientKey, ignored -> new ArrayList<>()).add(slot);
+      }
+    }
+
+    emitter.onCompletion(() -> remove(slot));
+    emitter.onTimeout(() -> {
+      remove(slot);
+      completeSafely(emitter);
+    });
+    emitter.onError(ignored -> remove(slot));
+
+    try {
+      emitter.send(SseEmitter.event().comment("connected"));
+    } catch (IOException | IllegalStateException sendFailure) {
+      remove(slot);
+      completeSafely(emitter);
+      return new SubscribeResult.GlobalLimitReached();
+    }
+    return new SubscribeResult.Subscribed(emitter);
+  }
+
   private void broadcast(PostStreamEvent event) {
-    for (SseEmitter emitter : snapshot()) {
+    for (EmitterSlot slot : snapshot()) {
       try {
-        emitter.send(SseEmitter.event().name(event.type()).data(event, MediaType.APPLICATION_JSON));
+        slot.emitter().send(
+            SseEmitter.event().name(event.type()).data(event, MediaType.APPLICATION_JSON));
       } catch (IOException | IllegalStateException sendFailure) {
-        remove(emitter);
-        completeSafely(emitter);
+        remove(slot);
+        completeSafely(slot.emitter());
       }
     }
   }
@@ -167,16 +224,35 @@ public class PostStreamService {
     }
   }
 
-  private List<SseEmitter> snapshot() {
+  private List<EmitterSlot> snapshot() {
     synchronized (lock) {
       return new ArrayList<>(emitters);
     }
   }
 
-  private void remove(SseEmitter emitter) {
-    synchronized (lock) {
-      emitters.remove(emitter);
+  private void remove(EmitterSlot slot) {
+    if (!slot.removed().compareAndSet(false, true)) {
+      return;
     }
+    synchronized (lock) {
+      emitters.remove(slot);
+      if (slot.clientKey() != null) {
+        List<EmitterSlot> clientSlots = emittersByClient.get(slot.clientKey());
+        if (clientSlots != null) {
+          clientSlots.remove(slot);
+          if (clientSlots.isEmpty()) {
+            emittersByClient.remove(slot.clientKey());
+          }
+        }
+      }
+    }
+  }
+
+  private static String normalizeClientKey(String clientKey) {
+    if (clientKey == null || clientKey.isBlank()) {
+      return UNKNOWN_CLIENT_KEY;
+    }
+    return clientKey.trim();
   }
 
   private static void completeSafely(SseEmitter emitter) {
@@ -186,4 +262,18 @@ public class PostStreamService {
       // Emitter already completed or closed by the servlet container.
     }
   }
+
+  /** Distinct subscription outcomes for the public Void feed SSE stream. */
+  public sealed interface SubscribeResult
+      permits SubscribeResult.Subscribed,
+          SubscribeResult.ClientLimitReached,
+          SubscribeResult.GlobalLimitReached {
+    record Subscribed(SseEmitter emitter) implements SubscribeResult {}
+
+    record ClientLimitReached() implements SubscribeResult {}
+
+    record GlobalLimitReached() implements SubscribeResult {}
+  }
+
+  private record EmitterSlot(String clientKey, SseEmitter emitter, AtomicBoolean removed) {}
 }
