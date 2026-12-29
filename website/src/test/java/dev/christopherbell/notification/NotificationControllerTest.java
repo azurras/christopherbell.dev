@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import dev.christopherbell.configuration.security.ControllerSliceSecurityTestConfig;
 import dev.christopherbell.libs.api.APIVersion;
 import dev.christopherbell.libs.api.controller.ControllerExceptionHandler;
-import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.notification.inbox.NotificationInboxService;
 import dev.christopherbell.notification.inbox.NotificationPage;
 import dev.christopherbell.notification.inbox.NotificationReadResult;
@@ -193,13 +192,9 @@ class NotificationControllerTest {
   }
 
   @Test
-  @DisplayName("Update notification preferences: missing field -> 400")
+  @DisplayName("Update notification preferences: missing field -> 400 before service")
   @WithMockUser(authorities = {"USER"})
   void updateNotificationPreferences_whenFieldMissing_returnsBadRequest() throws Exception {
-    when(notificationPreferenceService.updateMyPreferences(
-        new NotificationPreferenceUpdateRequest(false, true, null, true, false)))
-        .thenThrow(new InvalidRequestException("All notification preference fields are required."));
-
     mockMvc.perform(put("/api/notifications" + APIVersion.V20250914 + "/preferences")
             .with(csrf())
             .contentType("application/json")
@@ -211,7 +206,10 @@ class NotificationControllerTest {
                   "wflSessions": false
                 }
                 """))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verifyNoInteractions(notificationPreferenceService);
   }
 
   private NotificationDetail detail(String id) {

@@ -25,6 +25,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -251,6 +253,43 @@ class CanesBoxTrackerControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.payload.weekStartDate").value("2026-06-01"))
         .andExpect(jsonPath("$.payload.averagePrice").value(13.24));
+  }
+
+  @Test
+  @WithMockUser
+  void adminManualPriceRejectsInvalidPayloadBeforeService() throws Exception {
+    when(permissionService.hasAuthority("ADMIN")).thenReturn(true);
+
+    mockMvc.perform(post("/api/canes-box-tracker/2026-06-04/manual-prices")
+            .with(csrf())
+            .contentType("application/json")
+            .content("""
+                {
+                  "metroName": "",
+                  "price": -1.00,
+                  "sourceUrl": ""
+                }
+                """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verify(service, never()).recordManualVerifiedPrice(any(), any(), any(), any());
+  }
+
+  @Test
+  @WithMockUser
+  void adminApproveRejectsOversizedNoteBeforeService() throws Exception {
+    when(permissionService.hasAuthority("ADMIN")).thenReturn(true);
+    var note = "n".repeat(501);
+
+    mockMvc.perform(post("/api/canes-box-tracker/2026-06-04/2026-06-01/metros/Dallas-Fort Worth/approve")
+            .with(csrf())
+            .contentType("application/json")
+            .content("{\"note\":\"" + note + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verify(service, never()).approveMetroPrice(any(), any(), any());
   }
 
   private CanesBoxWeeklyPriceDetail detail(String weekStartDate) {

@@ -12,6 +12,7 @@ import dev.christopherbell.notification.model.NotificationDetail;
 import dev.christopherbell.notification.model.NotificationPreferenceDetail;
 import dev.christopherbell.notification.model.NotificationPreferenceUpdateRequest;
 import dev.christopherbell.notification.preference.NotificationPreferenceService;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -101,7 +102,7 @@ public class NotificationController {
   )
   @PreAuthorize("@permissionService.hasAuthority('USER')")
   public ResponseEntity<Response<NotificationPreferenceDetail>> updateNotificationPreferences(
-      @RequestBody NotificationPreferenceUpdateRequest preferenceUpdate
+      @Valid @RequestBody NotificationPreferenceUpdateRequest preferenceUpdate
   ) throws InvalidRequestException {
     return new ResponseEntity<>(
         Response.<NotificationPreferenceDetail>builder()
