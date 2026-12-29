@@ -82,7 +82,7 @@ BeforeAll {
 
     function Get-TestVerdict {
         Get-ProductionWatchVerdict -Repository $script:repository -SiteUrl 'https://www.christopherbell.dev' `
-            -Token 'test-token' -DeployLagThresholdMinutes 45 -ProbeAttempts 3 -ProbeRetryDelaySeconds 10 -Now $script:now
+            -Token 'test-token' -DeployLagThresholdMinutes 20 -ProbeAttempts 3 -ProbeRetryDelaySeconds 10 -Now $script:now
     }
 
     function Get-FailedCheckNames {
@@ -179,8 +179,31 @@ Describe 'Production Watch verdict' {
             Should -Be 'main b126b64 passed CI 50 minutes ago but a9d2058 is still live.'
     }
 
+    It 'defaults DeployLagThresholdMinutes to 20 minutes' {
+        $scriptPath = Join-Path $PSScriptRoot '..\Test-ProductionSite.ps1'
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors)
+
+        $errors | Should -BeNullOrEmpty
+        $thresholdParam = $ast.ParamBlock.Parameters |
+            Where-Object { $_.Name.VariablePath.UserPath -eq 'DeployLagThresholdMinutes' }
+        $thresholdParam.DefaultValue.Value | Should -Be 20
+    }
+
+    It 'passes at exactly 20 minutes of deploy lag and fails at 21 minutes' {
+        Set-GitHubState -MainCommit $script:newerCommit -CiUpdatedAt '2026-10-05T14:40:00Z'
+        (Get-TestVerdict).Healthy | Should -BeTrue
+
+        Set-GitHubState -MainCommit $script:newerCommit -CiUpdatedAt '2026-10-05T14:39:00Z'
+        $verdict = Get-TestVerdict
+        Get-FailedCheckNames $verdict | Should -Be @('Deployment lag')
+        ($verdict.Checks | Where-Object Name -eq 'Deployment lag').Detail |
+            Should -Be 'main b126b64 passed CI 21 minutes ago but a9d2058 is still live.'
+    }
+
     It 'tolerates a newer main within the deploy window or before CI passes' {
-        Set-GitHubState -MainCommit $script:newerCommit -CiUpdatedAt '2026-10-05T14:30:00Z'
+        Set-GitHubState -MainCommit $script:newerCommit -CiUpdatedAt '2026-10-05T14:40:00Z'
         (Get-TestVerdict).Healthy | Should -BeTrue
 
         Set-GitHubState -MainCommit $script:newerCommit -CiConclusion 'failure' -CiUpdatedAt '2026-10-05T10:00:00Z'

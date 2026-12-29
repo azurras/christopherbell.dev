@@ -353,6 +353,30 @@
     overflow-wrap: anywhere;
 }
 
+.profile-sessions-copy {
+    color: var(--cb-ink-secondary);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    margin: 0;
+}
+
+.profile-sessions-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.profile-sessions-status {
+    color: var(--cb-ink-secondary);
+    font-size: 0.86rem;
+    margin: 0;
+}
+
+.profile-sessions-status.is-error {
+    color: var(--cb-danger, #b42318);
+}
+
 .profile-empty-state {
     box-shadow: none;
 }

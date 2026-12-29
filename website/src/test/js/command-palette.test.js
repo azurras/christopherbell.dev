@@ -20,6 +20,14 @@ test('filterStaticCommands hides auth-only items when signed out and matches que
   assert.deepEqual(light.map(item => item.id), ['theme-light']);
 });
 
+test('the palette offers only the Void feed for discovery in both sign-in states', () => {
+  for (const isSignedIn of [false, true]) {
+    const commands = filterStaticCommands(STATIC_COMMANDS, 'void', { isSignedIn });
+    assert.deepEqual(commands.map(command => command.href), ['/void']);
+    assert.deepEqual(filterStaticCommands(STATIC_COMMANDS, 'explore', { isSignedIn }), []);
+  }
+});
+
 test('buildLiveSearchItems adds quick DM only when signed in and encodes URL segments', () => {
   const payload = {
     people: [{ username: 'alice smith' }],
@@ -28,6 +36,7 @@ test('buildLiveSearchItems adds quick DM only when signed in and encodes URL seg
   };
   const anonItems = buildLiveSearchItems(payload, { isSignedIn: false });
   assert.equal(anonItems.some(item => item.id.startsWith('dm-')), false);
+  assert.equal(anonItems.find(item => item.id === 'topic-music').href, '/void/topic/music');
   assert.equal(anonItems.find(item => item.id === 'post-p/1').href, '/p/p%2F1');
 
   const authedItems = buildLiveSearchItems(payload, { isSignedIn: true });

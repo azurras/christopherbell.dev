@@ -141,21 +141,24 @@ public class ViewControllerTest {
   }
 
   @Test
-  @DisplayName("Void Explore renders only permanent discovery panels without caching")
-  public void getVoidExplorePage_rendersDiscoveryShellWithoutCaching() throws Exception {
+  @DisplayName("Explore bookmarks redirect permanently to Void without unrelated parameters")
+  public void retiredExploreRedirectsToVoid() throws Exception {
     mockMvc.perform(get("/void/explore"))
-        .andExpect(status().isOk())
-        .andExpect(header().string("Cache-Control", containsString("no-store")))
-        .andExpect(content().string(containsString(">Explore</h1>")))
-        .andExpect(content().string(not(containsString("Explore the signal"))))
-        .andExpect(content().string(not(containsString("Public signal map"))))
-        .andExpect(content().string(containsString("data-discovery-section=\"new\"")))
-        .andExpect(content().string(containsString("data-discovery-section=\"topics\"")))
-        .andExpect(content().string(containsString("data-discovery-section=\"people\"")))
-        .andExpect(content().string(containsString("Find new conversations, topics, and people in the Void.")))
-        .andExpect(content().string(not(containsString("fading, and recently revived"))))
-        .andExpect(content().string(not(containsString("data-discovery-section=\"fading\""))))
-        .andExpect(content().string(not(containsString("data-discovery-section=\"revived\""))));
+        .andExpect(status().isPermanentRedirect())
+        .andExpect(header().string("Location", "/void"))
+        .andExpect(header().string("Cache-Control", containsString("no-store")));
+
+    mockMvc.perform(get("/void/explore").param("q", " ", "ignored").param("next", "//example.org"))
+        .andExpect(status().isPermanentRedirect())
+        .andExpect(header().string("Location", "/void"));
+  }
+
+  @Test
+  @DisplayName("Explore bookmarks preserve only the first search term as one encoded value")
+  public void retiredExploreEncodesQueryOnce() throws Exception {
+    mockMvc.perform(get("/void/explore").param("q", "#猫 C++ & tea", "ignored").param("page", "2"))
+        .andExpect(status().isPermanentRedirect())
+        .andExpect(header().string("Location", "/void?q=%23%E7%8C%AB+C%2B%2B+%26+tea"));
   }
 
   @Test

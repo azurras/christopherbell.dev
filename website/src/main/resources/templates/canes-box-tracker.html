@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="author" content="Christopher Bell" />
   <th:block th:replace="~{fragments/social-preview :: socialPreview(${previewTitle != null ? previewTitle : 'CB | Raising Canes Box Index'}, ${previewDescription != null ? previewDescription : 'Weekly average Box Combo prices across major Raising Canes metros.'}, ${previewUrl != null ? previewUrl : 'https://www.christopherbell.dev/canes-box-tracker'}, 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Raising Canes Box Index preview')}"></th:block>
-  <title th:text="${pageTitle != null ? pageTitle : 'Raising Canes Box Index'}">Raising Canes Box Index</title>
+  <title th:text="${pageTitle != null ? pageTitle : 'Raising Canes Box Index'}">Raising Cane's Box Index</title>
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/tools.css" th:href="@{/css/tools.css}"/>
@@ -13,25 +13,44 @@
 <body class="site-page void-shell-page quiet-page canes-box-tracker-page">
   <div id="nav"></div>
   <main class="site-main canes-box-main" role="main">
-    <section class="canes-box-shell" aria-labelledby="canesBoxTitle">
+    <section class="canes-box-shell" data-index-series="raising-canes-box-combo" aria-labelledby="canesBoxTitle">
       <div class="canes-box-container">
-        <div class="canes-box-hero-row">
-          <header class="canes-box-hero">
-            <h1 id="canesBoxTitle">Raising Canes Box Index</h1>
-            <p>Weekly Box Combo prices before tax</p>
-          </header>
-          <div class="canes-box-hero-actions">
-            <button id="canesBoxSummaryBtn" type="button" class="canes-box-share">Copy summary</button>
-            <button id="canesBoxShareBtn" type="button" class="canes-box-share">Copy link</button>
-          </div>
-        </div>
 
-        <section class="canes-box-index-grid" aria-live="polite" aria-label="Raising Canes Box Index trend">
-          <div class="canes-box-metrics">
+        <header class="canes-box-workspace-header">
+          <div class="canes-box-hero-row">
+            <div class="canes-box-hero">
+              <h1 id="canesBoxTitle">Raising Cane's Box Index</h1>
+              <p id="canesBoxFreshness" class="canes-box-freshness" aria-live="polite">
+                <span id="canesBoxLatestWeek">No weekly data</span>
+                <span aria-hidden="true">·</span>
+                <span><strong id="canesBoxVerifiedCount">-</strong> verified</span>
+                <span aria-hidden="true">·</span>
+                <span><strong id="canesBoxStoreCount">-</strong> stores</span>
+              </p>
+            </div>
+            <div class="canes-box-hero-actions">
+              <button id="canesBoxOpenZipBtn" type="button" class="btn btn-outline-secondary btn-sm" aria-haspopup="dialog" aria-controls="canesZipModal">Check ZIP</button>
+              <div class="canes-box-export-wrap">
+                <button id="canesBoxExportMenuBtn" type="button" class="btn btn-primary btn-sm" aria-haspopup="menu" aria-expanded="false" aria-controls="canesBoxExportPopover">Export</button>
+                <div id="canesBoxExportPopover" class="canes-box-export-popover" role="menu" aria-label="Export and share options" hidden>
+                  <button id="canesBoxSummaryBtn" type="button" class="canes-box-export-item" role="menuitem">Copy summary</button>
+                  <button id="canesBoxShareBtn" type="button" class="canes-box-export-item" role="menuitem">Copy link</button>
+                  <hr class="canes-box-export-sep" />
+                  <button id="canesBoxExportPngBtn" type="button" class="canes-box-export-item" role="menuitem">Download chart (PNG)</button>
+                  <button id="canesBoxExportSvgBtn" type="button" class="canes-box-export-item" role="menuitem">Download chart (SVG)</button>
+                  <hr class="canes-box-export-sep" />
+                  <button id="canesBoxExportHistCsvBtn" type="button" class="canes-box-export-item" role="menuitem">Historical CSV (all weeks)</button>
+                  <button id="canesBoxExportHistJsonBtn" type="button" class="canes-box-export-item" role="menuitem">Historical JSON</button>
+                  <p id="canesBoxExportStatus" class="canes-box-export-status" aria-live="polite"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="canes-box-metrics canes-box-hero-metrics" aria-live="polite">
             <div class="canes-box-average">
               <p>Latest average</p>
               <strong id="canesBoxLatestPrice">No data</strong>
-              <span id="canesBoxLatestWeek">-</span>
             </div>
             <div>
               <p>Year over year</p>
@@ -39,113 +58,87 @@
               <span id="canesBoxYearIndexContext">Needs priced data in the same month one year ago.</span>
             </div>
           </div>
-          <div class="canes-box-national">
-            <div class="canes-box-toolbar-controls">
-              <div class="canes-box-range-pills" role="group" aria-label="Chart time range">
-                <button type="button" class="canes-box-range-btn" data-range="3m" aria-pressed="false">3M</button>
-                <button type="button" class="canes-box-range-btn" data-range="6m" aria-pressed="false">6M</button>
-                <button type="button" class="canes-box-range-btn" data-range="1y" aria-pressed="false">1Y</button>
-                <button type="button" class="canes-box-range-btn is-active" data-range="all" aria-pressed="true">All</button>
+
+          <div class="canes-box-tabs" role="tablist" aria-label="Workspace views">
+            <button id="canesTabOverview" type="button" class="canes-box-tab is-active" role="tab" data-view="overview" aria-selected="true" aria-controls="canesPanelOverview" tabindex="0">Overview</button>
+            <button id="canesTabRegions" type="button" class="canes-box-tab" role="tab" data-view="regions" aria-selected="false" aria-controls="canesPanelRegions" tabindex="-1">Regions</button>
+            <button id="canesTabMarkets" type="button" class="canes-box-tab" role="tab" data-view="markets" aria-selected="false" aria-controls="canesPanelMarkets" tabindex="-1">Markets</button>
+            <button id="canesTabData" type="button" class="canes-box-tab" role="tab" data-view="data" aria-selected="false" aria-controls="canesPanelData" tabindex="-1">Data &amp; API</button>
+          </div>
+        </header>
+
+        <div id="canesBoxAlert" class="alert alert-danger d-none canes-box-global-alert" role="alert"></div>
+
+        <!-- View 1: Overview -->
+        <section id="canesPanelOverview" class="canes-box-tab-panel" role="tabpanel" aria-labelledby="canesTabOverview">
+          <div class="canes-box-index-grid canes-box-overview-chart-wrap">
+            <div class="canes-box-national">
+              <div class="canes-box-toolbar-controls">
+                <div class="canes-box-range-pills" role="group" aria-label="Chart time range">
+                  <button type="button" class="canes-box-range-btn" data-range="3m" aria-pressed="false">3M</button>
+                  <button type="button" class="canes-box-range-btn" data-range="6m" aria-pressed="false">6M</button>
+                  <button type="button" class="canes-box-range-btn" data-range="1y" aria-pressed="false">1Y</button>
+                  <button type="button" class="canes-box-range-btn is-active" data-range="all" aria-pressed="true">All</button>
+                </div>
+                <div class="canes-box-mode-pills" role="group" aria-label="Chart value mode">
+                  <button type="button" class="canes-box-mode-btn is-active" data-mode="usd" aria-pressed="true">$</button>
+                  <button type="button" class="canes-box-mode-btn" data-mode="pct" aria-pressed="false">% Change</button>
+                  <button type="button" id="canesBoxCpiToggle" class="canes-box-cpi-btn d-none" aria-pressed="false">vs. US Food CPI</button>
+                </div>
               </div>
-              <div class="canes-box-mode-pills" role="group" aria-label="Chart value mode">
-                <button type="button" class="canes-box-mode-btn is-active" data-mode="usd" aria-pressed="true">$</button>
-                <button type="button" class="canes-box-mode-btn" data-mode="pct" aria-pressed="false">% Change</button>
-                <button type="button" id="canesBoxCpiToggle" class="canes-box-cpi-btn d-none" aria-pressed="false">vs. US Food CPI</button>
+              <div id="canesBoxChart" class="canes-box-chart" aria-label="Weekly average Box Combo price chart"></div>
+              <div id="canesBoxChartTooltip" class="canes-box-chart-readout" aria-live="polite">Hover or focus a point on the chart for weekly details.</div>
+            </div>
+          </div>
+
+          <div id="canesBoxMarketSummary" class="canes-box-market-grid" aria-label="Market summary"></div>
+
+          <section id="canesBoxInsights" class="canes-box-panel" aria-label="Price moves and intra-metro store gaps">
+            <div class="canes-box-insights-grid">
+              <div>
+                <p class="profile-label">Recent price moves</p>
+                <div id="canesBoxMovers"></div>
+              </div>
+              <div>
+                <p class="profile-label">Biggest intra-metro gaps</p>
+                <div id="canesBoxSpreads"></div>
               </div>
             </div>
-            <div id="canesBoxAlert" class="alert alert-danger d-none mt-3" role="alert"></div>
-            <div id="canesBoxChart" class="canes-box-chart" aria-label="Weekly average Box Combo price chart"></div>
-            <div id="canesBoxChartTooltip" class="canes-box-chart-readout" aria-live="polite">Hover or focus a point on the chart for weekly details.</div>
+          </section>
+        </section>
+
+        <!-- View 2: Regions -->
+        <section id="canesPanelRegions" class="canes-box-tab-panel" role="tabpanel" aria-labelledby="canesTabRegions" hidden>
+          <div class="canes-box-regions-layout">
+            <section id="canesBoxRegionalSection" class="canes-box-region-col" aria-labelledby="canesBoxRegionalTitle">
+              <div class="canes-box-result-header">
+                <div>
+                  <h2 id="canesBoxRegionalTitle">By Region</h2>
+                </div>
+                <p class="canes-box-section-hint mb-0">Select a region to open Markets.</p>
+              </div>
+              <div id="canesBoxRegionalGrid" class="canes-box-region-grid" aria-live="polite"></div>
+            </section>
+
+            <section id="canesBoxHistogramSection" class="canes-box-histogram-col" aria-labelledby="canesBoxHistogramTitle">
+              <div class="canes-box-result-header">
+                <div>
+                  <h2 id="canesBoxHistogramTitle">Store Price Distribution</h2>
+                </div>
+                <span id="canesBoxHistogramMeta" class="canes-box-section-hint"></span>
+              </div>
+              <div id="canesBoxHistogram" class="canes-box-chart canes-box-histogram" aria-label="Distribution of verified Box Combo store prices"></div>
+              <div id="canesBoxHistogramReadout" class="canes-box-chart-readout" aria-live="polite">Hover or focus a bar for bucket details.</div>
+            </section>
           </div>
         </section>
 
-        <div class="canes-box-summary" aria-live="polite">
-          <span><strong id="canesBoxMetroCount">-</strong> metros</span>
-          <span><strong id="canesBoxVerifiedCount">-</strong> verified</span>
-          <span><strong id="canesBoxProvisionalCount">-</strong> provisional</span>
-          <span><strong id="canesBoxExcludedCount">-</strong> excluded</span>
-          <a href="#canesBoxMetroTitle">Tracked stores ↓</a>
-        </div>
-        <div id="canesBoxMarketSummary" class="canes-box-market-grid" aria-label="Market summary"></div>
-
-        <section id="canesBoxInsights" class="canes-box-panel" aria-label="Price moves and intra-metro store gaps">
-          <div class="canes-box-insights-grid">
-            <div>
-              <p class="profile-label">Recent price moves</p>
-              <div id="canesBoxMovers"></div>
-            </div>
-            <div>
-              <p class="profile-label">Biggest intra-metro gaps</p>
-              <div id="canesBoxSpreads"></div>
-            </div>
-          </div>
-        </section>
-
-        <section id="canesBoxRegionalSection" class="canes-box-panel" aria-labelledby="canesBoxRegionalTitle">
-          <div class="canes-box-result-header">
-            <div>
-              <h2 id="canesBoxRegionalTitle">By Region</h2>
-            </div>
-            <p class="canes-box-section-hint mb-0">Select a region to filter Tracked Stores.</p>
-          </div>
-          <div id="canesBoxRegionalGrid" class="canes-box-region-grid" aria-live="polite"></div>
-        </section>
-
-        <section id="canesBoxHistogramSection" class="canes-box-panel" aria-labelledby="canesBoxHistogramTitle">
-          <div class="canes-box-result-header">
-            <div>
-              <h2 id="canesBoxHistogramTitle">Store Price Distribution</h2>
-            </div>
-            <span id="canesBoxHistogramMeta" class="canes-box-section-hint"></span>
-          </div>
-          <div id="canesBoxHistogram" class="canes-box-chart canes-box-histogram" aria-label="Distribution of verified Box Combo store prices"></div>
-          <div id="canesBoxHistogramReadout" class="canes-box-chart-readout" aria-live="polite">Hover or focus a bar for bucket details.</div>
-        </section>
-
-        <section class="canes-box-panel" aria-labelledby="canesLocalCalcTitle">
-          <div class="canes-box-result-header">
-            <div>
-              <h2 id="canesLocalCalcTitle">Compare My Local Box Price</h2>
-            </div>
-          </div>
-          <div class="canes-box-calc-row">
-            <label for="canesLocalPriceInput" class="visually-hidden">Your local Box Combo price in USD</label>
-            <input id="canesLocalPriceInput" type="number" inputmode="decimal" step="0.01" min="0.01" max="100" class="form-control canes-box-calc-input" placeholder="e.g. 13.49" />
-            <button id="canesLocalPriceClear" type="button" class="btn btn-outline-secondary btn-sm">Clear</button>
-          </div>
-          <p id="canesLocalPriceResult" class="canes-box-calc-result" aria-live="polite">Enter your local pre-tax Box Combo price to compare against the latest index.</p>
-          <form id="canesZipForm" class="canes-box-zip-row" novalidate>
-            <label for="canesZipInput" class="visually-hidden">US ZIP code for live Raising Cane's prices</label>
-            <input id="canesZipInput" type="text" inputmode="numeric" maxlength="10" autocomplete="postal-code" class="form-control canes-box-zip-input" placeholder="Or check ZIP (e.g. 78701)" />
-            <button id="canesZipLookupBtn" type="submit" class="btn btn-primary btn-sm text-nowrap">Check ZIP</button>
-          </form>
-          <p id="canesZipStatus" class="canes-box-zip-status" aria-live="polite"></p>
-          <div id="canesZipStores"></div>
-        </section>
-
-        <section class="canes-box-panel" aria-labelledby="canesBoxMetroTrendTitle">
-          <div class="canes-box-result-header canes-box-trend-header">
-            <div>
-              <h2 id="canesBoxMetroTrendTitle">Metro Trend</h2>
-            </div>
-            <div class="canes-box-trend-controls">
-              <label class="canes-box-compare-label" for="canesBoxCompareSelect">
-                <span>Compare with</span>
-                <select id="canesBoxCompareSelect" class="form-select form-select-sm">
-                  <option value="">None</option>
-                </select>
-              </label>
-            </div>
-          </div>
-          <div id="canesBoxMetroTrendPanel">
-            <p class="canes-box-empty">Select a metro from the latest samples to see its weekly trend.</p>
-          </div>
-        </section>
-
-        <section class="canes-box-panel" aria-labelledby="canesBoxMetroTitle">
+        <!-- View 3: Markets -->
+        <section id="canesPanelMarkets" class="canes-box-tab-panel" role="tabpanel" aria-labelledby="canesTabMarkets" hidden>
           <div class="canes-box-result-header canes-box-table-header">
             <div>
               <h2 id="canesBoxMetroTitle">Tracked Stores</h2>
+              <p class="canes-box-section-hint mb-0">Select any metro to open the Metro Inspector.</p>
             </div>
             <div class="canes-box-table-controls">
               <div id="canesBoxActiveRegionBar" class="canes-box-active-region-bar" aria-live="polite"></div>
@@ -159,7 +152,7 @@
                 <option value="vs-avg">vs. Avg: High to low</option>
                 <option value="collected">Last collected</option>
               </select>
-              <button id="canesBoxExportCsvBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Export CSV</button>
+              <button id="canesBoxExportCsvBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Latest CSV</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -180,6 +173,184 @@
             </table>
           </div>
         </section>
+
+        <!-- View 4: Data & API -->
+        <section id="canesPanelData" class="canes-box-tab-panel" role="tabpanel" aria-labelledby="canesTabData" hidden>
+          <div class="canes-box-data-grid">
+            <section class="canes-box-data-section" aria-labelledby="canesBoxDownloadsTitle">
+              <div class="canes-box-result-header">
+                <h2 id="canesBoxDownloadsTitle">Downloads</h2>
+                <span id="canesBoxDataStatus" class="canes-box-section-hint" aria-live="polite"></span>
+              </div>
+              <ul class="canes-box-download-list">
+                <li class="canes-box-download-item">
+                  <div>
+                    <strong>Latest CSV</strong>
+                    <span class="canes-box-kpi-sub">Current weekly metro snapshot (filtered by active region/search).</span>
+                  </div>
+                  <button id="canesBoxDataLatestCsvBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Download</button>
+                </li>
+                <li class="canes-box-download-item">
+                  <div>
+                    <strong>Full Historical Weekly CSV</strong>
+                    <span class="canes-box-kpi-sub">All collected weeks with national stats, regions, and store counts (16 columns).</span>
+                  </div>
+                  <button id="canesBoxDataHistCsvBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Download</button>
+                </li>
+                <li class="canes-box-download-item">
+                  <div>
+                    <strong>Full Historical JSON Dataset</strong>
+                    <span class="canes-box-kpi-sub">Schema-versioned JSON with series metadata, summary, and weekly snapshots.</span>
+                  </div>
+                  <button id="canesBoxDataHistJsonBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Download</button>
+                </li>
+                <li class="canes-box-download-item">
+                  <div>
+                    <strong>Chart PNG (2x HiDPI)</strong>
+                    <span class="canes-box-kpi-sub">Publication-ready 2400×1350 PNG matching active range, mode, and theme.</span>
+                  </div>
+                  <button id="canesBoxDataChartPngBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Download</button>
+                </li>
+                <li class="canes-box-download-item">
+                  <div>
+                    <strong>Chart SVG</strong>
+                    <span class="canes-box-kpi-sub">Standalone 1200×675 vector graphic with embedded system fonts and attribution.</span>
+                  </div>
+                  <button id="canesBoxDataChartSvgBtn" type="button" class="btn btn-outline-secondary btn-sm text-nowrap">Download</button>
+                </li>
+              </ul>
+            </section>
+
+            <section class="canes-box-data-section" aria-labelledby="canesBoxMethodologyTitle">
+              <div class="canes-box-result-header">
+                <h2 id="canesBoxMethodologyTitle">Methodology &amp; Quality Coverage</h2>
+              </div>
+              <div class="canes-box-coverage-grid" aria-live="polite">
+                <div>
+                  <p class="profile-label">Metros</p>
+                  <strong id="canesBoxMetroCount">-</strong>
+                </div>
+                <div>
+                  <p class="profile-label">Verified</p>
+                  <strong id="canesBoxMethodologyVerified">-</strong>
+                </div>
+                <div>
+                  <p class="profile-label">Provisional</p>
+                  <strong id="canesBoxProvisionalCount">-</strong>
+                </div>
+                <div>
+                  <p class="profile-label">Excluded</p>
+                  <strong id="canesBoxExcludedCount">-</strong>
+                </div>
+                <div>
+                  <p class="profile-label">Weeks</p>
+                  <strong id="canesBoxMethodologyWeeks">-</strong>
+                </div>
+                <div>
+                  <p class="profile-label">Store samples</p>
+                  <strong id="canesBoxMethodologyStores">-</strong>
+                </div>
+              </div>
+              <p class="canes-box-methodology-note">Pre-tax Box Combo prices are collected weekly across U.S. Census regions. Year over year averages all priced weeks inside each calendar month and compares against the exact same month one year earlier.</p>
+              <dl id="canesBoxSeriesMeta" class="canes-box-meta-list"></dl>
+              <div class="canes-box-citation-box">
+                <div class="canes-box-official-curl-header">
+                  <p class="profile-label mb-0">Citation</p>
+                  <button id="canesBoxCopyCitationBtn" type="button" class="btn btn-outline-secondary btn-sm">Copy citation</button>
+                </div>
+                <pre><code id="canesBoxCitationPreview">Loading citation...</code></pre>
+              </div>
+            </section>
+          </div>
+
+          <section class="canes-box-panel canes-box-api-section" aria-labelledby="canesBoxApiTitle">
+            <div class="canes-box-result-header">
+              <h2 id="canesBoxApiTitle">Public API Explorer</h2>
+            </div>
+            <div class="canes-box-endpoint-list">
+              <div class="canes-box-endpoint-row">
+                <span class="canes-box-http-method">GET</span>
+                <code>/api/canes-box-tracker/2026-06-04/history</code>
+                <span class="canes-box-kpi-sub">Weekly snapshots and latest verified national index.</span>
+              </div>
+              <div class="canes-box-endpoint-row">
+                <span class="canes-box-http-method">GET</span>
+                <code>/api/canes-box-tracker/2026-06-04/nearby/zip/{zipCode}</code>
+                <span class="canes-box-kpi-sub">Live nearby Raising Cane's store prices for a US ZIP code.</span>
+              </div>
+            </div>
+            <div id="canesBoxApiCurlPanel"></div>
+            <details id="canesBoxApiJsonDetails" class="canes-box-curl-details">
+              <summary>Live JSON preview</summary>
+              <div class="canes-box-json-preview-wrap">
+                <p id="canesBoxApiJsonNote" class="canes-box-kpi-sub"></p>
+                <pre><code id="canesBoxApiJsonPreview">No data loaded yet.</code></pre>
+              </div>
+            </details>
+          </section>
+        </section>
+
+        <!-- Dialog 1: Metro Inspector right-hand slide-over drawer -->
+        <div id="canesMetroDrawer" class="canes-box-dialog canes-box-drawer" role="dialog" aria-modal="true" aria-labelledby="canesMetroDrawerTitle" hidden>
+          <div class="canes-box-dialog-backdrop" data-close-dialog="metro"></div>
+          <div class="canes-box-drawer-panel">
+            <div class="canes-box-dialog-header">
+              <div class="canes-box-drawer-heading">
+                <p id="canesMetroDrawerRegion" class="profile-label mb-1">Metro Trend</p>
+                <h2 id="canesMetroDrawerTitle">Metro Inspector</h2>
+                <p id="canesMetroDrawerMeta" class="canes-box-kpi-sub mb-0"></p>
+              </div>
+              <button id="canesMetroDrawerClose" type="button" class="canes-box-dialog-close" aria-label="Close Metro Inspector">&times;</button>
+            </div>
+            <div class="canes-box-drawer-toolbar">
+              <label class="canes-box-compare-label" for="canesBoxCompareSelect">
+                <span>Compare with</span>
+                <select id="canesBoxCompareSelect" class="form-select form-select-sm">
+                  <option value="">None</option>
+                </select>
+              </label>
+              <div class="canes-box-drawer-exports">
+                <button id="canesMetroExportCsvBtn" type="button" class="btn btn-outline-secondary btn-sm">CSV</button>
+                <button id="canesMetroExportPngBtn" type="button" class="btn btn-outline-secondary btn-sm">PNG</button>
+                <button id="canesMetroExportSvgBtn" type="button" class="btn btn-outline-secondary btn-sm">SVG</button>
+              </div>
+            </div>
+            <div id="canesMetroDrawerAlert" class="alert alert-danger d-none mt-2 mb-0" role="alert"></div>
+            <div id="canesBoxMetroTrendPanel" class="canes-box-drawer-body">
+              <p class="canes-box-empty">Select a metro from the latest samples to see its weekly trend.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dialog 2: Check ZIP / Local Compare modal -->
+        <div id="canesZipModal" class="canes-box-dialog canes-box-modal" role="dialog" aria-modal="true" aria-labelledby="canesLocalCalcTitle" hidden>
+          <div class="canes-box-dialog-backdrop" data-close-dialog="zip"></div>
+          <div class="canes-box-modal-panel">
+            <div class="canes-box-dialog-header">
+              <div>
+                <p class="profile-label mb-1">Local Benchmark</p>
+                <h2 id="canesLocalCalcTitle">Compare My Local Box Price</h2>
+              </div>
+              <button id="canesZipModalClose" type="button" class="canes-box-dialog-close" aria-label="Close Check ZIP dialog">&times;</button>
+            </div>
+            <div class="canes-box-modal-body">
+              <div class="canes-box-calc-row">
+                <label for="canesLocalPriceInput" class="visually-hidden">Your local Box Combo price in USD</label>
+                <input id="canesLocalPriceInput" type="number" inputmode="decimal" step="0.01" min="0.01" max="100" class="form-control canes-box-calc-input" placeholder="e.g. 13.49" />
+                <button id="canesLocalPriceClear" type="button" class="btn btn-outline-secondary btn-sm">Clear</button>
+              </div>
+              <p id="canesLocalPriceResult" class="canes-box-calc-result" aria-live="polite">Enter your local pre-tax Box Combo price to compare against the latest index.</p>
+              <form id="canesZipForm" class="canes-box-zip-row" novalidate>
+                <label for="canesZipInput" class="visually-hidden">US ZIP code for live Raising Cane's prices</label>
+                <input id="canesZipInput" type="text" inputmode="numeric" maxlength="10" autocomplete="postal-code" class="form-control canes-box-zip-input" placeholder="Or check ZIP (e.g. 78701)" />
+                <button id="canesZipLookupBtn" type="submit" class="btn btn-primary btn-sm text-nowrap">Check ZIP</button>
+              </form>
+              <p id="canesZipStatus" class="canes-box-zip-status" aria-live="polite"></p>
+              <div id="canesZipStores"></div>
+            </div>
+          </div>
+        </div>
+
       </div>
     </section>
   </main>

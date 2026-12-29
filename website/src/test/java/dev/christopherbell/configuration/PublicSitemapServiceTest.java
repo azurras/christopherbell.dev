@@ -41,7 +41,7 @@ class PublicSitemapServiceTest {
   @BeforeEach
   void setUp() {
     service = new PublicSitemapService(
-        accounts, posts, restaurants, Clock.fixed(now, ZoneOffset.UTC), 10);
+        accounts, posts, restaurants, Clock.fixed(now, ZoneOffset.UTC), 9);
     when(accounts.countByStatus(AccountStatus.ACTIVE)).thenReturn(2L);
     lenient().when(posts.count()).thenReturn(1L);
     when(restaurants.count()).thenReturn(1L);
@@ -81,7 +81,7 @@ class PublicSitemapServiceTest {
         .contains("https://www.christopherbell.dev/canes-box-tracker")
         .contains("https://www.christopherbell.dev/survive")
         .contains("https://www.christopherbell.dev/void")
-        .contains("https://www.christopherbell.dev/void/explore")
+        .doesNotContain("https://www.christopherbell.dev/void/explore")
         .doesNotContain("https://www.christopherbell.dev/blog")
         .doesNotContain("https://www.christopherbell.dev/photos")
         .doesNotContain("https://www.christopherbell.dev/site-monitor")
