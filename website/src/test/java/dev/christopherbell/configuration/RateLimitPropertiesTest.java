@@ -45,6 +45,48 @@ class RateLimitPropertiesTest {
   }
 
   @Test
+  void configuresTighterUnauthenticatedRulesBeforeApiMutationsAndDefault() {
+    var properties = new RateLimitProperties();
+    var rules = properties.getRules();
+    assertThat(properties.isRuleNamesUnique()).isTrue();
+
+    assertRule(rules, "auth-mutations", 20, Duration.ofMinutes(1), List.of("POST"));
+    assertRule(rules, "canes-zip-lookup", 20, Duration.ofMinutes(1), List.of("GET"));
+    assertRule(rules, "survive-movement", 250, Duration.ofSeconds(5), List.of("POST"));
+    assertRule(rules, "survive-join", 20, Duration.ofMinutes(1), List.of("POST"));
+    assertRule(rules, "sse-streams", 30, Duration.ofMinutes(1), List.of("GET"));
+    assertRule(rules, "wfl-public-lookups", 60, Duration.ofMinutes(1), List.of("GET"));
+    assertRule(rules, "api-mutations", 300, Duration.ofMinutes(1),
+        List.of("POST", "PUT", "PATCH", "DELETE"));
+    assertRule(rules, "public-api-reads", 300, Duration.ofMinutes(1), List.of("GET"));
+    assertRule(rules, "static-assets", 10_000, Duration.ofMinutes(1), List.of("GET"));
+    assertRule(rules, "default", 10_000, Duration.ofMinutes(1), List.of());
+
+    var names = rules.stream().map(RateLimitProperties.Rule::getName).toList();
+    assertThat(names.indexOf("survive-join")).isLessThan(names.indexOf("api-mutations"));
+    assertThat(names.indexOf("sse-streams")).isLessThan(names.indexOf("public-api-reads"));
+    assertThat(names.indexOf("wfl-public-lookups")).isLessThan(names.indexOf("public-api-reads"));
+    assertThat(names.indexOf("canes-zip-lookup")).isLessThan(names.indexOf("public-api-reads"));
+    assertThat(names.indexOf("public-api-reads")).isLessThan(names.indexOf("static-assets"));
+    assertThat(names.indexOf("static-assets")).isLessThan(names.indexOf("default"));
+  }
+
+  private static void assertRule(
+      List<RateLimitProperties.Rule> rules,
+      String name,
+      long capacity,
+      Duration window,
+      List<String> methods) {
+    var rule = rules.stream()
+        .filter(candidate -> name.equals(candidate.getName()))
+        .findFirst()
+        .orElseThrow();
+    assertThat(rule.getCapacity()).isEqualTo(capacity);
+    assertThat(rule.getWindow()).isEqualTo(window);
+    assertThat(rule.getMethods()).containsExactlyElementsOf(methods);
+  }
+
+  @Test
   void rejectsDuplicateRuleNamesAtTheConfigurationBoundary() {
     var properties = new RateLimitProperties();
     properties.setRules(List.of(

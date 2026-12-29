@@ -120,6 +120,72 @@ class ProductionSettingsApplicationContextInitializerTest {
   }
 
   @Test
+  void productionRejectsLocalDevelopmentJwtSecret() {
+    var localDefault = validProductionContext(Map.of(
+        "APP_JWT_SECRET", "local-development-jwt-secret-change-me-at-least-32-bytes"));
+    assertThatThrownBy(() -> initializer.initialize(localDefault))
+        .hasMessageContaining("APP_JWT_SECRET")
+        .hasMessageNotContaining("local-development-jwt-secret");
+
+    var variant = validProductionContext(Map.of(
+        "APP_JWT_SECRET", "my-local-development-override-secret-longer-than-32"));
+    assertThatThrownBy(() -> initializer.initialize(variant))
+        .hasMessageContaining("APP_JWT_SECRET")
+        .hasMessageNotContaining("my-local-development");
+  }
+
+  @Test
+  void productionRejectsInsecureBrowserSecurityOverridesWithoutLeakingValues() {
+    var insecureCookies = validProductionContext(Map.of(
+        "app.browser-security.authentication-cookie-secure", "false"));
+    assertThatThrownBy(() -> initializer.initialize(insecureCookies))
+        .hasMessageContaining("app.browser-security.authentication-cookie-secure");
+
+    var disabledHsts = validProductionContext(Map.of(
+        "app.browser-security.hsts-enabled", "false"));
+    assertThatThrownBy(() -> initializer.initialize(disabledHsts))
+        .hasMessageContaining("app.browser-security.hsts-enabled");
+
+    var httpBaseUrl = validProductionContext(Map.of(
+        "app.browser-security.public-base-url", "http://insecure.internal:8080"));
+    assertThatThrownBy(() -> initializer.initialize(httpBaseUrl))
+        .hasMessageContaining("app.browser-security.public-base-url")
+        .hasMessageNotContaining("insecure.internal");
+
+    var envBaseUrl = validProductionContext(Map.of(
+        "APP_PUBLIC_BASE_URL", "http://env-insecure.internal:8080"));
+    assertThatThrownBy(() -> initializer.initialize(envBaseUrl))
+        .hasMessageContaining("app.browser-security.public-base-url")
+        .hasMessageNotContaining("env-insecure.internal");
+  }
+
+  @Test
+  void productionRejectsWildcardTrustedProxyCidrsAndAcceptsLoopback() {
+    for (var wildcard : new String[] {
+        "0.0.0.0/0", "::/0", "0:0:0:0:0:0:0:0/0", "127.0.0.1/32, ::0/0"}) {
+      var context = validProductionContext(Map.of("client-ip.trusted-proxies", wildcard));
+      assertThatThrownBy(() -> initializer.initialize(context))
+          .hasMessageContaining("client-ip.trusted-proxies")
+          .hasMessageNotContaining(wildcard);
+    }
+
+    var envWildcard = validProductionContext(Map.of("CLIENT_IP_TRUSTED_PROXIES", "0.0.0.0/0"));
+    assertThatThrownBy(() -> initializer.initialize(envWildcard))
+        .hasMessageContaining("client-ip.trusted-proxies");
+
+    var indexedWildcard = validProductionContext(Map.of("client-ip.trusted-proxies[0]", "::/0"));
+    assertThatThrownBy(() -> initializer.initialize(indexedWildcard))
+        .hasMessageContaining("client-ip.trusted-proxies");
+
+    var safe = validProductionContext(Map.of(
+        "app.browser-security.authentication-cookie-secure", "true",
+        "app.browser-security.hsts-enabled", "true",
+        "app.browser-security.public-base-url", "https://www.christopherbell.dev",
+        "client-ip.trusted-proxies", "127.0.0.1/32,::1/128,0.0.0.0/99999999999"));
+    assertThatCode(() -> initializer.initialize(safe)).doesNotThrowAnyException();
+  }
+
+  @Test
   void productionRequiresMongoSettings() {
     var missing = context("prod", Map.of(
         "APP_JWT_SECRET", VALID_JWT,

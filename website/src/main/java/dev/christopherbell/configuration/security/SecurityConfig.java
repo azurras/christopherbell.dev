@@ -16,6 +16,7 @@ import dev.christopherbell.configuration.security.browser.BrowserSessionService;
 import dev.christopherbell.configuration.security.browser.InteractiveBrowserRequest;
 import dev.christopherbell.libs.api.APIVersion;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -55,12 +56,15 @@ import tools.jackson.databind.ObjectMapper;
     RequestSizeProperties.class})
 public class SecurityConfig {
 
+  public static final String CLIENT_IP_REQUEST_ATTRIBUTE = "dev.christopherbell.clientIp";
   private static final String CONTENT_SECURITY_POLICY = String.join("; ",
       "default-src 'self'",
       "base-uri 'self'",
       "object-src 'none'",
       "script-src 'self' https://static.cloudflareinsights.com",
       "style-src 'self' 'unsafe-inline'",
+      "style-src-elem 'self'",
+      "style-src-attr 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' data: blob: https:",
       "connect-src 'self'",
@@ -74,7 +78,8 @@ public class SecurityConfig {
       "camera=(), geolocation=(), microphone=(), payment=(), usb=()";
 
   private static final String[] PUBLIC_URLS = {
-      "/",
+      "GET:/",
+      "HEAD:/",
       "GET:/robots.txt",
       "GET:/survive",
       "GET:/survive/",
@@ -94,17 +99,17 @@ public class SecurityConfig {
       "GET:/actuator/health/readiness",
       // Build identity only; application.yml disables every host and runtime info contributor.
       "GET:/actuator/info",
-      "/api/accounts" + APIVersion.V20241215 + "/login",
-      "/api/accounts" + APIVersion.V20241215 + "/logout",
-      "/api/accounts" + APIVersion.V20241215 + "/create",
-      "/api/accounts" + APIVersion.V20241215 + "/password-reset/request",
-      "/api/accounts" + APIVersion.V20241215 + "/password-reset/confirm",
+      "POST:/api/accounts" + APIVersion.V20241215 + "/login",
+      "POST:/api/accounts" + APIVersion.V20241215 + "/logout",
+      "POST:/api/accounts" + APIVersion.V20241215 + "/create",
+      "POST:/api/accounts" + APIVersion.V20241215 + "/password-reset/request",
+      "POST:/api/accounts" + APIVersion.V20241215 + "/password-reset/confirm",
       "GET:/api/accounts" + APIVersion.V20250914 + "/profile/**",
       "/favicon.ico",
       "GET:/manifest.webmanifest",
-      "/profile",
-      "/canes-box-tracker",
-      "/canes-box-tracker/**",
+      "GET:/profile",
+      "GET:/canes-box-tracker",
+      "GET:/canes-box-tracker/**",
       // Public read-only post APIs (method-scoped)
       "GET:/api/canes-box-tracker" + APIVersion.V20260604 + "/history",
       "GET:/api/canes-box-tracker" + APIVersion.V20260604 + "/nearby/zip/**",
@@ -122,8 +127,8 @@ public class SecurityConfig {
       "GET:/api/posts" + APIVersion.V20260728 + "/discovery/**",
       "GET:/api/posts" + APIVersion.V20250914 + "/*/thread",
       "GET:/api/posts" + APIVersion.V20260729 + "/stream",
-      "/u/**",
-      "/p/**",
+      "GET:/u/**",
+      "GET:/p/**",
       "/css/**",
       "/images/**",
       "/js/**",
@@ -134,21 +139,21 @@ public class SecurityConfig {
       "GET:/{assetVersion}/js/**",
       "GET:/{assetVersion}/vendor/**",
       "GET:/{assetVersion}/favicon.ico",
-      "/login",
-      "/forgot-password",
-      "/reset-password",
-      "/messages",
-      "/notifications",
-      "/report",
-      "/signup",
-      "/void",
-      "/void/**",
-      "/back-office",
-      "/wfl",
-      "/wfl/favorites",
-      "/wfl/top-liked",
-      "/wfl/top-rated",
-      "/wfl/restaurants/**"
+      "GET:/login",
+      "GET:/forgot-password",
+      "GET:/reset-password",
+      "GET:/messages",
+      "GET:/notifications",
+      "GET:/report",
+      "GET:/signup",
+      "GET:/void",
+      "GET:/void/**",
+      "GET:/back-office",
+      "GET:/wfl",
+      "GET:/wfl/favorites",
+      "GET:/wfl/top-liked",
+      "GET:/wfl/top-rated",
+      "GET:/wfl/restaurants/**"
   };
 
   /**
@@ -160,9 +165,17 @@ public class SecurityConfig {
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http,
       BrowserSecurityProperties browserSecurityProperties,
+      ClientIpResolver clientIpResolver,
       RateLimitFilter rateLimitFilter,
       JwtAuthenticationFilter jwtAuthenticationFilter,
       RequestSizeLimitFilter requestSizeLimitFilter) throws Exception {
+    Filter clientIpAttributeFilter = (servletRequest, servletResponse, chain) -> {
+      if (servletRequest instanceof HttpServletRequest httpRequest) {
+        httpRequest.setAttribute(
+            CLIENT_IP_REQUEST_ATTRIBUTE, clientIpResolver.resolveClientIp(httpRequest));
+      }
+      chain.doFilter(servletRequest, servletResponse);
+    };
     return http
         .csrf(csrf -> csrf
             .spa()
@@ -179,6 +192,9 @@ public class SecurityConfig {
               .includeSubDomains(true)
               .maxAgeInSeconds(HSTS_MAX_AGE_SECONDS));
           headers.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY));
+          headers.addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Opener-Policy", "same-origin"));
+          headers.addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Resource-Policy", "same-origin"));
+          headers.addHeaderWriter(new StaticHeadersWriter("X-Permitted-Cross-Domain-Policies", "none"));
           headers.referrerPolicy(referrer -> referrer
               .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN));
         })
@@ -193,6 +209,7 @@ public class SecurityConfig {
         // Add rate limiting and JWT authentication filters
         .addFilterBefore(jwtAuthenticationFilter, AuthorizationFilter.class)
         .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
+        .addFilterBefore(clientIpAttributeFilter, RateLimitFilter.class)
         .addFilterBefore(requestSizeLimitFilter, RateLimitFilter.class)
 
         // Build the SecurityFilterChain
@@ -265,7 +282,8 @@ public class SecurityConfig {
       BrowserSecurityProperties browserSecurityProperties) {
     var csrfTokenCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
     csrfTokenCookies.setCookieCustomizer(cookie -> cookie
-        .secure(browserSecurityProperties.authenticationCookieSecure()));
+        .secure(browserSecurityProperties.authenticationCookieSecure())
+        .sameSite("Lax"));
     return csrfTokenCookies;
   }
 

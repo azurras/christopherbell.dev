@@ -288,6 +288,51 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchersScopeRootAuthApisAndHtmlPagesByMethod() throws Exception {
+    var matchers = publicMatchers();
+    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", "/"))));
+    assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("HEAD", "/"))));
+    assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", "/"))));
+
+    for (var path : List.of(
+        "/api/accounts/2024-12-15/login",
+        "/api/accounts/2024-12-15/logout",
+        "/api/accounts/2024-12-15/create",
+        "/api/accounts/2024-12-15/password-reset/request",
+        "/api/accounts/2024-12-15/password-reset/confirm")) {
+      assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("DELETE", path))), path);
+    }
+
+    for (var path : List.of(
+        "/login",
+        "/signup",
+        "/forgot-password",
+        "/reset-password",
+        "/void",
+        "/void/explore",
+        "/back-office",
+        "/canes-box-tracker",
+        "/canes-box-tracker/ny",
+        "/wfl",
+        "/wfl/favorites",
+        "/wfl/top-liked",
+        "/wfl/top-rated",
+        "/wfl/restaurants/r1",
+        "/profile",
+        "/messages",
+        "/notifications",
+        "/report",
+        "/u/alice",
+        "/p/123")) {
+      assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("DELETE", path))), path);
+    }
+  }
+
+  @Test
   void publicMatchers_whenVoidBookmarksRequested_requiresAuthentication() throws Exception {
     assertFalse(publicMatchers().stream().anyMatch(
         matcher -> matcher.matches(request("GET", "/api/posts/2026-07-29/bookmarks"))));
