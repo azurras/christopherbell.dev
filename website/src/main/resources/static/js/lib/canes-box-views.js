@@ -130,7 +130,8 @@ export function canesBoxOfficialApiCurl(row) {
   ].join('\n');
 }
 
-function canesBoxOfficialCurlMarkup(row) {
+/** Build collapsible official API verification curl markup for one tracked store. */
+export function canesBoxOfficialCurlMarkup(row) {
   const curl = canesBoxOfficialApiCurl(row);
   if (!curl) {
     return '';
@@ -366,7 +367,7 @@ export function canesBoxActiveRegionMarkup(selectedRegion) {
   }
   return `
     <span class="canes-box-filter-pill">
-      Region: <strong>${sanitize(region)}</strong>
+      <span>Region: <strong>${sanitize(region)}</strong></span>
       <button type="button" class="canes-box-filter-clear" data-clear-region="true" aria-label="Clear region filter">Clear</button>
     </span>`;
 }
