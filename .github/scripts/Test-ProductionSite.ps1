@@ -3,7 +3,7 @@
 Checks christopherbell.dev from outside its host and keeps one GitHub alert issue in step with the result.
 
 .DESCRIPTION
-Probes the public readiness, home, blog and build-info routes with bounded retries, reads the
+Probes the public readiness, home, Void and build-info routes with bounded retries, reads the
 latest Production deployment status, and compares the live commit with main's CI-green head. An
 unhealthy verdict opens or comments on the single open `production-alert` issue; a healthy
 verdict closes it. Dot-source the script to load its functions without running the watch.
@@ -13,7 +13,7 @@ param(
     [string]$Repository,
     [string]$SiteUrl = 'https://www.christopherbell.dev',
     [string]$RunUrl,
-    [ValidateRange(1, 1440)][int]$DeployLagThresholdMinutes = 45,
+    [ValidateRange(1, 1440)][int]$DeployLagThresholdMinutes = 20,
     [ValidateRange(1, 5)][int]$ProbeAttempts = 3,
     [ValidateRange(0, 60)][int]$ProbeRetryDelaySeconds = 10
 )
