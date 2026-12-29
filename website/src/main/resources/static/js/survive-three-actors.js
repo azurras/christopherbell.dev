@@ -3,9 +3,9 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { actionPose, combatStance, hitRecoil } from './survive-action-pose.js';
 import { groundHeight } from './survive-world-art.js';
+import { resolveSurviveAssetBase } from './survive-world-materials.js';
 import { enemyFacing, fishingFloat, fishingHeading } from './survive-world-model.js';
 
-const RONFAURE_BASE = '/images/survive/ronfaure';
 const RAIDER_TINT = 0xd67e70;
 const KEEPER_TINT = 0xf4eed0;
 
@@ -182,7 +182,7 @@ function buildAmbientMotes(glowTex) {
   return { points, geom, mat, seeds };
 }
 
-function createSharedActorMaterials(documentRoot) {
+function createSharedActorMaterials(documentRoot, ronfaureBase) {
   const textures = [];
   const materials = [];
   const trackMat = mat => { materials.push(mat); return mat; };
@@ -199,18 +199,18 @@ function createSharedActorMaterials(documentRoot) {
     return tex;
   };
 
-  const armorMap = loadTex(`${RONFAURE_BASE}/armor-diffuse.jpg`, true);
-  const armorNorm = loadTex(`${RONFAURE_BASE}/armor-normal.png`, false);
-  const faceMap = loadTex(`${RONFAURE_BASE}/face-diffuse.png`, true, true);
-  const boarMap = loadTex(`${RONFAURE_BASE}/boar-diffuse.jpg`, true);
-  const boarNorm = loadTex(`${RONFAURE_BASE}/boar-normal.png`, false);
-  const wolfMap = loadTex(`${RONFAURE_BASE}/wolf-diffuse.jpg`, true);
-  const wolfNorm = loadTex(`${RONFAURE_BASE}/wolf-normal.png`, false);
-  const bearMap = loadTex(`${RONFAURE_BASE}/bear-diffuse.jpg`, true);
-  const bearNorm = loadTex(`${RONFAURE_BASE}/bear-normal.png`, false);
-  const timberMap = loadTex(`${RONFAURE_BASE}/timber-diffuse.jpg`, true);
-  const timberNorm = loadTex(`${RONFAURE_BASE}/timber-normal.png`, false);
-  const barkMap = loadTex(`${RONFAURE_BASE}/bark-diffuse.jpg`, true);
+  const armorMap = loadTex(`${ronfaureBase}/armor-diffuse.jpg`, true);
+  const armorNorm = loadTex(`${ronfaureBase}/armor-normal.png`, false);
+  const faceMap = loadTex(`${ronfaureBase}/face-diffuse.png`, true, true);
+  const boarMap = loadTex(`${ronfaureBase}/boar-diffuse.jpg`, true);
+  const boarNorm = loadTex(`${ronfaureBase}/boar-normal.png`, false);
+  const wolfMap = loadTex(`${ronfaureBase}/wolf-diffuse.jpg`, true);
+  const wolfNorm = loadTex(`${ronfaureBase}/wolf-normal.png`, false);
+  const bearMap = loadTex(`${ronfaureBase}/bear-diffuse.jpg`, true);
+  const bearNorm = loadTex(`${ronfaureBase}/bear-normal.png`, false);
+  const timberMap = loadTex(`${ronfaureBase}/timber-diffuse.jpg`, true);
+  const timberNorm = loadTex(`${ronfaureBase}/timber-normal.png`, false);
+  const barkMap = loadTex(`${ronfaureBase}/bark-diffuse.jpg`, true);
 
   const base = {
     mat_armor: trackMat(new THREE.MeshStandardMaterial({
@@ -400,7 +400,8 @@ export function createThreeActors(documentRoot, glowTex) {
   const actorPool = new Map();
   const templates = {};
   const sharedGeometries = [];
-  const matLib = createSharedActorMaterials(documentRoot);
+  const ronfaureBase = `${resolveSurviveAssetBase(documentRoot)}/ronfaure`;
+  const matLib = createSharedActorMaterials(documentRoot, ronfaureBase);
   let disposed = false;
   let lastShelters = -1;
   let lastBoats = -1;
@@ -409,7 +410,7 @@ export function createThreeActors(documentRoot, glowTex) {
   const gltfLoader = new GLTFLoader();
   const loadGlbTemplate = (key, filename) => {
     if (typeof fetch !== 'function') return;
-    fetch(`${RONFAURE_BASE}/${filename}`, { signal: abortController.signal })
+    fetch(`${ronfaureBase}/${filename}`, { signal: abortController.signal })
       .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then(buf => {
         if (disposed) return;

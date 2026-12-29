@@ -1,5 +1,55 @@
+const DEFAULT_SURVIVE_ASSET_BASE = '/images/survive';
+const VERSION_SEGMENT_PATTERN = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const SURVIVE_PREFIX_PATTERN = /^\/([^/?#\\]+)\/images\/survive$/;
+const SURVIVE_SAMPLE_PATTERN = /^\/([^/?#\\]+)\/images\/survive\/[^?#\\]+$/;
+const SURVIVE_STYLESHEET_PATTERN = /^\/([^/?#\\]+)\/css\/survive\.css$/;
+
+function validatedSurviveAssetBase(versionSegment) {
+  return VERSION_SEGMENT_PATTERN.test(versionSegment)
+    ? `/${versionSegment}${DEFAULT_SURVIVE_ASSET_BASE}`
+    : null;
+}
+
+/** Resolve `/<version>/images/survive` from Spring-rendered DOM metadata, or `/images/survive` safely. */
+export function resolveSurviveAssetBase(documentRoot) {
+  const configured = documentRoot?.body?.dataset?.assetPrefix?.trim();
+  if (configured) {
+    const normalized = configured.endsWith('/') ? configured.slice(0, -1) : configured;
+    if (normalized === DEFAULT_SURVIVE_ASSET_BASE) {
+      return DEFAULT_SURVIVE_ASSET_BASE;
+    }
+    const prefixMatch = SURVIVE_PREFIX_PATTERN.exec(normalized);
+    const validatedBase = prefixMatch ? validatedSurviveAssetBase(prefixMatch[1]) : null;
+    if (validatedBase) {
+      return validatedBase;
+    }
+  }
+
+  const sample = documentRoot?.body?.dataset?.surviveAssetSample?.trim();
+  if (sample) {
+    const sampleMatch = SURVIVE_SAMPLE_PATTERN.exec(sample);
+    const validatedBase = sampleMatch ? validatedSurviveAssetBase(sampleMatch[1]) : null;
+    if (validatedBase) {
+      return validatedBase;
+    }
+  }
+
+  const surviveStylesheet = documentRoot?.querySelector?.('link[rel="stylesheet"][href*="/css/survive.css"]');
+  const stylesheetHref = surviveStylesheet?.getAttribute?.('href')?.trim();
+  if (stylesheetHref) {
+    const cssMatch = SURVIVE_STYLESHEET_PATTERN.exec(stylesheetHref);
+    const validatedBase = cssMatch ? validatedSurviveAssetBase(cssMatch[1]) : null;
+    if (validatedBase) {
+      return validatedBase;
+    }
+  }
+
+  return DEFAULT_SURVIVE_ASSET_BASE;
+}
+
 /** Upload original material tiles and alpha foliage with neutral placeholders during loading. */
 export function createIslandMaterials(gl, documentRoot, program) {
+  const assetBase = resolveSurviveAssetBase(documentRoot);
   const definitions = [
     ['grassTile', [0, 0]], ['earthTile', [1, 0]], ['stoneTile', [0, 1]], ['barkTile', [1, 1]], ['foliageCard', null],
     ['actorAtlas', null], ['authoredActorAtlas', null],
@@ -58,13 +108,13 @@ export function createIslandMaterials(gl, documentRoot, program) {
       image.src = path;
     }
 
-    load('/images/survive/island-materials.jpg', image => {
+    load(`${assetBase}/island-materials.jpg`, image => {
       definitions.forEach(([, tile], index) => { if (tile) upload(image, index, tile); });
     });
-    load('/images/survive/foliage-atlas.png', image => upload(image, 4, null, [512, 256]));
-    load('/images/survive/actor-materials.jpg', image => upload(image, 5, null, [1024, 1024]));
+    load(`${assetBase}/foliage-atlas.png`, image => upload(image, 4, null, [512, 256]));
+    load(`${assetBase}/actor-materials.jpg`, image => upload(image, 5, null, [1024, 1024]));
     let authoredActorsReady = false;
-    load('/images/survive/authored-actors.jpg', image => {
+    load(`${assetBase}/authored-actors.jpg`, image => {
       upload(image, 6, null, [1024, 1024], paint => {
         paintAdventurerFace(paint, documentRoot.defaultView.Path2D);
         paintAdventurerGear(paint);
