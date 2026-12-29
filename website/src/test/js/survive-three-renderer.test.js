@@ -6,7 +6,7 @@ import { PHASE_LIGHTING, supportsHalfFloatBloom } from '../../main/resources/sta
 import { createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
 import { createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
 import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_X, WAYSTATION_Z } from '../../main/resources/static/js/survive-world-art.js';
-import { paintAdventurerFace, paintAdventurerGear } from '../../main/resources/static/js/survive-world-materials.js';
+import { paintAdventurerFace, paintAdventurerGear, resolveSurviveAssetBase } from '../../main/resources/static/js/survive-world-materials.js';
 
 test('vendored Three.js 0.169.0 and GLTFLoader load cleanly in Node ESM', () => {
   assert.equal(THREE.REVISION, '169');
@@ -152,4 +152,112 @@ test('createThreeScenery includes tree trunks in occluders, resets banner under 
   scenery.dispose();
   assert.equal(scenery.occluders.length, 0, 'dispose clears occluders');
   scenery.dispose();
+});
+
+test('resolveSurviveAssetBase resolves valid versioned prefixes and rejects unsafe values', () => {
+  const version = 'deadbeef0123456789ab';
+  assert.equal(resolveSurviveAssetBase(null), '/images/survive');
+  assert.equal(resolveSurviveAssetBase({}), '/images/survive');
+  assert.equal(
+    resolveSurviveAssetBase({ body: { dataset: { assetPrefix: `/${version}/images/survive` } } }),
+    `/${version}/images/survive`,
+  );
+  assert.equal(
+    resolveSurviveAssetBase({ body: { dataset: { assetPrefix: `/${version}/images/survive/` } } }),
+    `/${version}/images/survive`,
+  );
+  assert.equal(
+    resolveSurviveAssetBase({ body: { dataset: { assetPrefix: '/images/survive' } } }),
+    '/images/survive',
+  );
+  assert.equal(
+    resolveSurviveAssetBase({ body: { dataset: { surviveAssetSample: `/${version}/images/survive/foliage-atlas.png` } } }),
+    `/${version}/images/survive`,
+  );
+  assert.equal(
+    resolveSurviveAssetBase({
+      querySelector: selector => selector.includes('/css/survive.css')
+        ? { getAttribute: () => '/abc123_def.456/css/survive.css' }
+        : null,
+    }),
+    '/abc123_def.456/images/survive',
+  );
+  assert.equal(
+    resolveSurviveAssetBase({
+      body: {
+        dataset: {
+          assetPrefix: 'https://evil.example/v1/images/survive',
+          surviveAssetSample: `/${version}/images/survive/foliage-atlas.png`,
+        },
+      },
+    }),
+    `/${version}/images/survive`,
+    'unsafe assetPrefix falls through to validated surviveAssetSample',
+  );
+
+  for (const unsafe of [
+    'https://evil.example/v1/images/survive',
+    '//evil.example/images/survive',
+    '/a/b/images/survive',
+    '/../images/survive',
+    '/./images/survive',
+    '/%2e%2e/images/survive',
+    '/v1\\evil/images/survive',
+    '/v1/images/survive?x=1',
+    '/v1/images/survive#frag',
+    '/v1 /images/survive',
+  ]) {
+    assert.equal(
+      resolveSurviveAssetBase({ body: { dataset: { assetPrefix: unsafe } } }),
+      '/images/survive',
+      `expected unsafe assetPrefix to be rejected: ${unsafe}`,
+    );
+    assert.equal(
+      resolveSurviveAssetBase({ body: { dataset: { surviveAssetSample: `${unsafe}/foliage-atlas.png` } } }),
+      '/images/survive',
+      `expected unsafe surviveAssetSample to be rejected: ${unsafe}`,
+    );
+  }
+});
+
+test('createThreeActors and createThreeScenery route texture and GLB requests through the versioned base', t => {
+  const version = '0123456789abcdef0123';
+  const fetchedUrls = [];
+  const loadedTextureUrls = [];
+  const originalFetch = globalThis.fetch;
+  const originalLoad = THREE.TextureLoader.prototype.load;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    THREE.TextureLoader.prototype.load = originalLoad;
+  });
+
+  globalThis.fetch = url => {
+    fetchedUrls.push(String(url));
+    return new Promise(() => {});
+  };
+  THREE.TextureLoader.prototype.load = url => {
+    loadedTextureUrls.push(String(url));
+    return new THREE.Texture();
+  };
+
+  const documentRoot = {
+    defaultView: {},
+    body: { dataset: { surviveAssetSample: `/${version}/images/survive/foliage-atlas.png` } },
+    createElement: () => ({ width: 0, height: 0, getContext: () => null }),
+  };
+
+  const actors = createThreeActors(documentRoot, null);
+  const scenery = createThreeScenery(documentRoot);
+  try {
+    assert.ok(loadedTextureUrls.includes(`/${version}/images/survive/foliage-atlas.png`));
+    assert.ok(loadedTextureUrls.some(url => url === `/${version}/images/survive/ronfaure/armor-diffuse.jpg`));
+    assert.ok(loadedTextureUrls.some(url => url === `/${version}/images/survive/ronfaure/grass-normal.png`));
+    assert.ok(fetchedUrls.includes(`/${version}/images/survive/ronfaure/ffxi-adventurer.glb`));
+    assert.ok(fetchedUrls.includes(`/${version}/images/survive/ronfaure/north-gate.glb`));
+    assert.ok(loadedTextureUrls.every(url => url.startsWith(`/${version}/images/survive/`)));
+    assert.ok(fetchedUrls.every(url => url.startsWith(`/${version}/images/survive/`)));
+  } finally {
+    actors.dispose();
+    scenery.dispose();
+  }
 });

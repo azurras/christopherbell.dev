@@ -30,3 +30,9 @@ test('the in-game guide explains timed fishing, fullness and weapon swaps', () =
   assert.match(guide, /Equipment → Main to swap weapons/);
   assert.match(guide, /choose Engage to start automatic attacks/);
 });
+
+test('the template exposes a Thymeleaf-versioned Survive asset sample on body', () => {
+  const template = readFileSync(new URL('../../main/resources/templates/survive.html', import.meta.url), 'utf8');
+  assert.match(template, /<body\b[^>]*data-survive-asset-sample="\/images\/survive\/foliage-atlas\.png"/);
+  assert.match(template, /<body\b[^>]*th:attr="data-survive-asset-sample=@\{\/images\/survive\/foliage-atlas\.png\}"/);
+});

@@ -2,10 +2,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_LANTERN, WAYSTATION_X, WAYSTATION_Z } from './survive-world-art.js';
+import { resolveSurviveAssetBase } from './survive-world-materials.js';
 import { LANDMARKS } from './survive-world-model.js';
 
 const TAU = Math.PI * 2;
-const RONFAURE_BASE = '/images/survive/ronfaure';
 const clamp01 = value => Math.max(0, Math.min(1, value));
 const smoothstep = (edge0, edge1, x) => {
   const t = clamp01((x - edge0) / (edge1 - edge0));
@@ -113,7 +113,7 @@ function makeGlowTexture(documentRoot) {
   return tex;
 }
 
-function loadPaintedTextures(documentRoot) {
+function loadPaintedTextures(documentRoot, assetBase, ronfaureBase) {
   const disposables = [];
   const glow = makeGlowTexture(documentRoot);
   if (glow) disposables.push(glow);
@@ -136,22 +136,22 @@ function loadPaintedTextures(documentRoot) {
   return {
     hasPainted: true,
     glow,
-    grass: loadTex(`${RONFAURE_BASE}/grass-diffuse.jpg`, { srgb: true }),
-    grassNormal: loadTex(`${RONFAURE_BASE}/grass-normal.png`, { srgb: false, repeat: 28 }),
-    dirt: loadTex(`${RONFAURE_BASE}/dirt-diffuse.jpg`, { srgb: true }),
-    cliff: loadTex(`${RONFAURE_BASE}/cliff-diffuse.jpg`, { srgb: true }),
-    cliffNormal: loadTex(`${RONFAURE_BASE}/cliff-normal.png`, { srgb: false }),
-    stone: loadTex(`${RONFAURE_BASE}/stone-diffuse.jpg`, { srgb: true }),
-    stoneNormal: loadTex(`${RONFAURE_BASE}/stone-normal.png`, { srgb: false }),
-    bark: loadTex(`${RONFAURE_BASE}/bark-diffuse.jpg`, { srgb: true }),
-    barkNormal: loadTex(`${RONFAURE_BASE}/bark-normal.png`, { srgb: false }),
-    timber: loadTex(`${RONFAURE_BASE}/timber-diffuse.jpg`, { srgb: true }),
-    timberNormal: loadTex(`${RONFAURE_BASE}/timber-normal.png`, { srgb: false }),
-    roof: loadTex(`${RONFAURE_BASE}/roof-diffuse.jpg`, { srgb: true }),
-    roofNormal: loadTex(`${RONFAURE_BASE}/roof-normal.png`, { srgb: false }),
-    banner: loadTex(`${RONFAURE_BASE}/banner-diffuse.jpg`, { srgb: true, clamp: true }),
-    foliageAtlas: loadTex('/images/survive/foliage-atlas.png', { srgb: true, clamp: true }),
-    floraAlpha: loadTex(`${RONFAURE_BASE}/flora-alpha.png`, { srgb: true, clamp: true }),
+    grass: loadTex(`${ronfaureBase}/grass-diffuse.jpg`, { srgb: true }),
+    grassNormal: loadTex(`${ronfaureBase}/grass-normal.png`, { srgb: false, repeat: 28 }),
+    dirt: loadTex(`${ronfaureBase}/dirt-diffuse.jpg`, { srgb: true }),
+    cliff: loadTex(`${ronfaureBase}/cliff-diffuse.jpg`, { srgb: true }),
+    cliffNormal: loadTex(`${ronfaureBase}/cliff-normal.png`, { srgb: false }),
+    stone: loadTex(`${ronfaureBase}/stone-diffuse.jpg`, { srgb: true }),
+    stoneNormal: loadTex(`${ronfaureBase}/stone-normal.png`, { srgb: false }),
+    bark: loadTex(`${ronfaureBase}/bark-diffuse.jpg`, { srgb: true }),
+    barkNormal: loadTex(`${ronfaureBase}/bark-normal.png`, { srgb: false }),
+    timber: loadTex(`${ronfaureBase}/timber-diffuse.jpg`, { srgb: true }),
+    timberNormal: loadTex(`${ronfaureBase}/timber-normal.png`, { srgb: false }),
+    roof: loadTex(`${ronfaureBase}/roof-diffuse.jpg`, { srgb: true }),
+    roofNormal: loadTex(`${ronfaureBase}/roof-normal.png`, { srgb: false }),
+    banner: loadTex(`${ronfaureBase}/banner-diffuse.jpg`, { srgb: true, clamp: true }),
+    foliageAtlas: loadTex(`${assetBase}/foliage-atlas.png`, { srgb: true, clamp: true }),
+    floraAlpha: loadTex(`${ronfaureBase}/flora-alpha.png`, { srgb: true, clamp: true }),
     disposables,
   };
 }
@@ -430,7 +430,9 @@ export function createThreeScenery(documentRoot) {
   const group = new THREE.Group();
   const occluders = [];
   const abortController = new AbortController();
-  const textures = loadPaintedTextures(documentRoot);
+  const assetBase = resolveSurviveAssetBase(documentRoot);
+  const ronfaureBase = `${assetBase}/ronfaure`;
+  const textures = loadPaintedTextures(documentRoot, assetBase, ronfaureBase);
   const loadedGeometries = [];
   let disposed = false;
 
@@ -1028,7 +1030,7 @@ export function createThreeScenery(documentRoot) {
     };
 
     const loadGlb = (filename, onLoaded) => {
-      fetch(`${RONFAURE_BASE}/${filename}`, { signal: abortController.signal })
+      fetch(`${ronfaureBase}/${filename}`, { signal: abortController.signal })
         .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`HTTP ${res.status}`))))
         .then(buf => {
           if (disposed) return;
