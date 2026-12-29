@@ -6,6 +6,7 @@ import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
 import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSnapshot;
 import dev.christopherbell.canesboxtracker.model.CanesBoxStoreSample;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
+import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
 import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
@@ -20,6 +21,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -804,6 +810,193 @@ class CanesBoxTrackerServiceTest {
     assertEquals(new BigDecimal("12.99"), detail.averagePrice());
     assertEquals(1, detail.successfulMetroCount());
     assertEquals(1, detail.totalMetroCount());
+  }
+
+  @Test
+  void historyViewParseAcceptsValidValuesAndRejectsUnknown() throws Exception {
+    assertEquals(CanesBoxTrackerService.HistoryView.FULL, CanesBoxTrackerService.HistoryView.parse(null));
+    assertEquals(CanesBoxTrackerService.HistoryView.FULL, CanesBoxTrackerService.HistoryView.parse(""));
+    assertEquals(CanesBoxTrackerService.HistoryView.FULL, CanesBoxTrackerService.HistoryView.parse("   "));
+    assertEquals(CanesBoxTrackerService.HistoryView.FULL, CanesBoxTrackerService.HistoryView.parse("full"));
+    assertEquals(CanesBoxTrackerService.HistoryView.FULL, CanesBoxTrackerService.HistoryView.parse(" FULL "));
+    assertEquals(CanesBoxTrackerService.HistoryView.SUMMARY, CanesBoxTrackerService.HistoryView.parse("summary"));
+    assertEquals(CanesBoxTrackerService.HistoryView.SUMMARY, CanesBoxTrackerService.HistoryView.parse(" SUMMARY "));
+    assertThrows(InvalidRequestException.class, () -> CanesBoxTrackerService.HistoryView.parse("compact"));
+  }
+
+  @Test
+  void cachedHistoryServesFullAndSummaryFromSingleReadWithWeakEtags() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-06-08T12:00:00Z");
+    var earlier = snapshotWithSample("2026-06-01", dallas, new BigDecimal("12.49"), collectedOn.minusSeconds(604_800));
+    var latest = snapshotWithSample("2026-06-08", dallas, new BigDecimal("12.99"), collectedOn);
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(latest, earlier));
+    var service = service(
+        repository, mock(CanesBoxPriceClient.class), properties(dallas), collectedOn, coordinatorThatRunsWork());
+
+    var fullFirst = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+    var fullSecond = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+    var summary = service.getCachedHistory(CanesBoxTrackerService.HistoryView.SUMMARY);
+
+    verify(repository, times(1)).findAllByOrderByWeekStartDateDesc();
+    assertTrue(fullFirst.etag().startsWith("W/\""));
+    assertTrue(fullFirst.etag().endsWith("\""));
+    assertEquals(fullFirst.etag(), fullSecond.etag());
+    assertTrue(summary.etag().startsWith("W/\""));
+    assertNotEquals(fullFirst.etag(), summary.etag());
+
+    // Full keeps storeSamples for both weeks; summary strips only earlier weeks.
+    assertEquals(1, fullFirst.history().weeks().get(0).metroPrices().get(0).getStoreSamples().size());
+    assertEquals(1, fullFirst.history().weeks().get(1).metroPrices().get(0).getStoreSamples().size());
+    assertNull(summary.history().weeks().get(0).metroPrices().get(0).getStoreSamples());
+    assertEquals(new BigDecimal("12.49"), summary.history().weeks().get(0).averagePrice());
+    assertEquals(1, summary.history().weeks().get(0).metroPrices().get(0).getSampleCount());
+    assertEquals(1, summary.history().weeks().get(1).metroPrices().get(0).getStoreSamples().size());
+    assertEquals(1, summary.history().latest().metroPrices().get(0).getStoreSamples().size());
+    assertNotSame(
+        fullFirst.history().weeks().get(0).metroPrices().get(0),
+        summary.history().weeks().get(0).metroPrices().get(0));
+  }
+
+  @Test
+  void cachedHistoryHandlesEmptySnapshotList() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of());
+    var service = service(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        properties(target("Dallas-Fort Worth", "101")),
+        Instant.parse("2026-06-08T12:00:00Z"),
+        coordinatorThatRunsWork());
+
+    var summary = service.getCachedHistory(CanesBoxTrackerService.HistoryView.SUMMARY);
+    var full = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+
+    verify(repository, times(1)).findAllByOrderByWeekStartDateDesc();
+    assertNull(summary.history().latest());
+    assertTrue(summary.history().weeks().isEmpty());
+    assertEquals(full.etag(), summary.etag());
+  }
+
+  @Test
+  void everyCanesWritePathInvalidatesHistoryCacheAndChangesEtag() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-06-04T12:00:00Z");
+    var stored = new ArrayList<CanesBoxPriceSnapshot>();
+    stored.add(snapshotWithSample("2026-06-01", dallas, new BigDecimal("12.00"), collectedOn));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenAnswer(inv -> List.copyOf(stored));
+    when(repository.findById("2026-06-01")).thenAnswer(inv -> Optional.of(stored.get(0)));
+    when(repository.save(any(CanesBoxPriceSnapshot.class))).thenAnswer(inv -> {
+      CanesBoxPriceSnapshot saved = inv.getArgument(0);
+      stored.clear();
+      stored.add(saved);
+      return saved;
+    });
+    var nextPrice = new BigDecimal[]{new BigDecimal("12.10")};
+    CanesBoxPriceClient client = metro -> CanesBoxMetroPrice.success(metro, nextPrice[0], collectedOn);
+    var service = new CanesBoxTrackerService(
+        repository,
+        client,
+        properties(dallas),
+        Clock.fixed(collectedOn, ZoneId.of("America/Chicago")),
+        coordinatorThatRunsWork());
+
+    String etag0 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+
+    service.collectWeek(LocalDate.parse("2026-06-01"));
+    String etag1 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag0, etag1);
+
+    nextPrice[0] = new BigDecimal("12.20");
+    service.collectCurrentWeek();
+    String etag2 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag1, etag2);
+
+    nextPrice[0] = new BigDecimal("12.30");
+    service.collectCurrentWeekForAdmin();
+    String etag3 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag2, etag3);
+
+    service.rejectMetroPrice("2026-06-01", "Dallas-Fort Worth", "bad sample");
+    String etag4 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag3, etag4);
+
+    service.approveMetroPrice("2026-06-01", "Dallas-Fort Worth", "verified");
+    String etag5 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag4, etag5);
+
+    service.recordManualVerifiedPrice("Dallas-Fort Worth", new BigDecimal("12.99"), "https://example.test/r", "manual");
+    String etag6 = service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).etag();
+    assertNotEquals(etag5, etag6);
+
+    verify(repository, times(7)).findAllByOrderByWeekStartDateDesc();
+  }
+
+  @Test
+  void concurrentStaleReadDoesNotPoisonNewerCacheGeneration() throws Exception {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-06-04T12:00:00Z");
+    var staleSnapshot = snapshotWithSample("2026-06-01", dallas, new BigDecimal("12.00"), collectedOn);
+    var freshSnapshot = snapshotWithSample("2026-06-01", dallas, new BigDecimal("13.50"), collectedOn);
+    var readStarted = new CountDownLatch(1);
+    var allowStaleFinish = new CountDownLatch(1);
+    var reads = new AtomicInteger();
+
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenAnswer(inv -> {
+      if (reads.incrementAndGet() == 1) {
+        readStarted.countDown();
+        allowStaleFinish.await(5, TimeUnit.SECONDS);
+        return List.of(staleSnapshot);
+      }
+      return List.of(freshSnapshot);
+    });
+    when(repository.findById("2026-06-01")).thenReturn(Optional.of(freshSnapshot));
+    when(repository.save(any(CanesBoxPriceSnapshot.class))).thenAnswer(inv -> inv.getArgument(0));
+    var service = new CanesBoxTrackerService(
+        repository,
+        mock(CanesBoxPriceClient.class),
+        properties(dallas),
+        Clock.fixed(collectedOn, ZoneId.of("America/Chicago")),
+        coordinatorThatRunsWork());
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var staleFuture = executor.submit(() -> service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL));
+      assertTrue(readStarted.await(5, TimeUnit.SECONDS));
+
+      service.approveMetroPrice("2026-06-01", "Dallas-Fort Worth", "newer write");
+      allowStaleFinish.countDown();
+
+      assertEquals(new BigDecimal("12.00"), staleFuture.get(5, TimeUnit.SECONDS).history().latest().averagePrice());
+      assertEquals(new BigDecimal("13.50"),
+          service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL).history().latest().averagePrice());
+    }
+  }
+
+  private CanesBoxPriceSnapshot snapshotWithSample(
+      String weekStartDate,
+      CanesBoxTrackerProperties.MetroTarget target,
+      BigDecimal price,
+      Instant collectedOn
+  ) {
+    var metro = CanesBoxMetroPrice.success(target, price, collectedOn);
+    metro.setSampleCount(1);
+    metro.setStoreSamples(List.of(new CanesBoxStoreSample(
+        target.getRestaurantRef(),
+        target.getRestaurantName(),
+        target.getAddress(),
+        price,
+        1.2,
+        target.getSourceUrl())));
+    var snap = new CanesBoxPriceSnapshot();
+    snap.setId(weekStartDate);
+    snap.setWeekStartDate(weekStartDate);
+    snap.setCollectedOn(collectedOn);
+    snap.setTotalMetroCount(1);
+    snap.setMetroPrices(List.of(metro));
+    return snap;
   }
 
   private CanesBoxTrackerProperties properties(CanesBoxTrackerProperties.MetroTarget... targets) {

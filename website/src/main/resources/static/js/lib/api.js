@@ -47,6 +47,7 @@ export const API = {
   },
   canesBoxTracker: {
     history: '/api/canes-box-tracker/2026-06-04/history',
+    historySummary: '/api/canes-box-tracker/2026-06-04/history?view=summary',
     nearbyByZip: (zipCode) =>
       `/api/canes-box-tracker/2026-06-04/nearby/zip/${encodeURIComponent(zipCode)}`,
     health: '/api/canes-box-tracker/2026-06-04/admin/health',

@@ -33,6 +33,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -93,16 +95,67 @@ class CanesBoxTrackerControllerTest {
         0,
         1,
         List.of());
-    when(service.getHistory()).thenReturn(new CanesBoxTrackerHistory(latest, List.of(latest)));
+    var cached = new CanesBoxTrackerService.CachedHistoryView(
+        new CanesBoxTrackerHistory(latest, List.of(latest)),
+        "W/\"0123456789abcdef0123456789abcdef\"");
+    when(service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL)).thenReturn(cached);
 
     mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history"))
         .andExpect(status().isOk())
+        .andExpect(header().string("ETag", cached.etag()))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload.latest.weekStartDate").value("2026-06-01"))
         .andExpect(jsonPath("$.payload.latest.averagePrice").value(13.24))
         .andExpect(jsonPath("$.payload.latest.successfulMetroCount").value(14))
         .andExpect(jsonPath("$.payload.latest.verifiedMetroCount").value(14))
         .andExpect(jsonPath("$.payload.weeks[0].currency").value("USD"));
+  }
+
+  @Test
+  void publicHistorySupportsSummaryViewConditional304AndRejectsUnknownView() throws Exception {
+    var latest = detail("2026-06-08");
+    var summaryTag = "W/\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"";
+    var summary = new CanesBoxTrackerService.CachedHistoryView(
+        new CanesBoxTrackerHistory(latest, List.of(latest)), summaryTag);
+    when(service.getCachedHistory(CanesBoxTrackerService.HistoryView.SUMMARY)).thenReturn(summary);
+    when(service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL)).thenReturn(
+        new CanesBoxTrackerService.CachedHistoryView(
+            new CanesBoxTrackerHistory(latest, List.of(latest)),
+            "W/\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""));
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history").param("view", "SUMMARY"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("ETag", summaryTag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"));
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history").param("view", ""))
+        .andExpect(status().isOk())
+        .andExpect(header().string("ETag", "W/\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""));
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history").param("view", "full"))
+        .andExpect(status().isOk());
+
+    for (String headerValue : List.of(
+        summaryTag,
+        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+        "\"other\", " + summaryTag,
+        "*")) {
+      mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history")
+              .param("view", "summary")
+              .header("If-None-Match", headerValue))
+          .andExpect(status().isNotModified())
+          .andExpect(header().string("ETag", summaryTag))
+          .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+          .andExpect(content().string(""));
+    }
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history")
+            .param("view", "summary")
+            .header("If-None-Match", "W/\"different\""))
+        .andExpect(status().isOk())
+        .andExpect(header().string("ETag", summaryTag));
+
+    mockMvc.perform(get("/api/canes-box-tracker/2026-06-04/history").param("view", "bogus"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

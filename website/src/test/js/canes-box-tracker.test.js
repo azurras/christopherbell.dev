@@ -30,6 +30,7 @@ import {
   canesBoxZipResultMarkup,
   compareLocalBoxPrice,
   computeChartScale,
+  createLazyHistoryLoader,
   filterWeeksByRange,
   formatCalendarMonthLabel,
   formatChartDateLabel,
@@ -1278,6 +1279,51 @@ test('bindCanesBoxSummaryControl cancels prior timer on rapid clicks and reports
   });
   await failingButton.click();
   assert.deepEqual(alerts, ['Could not copy the index summary.']);
+});
+
+test('createLazyHistoryLoader fetches once, coalesces concurrent callers, and retries after failure', async () => {
+  let calls = 0;
+  let loaded = false;
+  let loadedPayload = null;
+  let releaseFirst;
+  const loader = createLazyHistoryLoader({
+    fetchFullHistory: () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((_resolve, reject) => {
+          releaseFirst = () => reject(new Error('network down'));
+        });
+      }
+      return Promise.resolve({ latest: { weekStartDate: '2026-06-08' }, weeks: [] });
+    },
+    isFullLoaded: () => loaded,
+    onLoaded: payload => {
+      loaded = true;
+      loadedPayload = payload;
+    },
+  });
+
+  const firstAttempt = loader();
+  const concurrentAttempt = loader();
+  assert.equal(calls, 1);
+  releaseFirst();
+  await assert.rejects(firstAttempt, /network down/);
+  await assert.rejects(concurrentAttempt, /network down/);
+  assert.equal(loaded, false);
+
+  const retryResult = await loader();
+  assert.equal(calls, 2);
+  assert.equal(loaded, true);
+  assert.deepEqual(loadedPayload, retryResult);
+
+  assert.equal(await loader(), null);
+  assert.equal(calls, 2);
+});
+
+test('api routes expose Canes summary history endpoint', async () => {
+  const { API } = await import('../../main/resources/static/js/lib/api.js');
+  assert.equal(API.canesBoxTracker.history, '/api/canes-box-tracker/2026-06-04/history');
+  assert.equal(API.canesBoxTracker.historySummary, '/api/canes-box-tracker/2026-06-04/history?view=summary');
 });
 
 function fakeShareButton(initialLabel) {

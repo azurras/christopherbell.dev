@@ -144,6 +144,7 @@ const seriesMetaEl = hasDocument ? document.getElementById('canesBoxSeriesMeta')
 const citationPreview = hasDocument ? document.getElementById('canesBoxCitationPreview') : null;
 const copyCitationBtn = hasDocument ? document.getElementById('canesBoxCopyCitationBtn') : null;
 const apiCurlPanel = hasDocument ? document.getElementById('canesBoxApiCurlPanel') : null;
+const apiJsonDetails = hasDocument ? document.getElementById('canesBoxApiJsonDetails') : null;
 const apiJsonPreview = hasDocument ? document.getElementById('canesBoxApiJsonPreview') : null;
 const apiJsonNote = hasDocument ? document.getElementById('canesBoxApiJsonNote') : null;
 const yearIndexNumber = hasDocument ? document.getElementById('canesBoxYearIndexNumber') : null;
@@ -226,6 +227,52 @@ let dataStatusTimerId = null;
 let metroDrawerTrigger = null;
 let zipModalTrigger = null;
 let historyLoaded = false;
+let fullHistoryLoaded = false;
+
+/**
+ * Coalesces concurrent full-history fetches and resets after failures so callers can retry.
+ */
+export function createLazyHistoryLoader({
+  fetchFullHistory,
+  isFullLoaded = () => false,
+  onLoaded = () => {},
+}) {
+  let inFlight = null;
+  return async function loadFullHistoryOnce() {
+    if (isFullLoaded()) {
+      return null;
+    }
+    if (inFlight) {
+      return inFlight;
+    }
+    let fetchPromise;
+    try {
+      fetchPromise = Promise.resolve(fetchFullHistory());
+    } catch (syncFailure) {
+      return Promise.reject(syncFailure);
+    }
+    inFlight = fetchPromise
+      .then(fullHistory => {
+        onLoaded(fullHistory);
+        return fullHistory;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+}
+
+const ensureFullHistory = createLazyHistoryLoader({
+  fetchFullHistory: () => fetchJson(API.canesBoxTracker.history),
+  isFullLoaded: () => fullHistoryLoaded,
+  onLoaded: fullHistory => {
+    fullHistoryLoaded = true;
+    historyLoaded = true;
+    currentHistory = fullHistory || { latest: null, weeks: [] };
+    renderDataAndApiPanel();
+  },
+});
 
 function showAlert(message) {
   renderAlert(alertBox, message);
@@ -562,6 +609,13 @@ function renderDataAndApiPanel() {
       : '';
   }
   if (apiJsonPreview) {
+    if (!fullHistoryLoaded) {
+      apiJsonPreview.textContent = 'Full historical JSON loads when you expand this preview.';
+      if (apiJsonNote) {
+        apiJsonNote.textContent = 'Summary view is active for fast initial load. Expand Live JSON preview to fetch the complete /history response.';
+      }
+      return;
+    }
     const fullJson = JSON.stringify(currentHistory, null, 2);
     const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
     if (encoder) {
@@ -913,11 +967,15 @@ function exportLatestCsv(feedbackFn = setDataFeedback) {
   }
 }
 
-function exportHistoricalCsv(feedbackFn = setExportFeedback, { metroName = '' } = {}) {
+async function exportHistoricalCsv(feedbackFn = setExportFeedback, { metroName = '' } = {}) {
   if (!hasDocument) {
     return;
   }
   try {
+    if (!fullHistoryLoaded) {
+      feedbackFn('Loading full history...');
+    }
+    await ensureFullHistory();
     const csv = buildCanesBoxHistoricalCsv(currentHistory.weeks || [], { metroName });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const filename = metroName
@@ -930,11 +988,15 @@ function exportHistoricalCsv(feedbackFn = setExportFeedback, { metroName = '' } 
   }
 }
 
-function exportHistoricalJson(feedbackFn = setExportFeedback) {
+async function exportHistoricalJson(feedbackFn = setExportFeedback) {
   if (!hasDocument) {
     return;
   }
   try {
+    if (!fullHistoryLoaded) {
+      feedbackFn('Loading full history...');
+    }
+    await ensureFullHistory();
     const jsonText = buildCanesBoxHistoricalJson(currentHistory);
     const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
     triggerFileDownload(blob, 'canes-box-index-history.json');
@@ -1187,13 +1249,31 @@ function renderHistory(history) {
 
 async function loadHistory() {
   try {
-    const history = await fetchJson(API.canesBoxTracker.history);
+    const summaryHistory = await fetchJson(API.canesBoxTracker.historySummary);
     historyLoaded = true;
-    renderHistory(history);
+    renderHistory(summaryHistory);
   } catch (historyFailure) {
     historyLoaded = true;
     showAlert(historyFailure.message || "Raising Cane's Box Index history could not be loaded.");
     renderHistory({ latest: null, weeks: [] });
+  }
+}
+
+async function loadFullHistoryForPreview() {
+  if (fullHistoryLoaded) {
+    return;
+  }
+  if (apiJsonNote) {
+    apiJsonNote.textContent = 'Loading full historical JSON...';
+  }
+  try {
+    await ensureFullHistory();
+  } catch (historyFailure) {
+    const message = historyFailure?.message || 'Full historical JSON could not be loaded.';
+    if (apiJsonNote) {
+      apiJsonNote.textContent = message;
+    }
+    showAlert(message);
   }
 }
 
@@ -1572,4 +1652,9 @@ if (hasDocument) {
   metroTrendPanel?.addEventListener('focusin', updateChartReadout);
   bindCanesBoxCurlCopyControl({ panel: metroTrendPanel });
   bindCanesBoxCurlCopyControl({ panel: apiCurlPanel });
+  apiJsonDetails?.addEventListener('toggle', () => {
+    if (apiJsonDetails.open && !fullHistoryLoaded) {
+      loadFullHistoryForPreview();
+    }
+  });
 }
