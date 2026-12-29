@@ -168,3 +168,27 @@ test('authentication forms provide stable names and autocomplete purposes', () =
     }
   }
 });
+
+test('bootstrap bundle script loads with defer on every template that includes it', () => {
+  const templates = [
+    'back-office.html',
+    'forgot-password.html',
+    'login.html',
+    'messages.html',
+    'notifications.html',
+    'post.html',
+    'profile.html',
+    'reset-password.html',
+    'signup.html',
+    'user.html',
+  ];
+
+  for (const name of templates) {
+    const html = fs.readFileSync(`website/src/main/resources/templates/${name}`, 'utf8');
+    assert.match(
+      html,
+      /<script\s+src="\/webjars\/bootstrap\/5\.3\.8\/js\/bootstrap\.bundle\.min\.js"\s+defer><\/script>/,
+      `${name} must defer bootstrap.bundle.min.js`,
+    );
+  }
+});
