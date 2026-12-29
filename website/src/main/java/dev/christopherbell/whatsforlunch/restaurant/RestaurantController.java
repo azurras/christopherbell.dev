@@ -29,6 +29,7 @@ import dev.christopherbell.whatsforlunch.restaurant.model.WhatsForLunchSessionDe
 import dev.christopherbell.whatsforlunch.restaurant.model.WhatsForLunchSessionRestaurantsRequest;
 import dev.christopherbell.whatsforlunch.restaurant.model.WhatsForLunchSessionVoteRequest;
 import dev.christopherbell.whatsforlunch.restaurant.session.WhatsForLunchSessionService;
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -72,7 +73,7 @@ public class RestaurantController {
   )
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<RestaurantDetail>> createRestaurant(
-      @RequestBody RestaurantCreateRequest request
+      @Valid @RequestBody RestaurantCreateRequest request
   ) throws InvalidRequestException, ResourceExistsException {
     var response = restaurantService.createRestaurant(request);
     return new ResponseEntity<>(
@@ -289,7 +290,7 @@ public class RestaurantController {
   )
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<WhatsForLunchPreferenceDetail>> updateMyPreferences(
-      @RequestBody WhatsForLunchPreferenceRequest request
+      @Valid @RequestBody WhatsForLunchPreferenceRequest request
   ) throws InvalidRequestException {
     var response = restaurantService.updateMyPreferences(request);
     return new ResponseEntity<>(
@@ -378,7 +379,7 @@ public class RestaurantController {
   )
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<RestaurantDetail>> favoriteRestaurant(
-      @RequestBody RestaurantFavoriteRequest request
+      @Valid @RequestBody RestaurantFavoriteRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     var response = restaurantService.favoriteRestaurant(request);
     return new ResponseEntity<>(
@@ -401,7 +402,7 @@ public class RestaurantController {
   )
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<RestaurantDetail>> unfavoriteRestaurant(
-      @RequestBody RestaurantFavoriteRequest request
+      @Valid @RequestBody RestaurantFavoriteRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     var response = restaurantService.unfavoriteRestaurant(request);
     return new ResponseEntity<>(
@@ -424,7 +425,7 @@ public class RestaurantController {
   )
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<WhatsForLunchSessionDetail>> createSession(
-      @RequestBody WhatsForLunchSessionCreateRequest request
+      @Valid @RequestBody WhatsForLunchSessionCreateRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     var response = whatsForLunchSessionService.createSession(request);
     return new ResponseEntity<>(
@@ -506,7 +507,7 @@ public class RestaurantController {
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<WhatsForLunchSessionDetail>> voteInSession(
       @PathVariable String sessionId,
-      @RequestBody WhatsForLunchSessionVoteRequest request
+      @Valid @RequestBody WhatsForLunchSessionVoteRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     var response = whatsForLunchSessionService.vote(sessionId, request);
     return new ResponseEntity<>(
@@ -531,7 +532,7 @@ public class RestaurantController {
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Response<WhatsForLunchSessionDetail>> updateSessionRestaurants(
       @PathVariable String sessionId,
-      @RequestBody WhatsForLunchSessionRestaurantsRequest request
+      @Valid @RequestBody WhatsForLunchSessionRestaurantsRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     var response = whatsForLunchSessionService.updateRestaurants(sessionId, request);
     return new ResponseEntity<>(
@@ -586,7 +587,7 @@ public class RestaurantController {
       produces = MediaType.APPLICATION_JSON_VALUE)
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<RestaurantImportRunDetail>> applyOpenStreetMapRestaurants(
-      @RequestBody RestaurantImportApplyRequest request
+      @Valid @RequestBody RestaurantImportApplyRequest request
   ) throws IOException, InterruptedException, InvalidRequestException {
     var response = restaurantImportWorkflowService.applyOpenStreetMapImport(
         request == null ? null : request.token());
@@ -647,7 +648,7 @@ public class RestaurantController {
       produces = MediaType.APPLICATION_JSON_VALUE)
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<RestaurantDedupeResult>> applyDuplicateNamedRestaurants(
-      @RequestBody RestaurantDedupeApplyRequest request
+      @Valid @RequestBody RestaurantDedupeApplyRequest request
   ) {
     var response = restaurantService.applyDuplicateNamedRestaurants(request);
     return ResponseEntity.ok(Response.<RestaurantDedupeResult>builder()
@@ -668,7 +669,7 @@ public class RestaurantController {
   )
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<RestaurantDetail>> updateRestaurantById(
-      @RequestBody RestaurantUpdateRequest request
+      @Valid @RequestBody RestaurantUpdateRequest request
   ) throws InvalidRequestException, ResourceExistsException, ResourceNotFoundException {
     var response = restaurantService.updateRestaurant(request);
     return new ResponseEntity<>(

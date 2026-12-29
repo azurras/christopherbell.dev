@@ -1,5 +1,8 @@
 package dev.christopherbell.whatsforlunch.restaurant.model;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,8 +16,8 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 public class RestaurantCreateRequest {
-  private Address address;
-  private String name;
-  private String phoneNumber;
-  private String website;
+  @Valid private Address address;
+  @NotBlank @Size(max = 200) private String name;
+  @Size(max = 50) private String phoneNumber;
+  @Size(max = 500) private String website;
 }

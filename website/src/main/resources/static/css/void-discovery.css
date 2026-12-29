@@ -1,4 +1,4 @@
-/* Public Void discovery: Quiet Japanese aesthetic using shared --cb-* tokens. */
+/* Public Void topic pages: Quiet Japanese aesthetic using shared --cb-* tokens. */
 .void-discovery-hero {
   padding: 2rem 0 0.75rem;
   border-bottom: 0;
@@ -13,21 +13,6 @@
   letter-spacing: -0.028em;
 }
 
-.void-discovery-hero p:last-child {
-  max-width: 48rem;
-  margin: 0;
-  color: var(--cb-ink-secondary);
-  font-size: 1rem;
-}
-
-.void-discovery-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.5rem;
-  padding-top: 1.5rem;
-  padding-bottom: 3.5rem;
-}
-
 .void-discovery-panel {
   min-width: 0;
   padding: clamp(1.1rem, 2.5vw, 1.5rem);
@@ -36,39 +21,6 @@
   border-radius: var(--cb-radius-sm, 0.25rem);
   background: var(--cb-surface);
   box-shadow: none;
-}
-
-.void-discovery-panel-posts {
-  grid-column: span 2;
-}
-
-.void-discovery-panel > header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 0.15rem 1rem;
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--cb-border);
-}
-
-.void-discovery-panel > header .home-kicker {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-.void-discovery-panel > header h2 {
-  margin: 0;
-  color: var(--cb-ink);
-  font: 400 1.45rem/1.2 var(--quiet-serif, Georgia, serif);
-  letter-spacing: -0.015em;
-}
-
-.void-discovery-panel > header p:last-child {
-  margin: 0;
-  color: var(--cb-ink-secondary);
-  font-size: 0.84rem;
-  text-align: right;
 }
 
 .void-discovery-items.feed-list {
@@ -132,14 +84,10 @@
   outline-offset: 2px;
 }
 
-.void-topic-cloud,
 .void-post-topics {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.void-post-topics {
   margin: 0.25rem 0 0 3.75rem;
 }
 
@@ -158,71 +106,11 @@
   white-space: nowrap;
 }
 
-.void-topic-chip-large {
-  padding: 0.42rem 0.72rem;
-  font-size: 0.86rem;
-}
-
 .void-topic-chip:hover,
 .void-topic-chip:focus-visible {
   border-color: var(--cb-accent-border);
   background: var(--cb-accent-soft);
   color: var(--cb-accent-hover);
-}
-
-.void-people-list {
-  display: grid;
-  gap: 0;
-}
-
-.void-person-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--cb-border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.void-person-card:last-child {
-  border-bottom: 0;
-}
-
-.void-person-avatar {
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--cb-accent-fill);
-  color: #f8f7f1;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.void-person-name {
-  color: var(--cb-ink);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.void-person-name:hover,
-.void-person-name:focus-visible {
-  color: var(--cb-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.void-person-card p {
-  margin: 0.12rem 0 0;
-  overflow: hidden;
-  color: var(--cb-ink-secondary);
-  font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .void-topic-page-shell {
@@ -240,80 +128,9 @@ body[data-topic] .void-discovery-hero .container {
   margin-bottom: 1.25rem;
 }
 
-.void-explore-search {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem;
-  max-width: 36rem;
-  margin-top: 1.25rem;
-}
-
-.void-discovery-page .void-explore-search-input {
-  flex: 1 1 14rem;
-  border: 0;
-  border-bottom: 1px solid var(--cb-border-strong);
-  border-radius: 0;
-  background: transparent;
-  color: var(--cb-ink);
-  padding: 0.45rem 0.1rem;
-  box-shadow: none;
-}
-
-.void-discovery-page .void-explore-search-input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.void-discovery-page .void-explore-search-input::placeholder {
-  color: var(--cb-ink-secondary);
-}
-
-.void-discovery-page .void-explore-search-input:focus,
-.void-discovery-page .void-explore-search-input:focus-visible {
-  border-bottom-color: var(--cb-accent);
-  background: transparent;
-  color: var(--cb-ink);
-  box-shadow: 0 1px 0 var(--cb-accent);
-  outline: none;
-}
-
-.void-explore-search-submit {
-  border: 1px solid var(--cb-accent-fill);
-  border-radius: var(--cb-radius-sm, 0.25rem);
-  background: var(--cb-accent-fill);
-  color: #f8f7f1;
-  font-weight: 500;
-}
-
-.void-explore-search-submit:hover,
-.void-explore-search-submit:focus-visible {
-  border-color: var(--cb-accent-fill-hover);
-  background: var(--cb-accent-fill-hover);
-  color: #f8f7f1;
-}
-
 @media (max-width: 767.98px) {
-  .void-discovery-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-    padding-inline: 0.75rem;
-  }
-
-  .void-discovery-panel-posts {
-    grid-column: auto;
-  }
-
   .void-discovery-panel {
     padding: 1rem;
-  }
-
-  .void-discovery-panel > header {
-    display: block;
-  }
-
-  .void-discovery-panel > header p:last-child {
-    margin-top: 0.3rem;
-    text-align: left;
   }
 
   .void-post-topics {

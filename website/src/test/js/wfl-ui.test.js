@@ -200,3 +200,30 @@ test('WFL quick filter markup escapes untrusted cuisines and leaves saved 15/20 
   assert.match(wflUi.vetoBarMarkup(2), /Reset vetoes/);
   assert.equal(wflUi.vetoBarMarkup(0), '');
 });
+
+test('WFL quick filter reset preserves saved radius preferences and falls back to 15 miles', () => {
+  assert.ifError(wflUi.loadFailure);
+
+  assert.deepEqual(wflUi.resetQuickFilterState(20), {
+    quickCuisine: '',
+    quickPriceTier: '',
+    selectedRadiusMiles: 20,
+  });
+  assert.deepEqual(wflUi.resetQuickFilterState('20'), {
+    quickCuisine: '',
+    quickPriceTier: '',
+    selectedRadiusMiles: 20,
+  });
+  assert.deepEqual(wflUi.resetQuickFilterState(10), {
+    quickCuisine: '',
+    quickPriceTier: '',
+    selectedRadiusMiles: 10,
+  });
+  for (const invalidRadius of [undefined, null, 2, 99, 'bad']) {
+    assert.deepEqual(wflUi.resetQuickFilterState(invalidRadius), {
+      quickCuisine: '',
+      quickPriceTier: '',
+      selectedRadiusMiles: 15,
+    });
+  }
+});

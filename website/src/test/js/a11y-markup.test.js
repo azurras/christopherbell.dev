@@ -110,19 +110,20 @@ test('WFL list vote controls are scoped, wrapping, and keyboard visible', () => 
   );
 });
 
-test('Void Explore exposes permanent sections without expiration sections', () => {
-  const html = fs.readFileSync('website/src/main/resources/templates/void/explore.html', 'utf8');
+test('Void keeps accessible inline discovery and topic controls without an Explore page', () => {
+  const directory = 'website/src/main/resources/templates/void';
+  assert.equal(fs.existsSync(directory + '/explore.html'), false);
+  const feed = fs.readFileSync(directory + '/index.html', 'utf8');
+  assert.match(feed, /<label[^>]+for="voidSearchInput"/);
+  assert.match(feed, /aria-labelledby="voidRailTopicsHeading"/);
+  assert.match(feed, /aria-labelledby="voidRailPeopleHeading"/);
 
-  for (const section of ['new', 'topics', 'people']) {
-    assert.match(html, new RegExp(`data-discovery-section="${section}"`));
-  }
-  for (const section of ['fading', 'revived']) {
-    assert.doesNotMatch(html, new RegExp(`data-discovery-section="${section}"`));
-  }
-  assert.match(html, /aria-labelledby="voidExploreTitle"/);
-  assert.match(html, /aria-live="polite"/);
-  assert.match(html, /data-discovery-action="retry"/);
-  assert.match(html, /data-discovery-action="more"/);
+  const topic = fs.readFileSync(directory + '/topic.html', 'utf8');
+  assert.match(topic, /aria-labelledby="voidTopicTitle"/);
+  assert.match(topic, /aria-live="polite"/);
+  assert.match(topic, /data-discovery-action="retry"/);
+  assert.match(topic, /data-discovery-action="more"/);
+  assert.match(topic, /<a[^>]+href="\/void"[^>]*>[^<]*Void<\/a>/);
 });
 
 test('every button declares its intended type explicitly', () => {

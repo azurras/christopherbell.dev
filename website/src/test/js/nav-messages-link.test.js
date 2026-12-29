@@ -87,21 +87,23 @@ test('Tools keeps public entries and sorts every visible item alphabetically', (
   );
 });
 
-test('void nav uses Void as the primary Void link', () => {
-  assert.deepEqual(
-    topLevelNavItems(true).find((item) => item.href === '/void'),
-    { href: '/void', label: 'Void' }
-  );
+test('guest and signed-in navigation offer Void without a separate Explore link', () => {
+  for (const isSignedIn of [false, true]) {
+    const items = topLevelNavItems(isSignedIn);
+    assert.deepEqual(
+      items.filter(item => item.href === '/void'),
+      [{ href: '/void', label: 'Void' }]
+    );
+    assert.equal(items.some(item => item.href === '/void/explore' || item.label === 'Explore'), false);
+  }
 });
 
-test('Explore is public and owns Explore and topic route highlighting', () => {
-  assert.deepEqual(
-    topLevelNavItems(false).find((item) => item.href === '/void/explore'),
-    { href: '/void/explore', label: 'Explore' }
-  );
-  assert.equal(isActiveNavHref('/void/explore', '/void/explore'), true);
-  assert.equal(isActiveNavHref('/void/explore', '/void/topic/music'), true);
-  assert.equal(isActiveNavHref('/void', '/void/topic/music'), false);
+test('Void highlights the feed, posts and topics only', () => {
+  assert.equal(isActiveNavHref('/void', '/void'), true);
+  assert.equal(isActiveNavHref('/void', '/p/123'), true);
+  assert.equal(isActiveNavHref('/void', '/void/topic/music'), true);
+  assert.equal(isActiveNavHref('/void', '/void/login'), false);
+  assert.equal(isActiveNavHref('/void', '/void/topics'), false);
 });
 
 test('moved destinations no longer appear in the top-level or profile menus', () => {

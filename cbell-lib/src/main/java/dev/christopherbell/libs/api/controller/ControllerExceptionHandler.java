@@ -8,7 +8,11 @@ import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
 import dev.christopherbell.libs.api.model.Message;
 import dev.christopherbell.libs.api.model.Response;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -16,11 +20,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 /**
  * Global controller advice translating exceptions into consistent API responses.
@@ -39,10 +45,47 @@ public class ControllerExceptionHandler {
   private static final String INVALID_TOKEN = "INVALID_TOKEN";
   private static final String ACCESS_DENIED = "ACCESS_DENIED";
   private static final String REQUEST_ERROR = "REQUEST_ERROR";
+  private static final String CLIENT_DISCONNECTED = "CLIENT_DISCONNECTED";
+  private static final Set<String> CLIENT_ABORT_EXCEPTION_NAMES = Set.of(
+      "org.apache.catalina.connector.ClientAbortException",
+      "org.eclipse.jetty.io.EofException");
+  private static final List<String> CLIENT_DISCONNECT_MESSAGE_FRAGMENTS = List.of(
+      "broken pipe",
+      "connection reset",
+      "connection was aborted",
+      "forcibly closed");
   private static final Set<Integer> SECURITY_RELEVANT_CLIENT_STATUSES = Set.of(
       HttpStatus.UNAUTHORIZED.value(),
       HttpStatus.FORBIDDEN.value(),
       HttpStatus.TOO_MANY_REQUESTS.value());
+
+  /**
+   * Ignores SSE or async client disconnects without attempting another response write.
+   *
+   * @param failure the unusable-request exception raised after the client closed its connection
+   */
+  @ExceptionHandler(AsyncRequestNotUsableException.class)
+  public void handleAsyncRequestNotUsableException(AsyncRequestNotUsableException failure) {
+    log.debug("{} type={}", CLIENT_DISCONNECTED, failure.getClass().getSimpleName());
+  }
+
+  /**
+   * Suppresses error noise for disconnect-caused write failures while preserving HTTP 500
+   * handling for genuine serialization errors.
+   *
+   * @param failure the message write exception
+   * @return {@code null} when the client disconnected, or the standard HTTP 500 envelope
+   */
+  @ExceptionHandler(HttpMessageNotWritableException.class)
+  public ResponseEntity<Response<?>> handleHttpMessageNotWritableException(
+      HttpMessageNotWritableException failure
+  ) {
+    if (isClientDisconnect(failure)) {
+      log.debug("{} type={}", CLIENT_DISCONNECTED, failure.getClass().getSimpleName());
+      return null;
+    }
+    return handleGenericException(failure);
+  }
 
   /**
    * Fallback handler for unanticipated exceptions. Returns HTTP 500 with a generic error message.
@@ -194,6 +237,37 @@ public class ControllerExceptionHandler {
                 .build()))
             .success(false)
             .build();
+  }
+
+  private static boolean isClientDisconnect(Throwable failure) {
+    Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Throwable current = failure;
+    while (current != null && visited.add(current)) {
+      if (current instanceof AsyncRequestNotUsableException) {
+        return true;
+      }
+      if (CLIENT_ABORT_EXCEPTION_NAMES.contains(current.getClass().getName())) {
+        return true;
+      }
+      if (current instanceof IOException && hasClientDisconnectMessage(current.getMessage())) {
+        return true;
+      }
+      current = current.getCause();
+    }
+    return false;
+  }
+
+  private static boolean hasClientDisconnectMessage(String message) {
+    if (message == null || message.isBlank()) {
+      return false;
+    }
+    String normalizedMessage = message.toLowerCase(Locale.ROOT);
+    for (String fragment : CLIENT_DISCONNECT_MESSAGE_FRAGMENTS) {
+      if (normalizedMessage.contains(fragment)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void logHttpFailure(String code, HttpStatusCode status, Exception failure) {
