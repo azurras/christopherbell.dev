@@ -58,8 +58,8 @@ dependencies {
     implementation("org.jsoup:jsoup:1.24.1")
 
     // MapStruct
-    implementation("org.mapstruct:mapstruct:1.6.3")
-    annotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
+    implementation("org.mapstruct:mapstruct:1.7.0")
+    annotationProcessor("org.mapstruct:mapstruct-processor:1.7.0")
 
     // Lombok
     compileOnly("org.projectlombok:lombok:1.18.48")
