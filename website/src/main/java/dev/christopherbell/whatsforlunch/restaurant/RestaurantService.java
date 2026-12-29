@@ -75,6 +75,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Owns restaurants, daily and nearby lunch picks, votes, favorites, preferences, duplicate cleanup
@@ -96,7 +98,12 @@ public class RestaurantService {
   private static final int DEFAULT_NEARBY_LUNCH_RADIUS_MILES = 15;
   private static final List<Integer> ALLOWED_NEARBY_LUNCH_RADII_MILES = List.of(1, 3, 5, 10, 15, 20);
   private static final int MAX_CUISINE_FILTERS = 20;
+  private static final int ETAG_HEX_LENGTH = 32;
   private static final Duration DAILY_PICK_LEASE_DURATION = Duration.ofMinutes(10);
+  private static final Duration TOP_LIKED_CACHE_TTL = Duration.ofSeconds(60);
+  private static final JsonMapper ETAG_JSON_MAPPER = JsonMapper.builder()
+      .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
+      .build();
 
   private final Clock clock;
   private final DailyLunchPicksRepository dailyLunchPicksRepository;
@@ -114,6 +121,50 @@ public class RestaurantService {
   private final WhatsForLunchPreferenceRepository whatsForLunchPreferenceRepository;
   private final ZipCoordinateService zipCoordinateService;
   private final WflProperties wflProperties;
+
+  private final Object todayPicksCacheLock = new Object();
+  private volatile CachedTodayPicks cachedTodayPicks;
+  private long todayPicksCacheGeneration;
+
+  private final Object topLikedCacheLock = new Object();
+  private long topLikedCacheGeneration;
+  private final Map<Integer, CachedTopLiked> topLikedCache =
+      new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, CachedTopLiked> eldest) {
+          return size() > MAX_TOP_LIKED_LIMIT;
+        }
+      };
+
+  /**
+   * Public or personalized restaurant list with cacheability metadata for HTTP responses.
+   *
+   * <p>{@code cacheable} is {@code true} only for anonymous responses containing no user-specific
+   * {@code myVote} or {@code myFavorite} state.</p>
+   */
+  public record CachedRestaurantList(
+      List<RestaurantDetail> restaurants,
+      String etag,
+      boolean cacheable
+  ) {
+  }
+
+  private record CachedTodayPicks(
+      LocalDate pickDate,
+      List<RestaurantDetail> publicDetails,
+      String etag
+  ) {
+  }
+
+  private record CachedTopLiked(
+      List<RestaurantDetail> publicDetails,
+      String etag,
+      Instant expiresAt
+  ) {
+  }
+
+  private record SavedDailyLunchPick(DailyLunchPicks pick, long generationAfterSave) {
+  }
 
   /**
    * Creates a new restaurant based on the provided request.
@@ -136,6 +187,7 @@ public class RestaurantService {
 
     try {
       var savedRestaurant = restaurantRepository.save(restaurant);
+      invalidatePublicReadCaches();
       return toVoteDetail(savedRestaurant);
     } catch (DuplicateKeyException duplicate) {
       throw new ResourceExistsException("Restaurant already exists", duplicate);
@@ -165,6 +217,7 @@ public class RestaurantService {
 
     try {
       restaurantRepository.delete(restaurant);
+      invalidatePublicReadCaches();
     } catch (DataAccessException failure) {
       throw new ServiceUnavailableException("Failed to delete restaurant with id: " + id, failure);
     }
@@ -203,14 +256,62 @@ public class RestaurantService {
    * @return up to the configured number of supported metro restaurant picks
    */
   public List<RestaurantDetail> getTodaysLunchPicks() {
+    return getCachedTodaysLunchPicks().restaurants();
+  }
+
+  /**
+   * Gets today's lunch picks with weak ETag metadata for anonymous callers only.
+   *
+   * <p>Cached entries store unpersonalized public details only. Every call returns defensive
+   * copies so authenticated {@code myVote} and {@code myFavorite} overlays never mutate shared
+   * cache state.</p>
+   */
+  public CachedRestaurantList getCachedTodaysLunchPicks() {
     var today = today();
-    var existing = dailyLunchPicksRepository.findById(today.toString())
-        .orElseGet(() -> refreshDailyLunchPicks(today));
-    var picks = getRestaurantsForPick(existing);
-    if (picks.size() < Math.min(dailyPickCount(), getSupportedMetroRestaurants().size())) {
-      picks = getRestaurantsForPick(refreshDailyLunchPicks(today));
+    var publicSnapshot = loadOrBuildTodayPicks(today);
+    return materializeForViewer(
+        publicSnapshot.publicDetails(),
+        publicSnapshot.etag(),
+        permissionService.currentAccountIdOptional());
+  }
+
+  private CachedTodayPicks loadOrBuildTodayPicks(LocalDate today) {
+    var existing = cachedTodayPicks;
+    if (existing != null && today.equals(existing.pickDate())) {
+      return existing;
     }
-    return toVoteDetails(picks);
+    long observedGeneration;
+    synchronized (todayPicksCacheLock) {
+      if (cachedTodayPicks != null && today.equals(cachedTodayPicks.pickDate())) {
+        return cachedTodayPicks;
+      }
+      observedGeneration = todayPicksCacheGeneration;
+    }
+
+    var pick = dailyLunchPicksRepository.findById(today.toString()).orElse(null);
+    List<Restaurant> picks;
+    if (pick == null) {
+      var refreshed = saveDailyLunchPicks(today, CollectorLeaseGuard.NONE);
+      observedGeneration = refreshed.generationAfterSave();
+      picks = getRestaurantsForPick(refreshed.pick());
+    } else {
+      picks = getRestaurantsForPick(pick);
+      if (picks.size() < dailyPickCount()
+          && picks.size() < getSupportedMetroRestaurants().size()) {
+        var refreshed = saveDailyLunchPicks(today, CollectorLeaseGuard.NONE);
+        observedGeneration = refreshed.generationAfterSave();
+        picks = getRestaurantsForPick(refreshed.pick());
+      }
+    }
+
+    var publicDetails = toPublicVoteDetails(picks);
+    var built = new CachedTodayPicks(today, publicDetails, weakEtagFor(publicDetails));
+    synchronized (todayPicksCacheLock) {
+      if (todayPicksCacheGeneration == observedGeneration) {
+        cachedTodayPicks = built;
+      }
+    }
+    return built;
   }
 
   /**
@@ -406,6 +507,7 @@ public class RestaurantService {
     existing.setVote(vote);
     existing.setLastUpdatedOn(now);
     restaurantVoteRepository.save(existing);
+    invalidatePublicReadCaches();
     return toVoteDetail(restaurant);
   }
 
@@ -475,11 +577,69 @@ public class RestaurantService {
    * @return top liked restaurant details sorted by approval and vote count
    */
   public List<RestaurantDetail> getTopLikedRestaurants(Integer limit) {
-    var pageSize = Math.max(1, Math.min(limit == null ? DEFAULT_TOP_LIKED_LIMIT : limit, MAX_TOP_LIKED_LIMIT));
+    return getCachedTopLikedRestaurants(limit).restaurants();
+  }
+
+  /**
+   * Lists top-liked restaurants with 60-second TTL caching and weak ETag metadata for anonymous
+   * callers only.
+   */
+  public CachedRestaurantList getCachedTopLikedRestaurants(Integer limit) {
+    int pageSize = Math.max(
+        1, Math.min(limit == null ? DEFAULT_TOP_LIKED_LIMIT : limit, MAX_TOP_LIKED_LIMIT));
+    var publicSnapshot = loadOrBuildTopLiked(pageSize);
+    return materializeForViewer(
+        publicSnapshot.publicDetails(),
+        publicSnapshot.etag(),
+        permissionService.currentAccountIdOptional());
+  }
+
+  private CachedTopLiked loadOrBuildTopLiked(int pageSize) {
+    Instant now = clock.instant();
+    long observedGeneration;
+    synchronized (topLikedCacheLock) {
+      var existing = topLikedCache.get(pageSize);
+      if (existing != null && existing.expiresAt().isAfter(now)) {
+        return existing;
+      }
+      if (existing != null) {
+        topLikedCache.remove(pageSize);
+      }
+      observedGeneration = topLikedCacheGeneration;
+    }
+
     var restaurantIds = restaurantVoteQueryRepository.topLiked(pageSize).stream()
         .map(RestaurantVoteSummary::restaurantId)
         .toList();
-    return toVoteDetails(restaurantsInOrder(restaurantIds));
+    var publicDetails = toPublicVoteDetails(restaurantsInOrder(restaurantIds));
+    var built = new CachedTopLiked(
+        publicDetails, weakEtagFor(publicDetails), now.plus(TOP_LIKED_CACHE_TTL));
+    synchronized (topLikedCacheLock) {
+      if (topLikedCacheGeneration == observedGeneration) {
+        topLikedCache.put(pageSize, built);
+      }
+    }
+    return built;
+  }
+
+  private void invalidatePublicReadCaches() {
+    invalidateTodayPicksCache();
+    invalidateTopLikedCache();
+  }
+
+  private long invalidateTodayPicksCache() {
+    synchronized (todayPicksCacheLock) {
+      todayPicksCacheGeneration++;
+      cachedTodayPicks = null;
+      return todayPicksCacheGeneration;
+    }
+  }
+
+  private void invalidateTopLikedCache() {
+    synchronized (topLikedCacheLock) {
+      topLikedCacheGeneration++;
+      topLikedCache.clear();
+    }
   }
 
   /**
@@ -500,13 +660,18 @@ public class RestaurantService {
 
     try {
       restaurantRepository.delete(restaurant);
+      invalidatePublicReadCaches();
     } catch (DataAccessException failure) {
       throw new ServiceUnavailableException("Failed to delete restaurant with id: " + id, failure);
     }
 
     log.info("Deleted today's lunch restaurant id: {}.", id);
-    var updatedPick = replaceDeletedRestaurantInTodaysPick(id);
-    return toVoteDetails(getRestaurantsForPick(updatedPick));
+    try {
+      var updatedPick = replaceDeletedRestaurantInTodaysPick(id);
+      return toVoteDetails(getRestaurantsForPick(updatedPick));
+    } finally {
+      invalidatePublicReadCaches();
+    }
   }
 
   /**
@@ -521,16 +686,24 @@ public class RestaurantService {
     var updatedSurvivors = 0;
     var groupCount = 0;
     String cursor = null;
-    do {
-      var page = restaurantDuplicateQueries.find(cursor, DUPLICATE_CLEANUP_PAGE_SIZE);
-      for (var duplicateGroup : groupsFor(page.keys(), page.members())) {
-        if (collapseDuplicateGroup(duplicateGroup.getKey(), duplicateGroup.getValue(), keptIds, deletedIds)) {
-          updatedSurvivors++;
+    boolean mutated = false;
+    try {
+      do {
+        var page = restaurantDuplicateQueries.find(cursor, DUPLICATE_CLEANUP_PAGE_SIZE);
+        for (var duplicateGroup : groupsFor(page.keys(), page.members())) {
+          mutated = true;
+          if (collapseDuplicateGroup(duplicateGroup.getKey(), duplicateGroup.getValue(), keptIds, deletedIds)) {
+            updatedSurvivors++;
+          }
+          groupCount++;
         }
-        groupCount++;
+        cursor = page.nextCursor();
+      } while (cursor != null);
+    } finally {
+      if (mutated) {
+        invalidatePublicReadCaches();
       }
-      cursor = page.nextCursor();
-    } while (cursor != null);
+    }
 
     log.info("Restaurant duplicate-name cleanup completed. Duplicate groups: {}, deleted: {}, updated survivors: {}.",
         groupCount, deletedIds.size(), updatedSurvivors);
@@ -596,10 +769,18 @@ public class RestaurantService {
     var keptIds = new ArrayList<String>();
     var deletedIds = new ArrayList<String>();
     var updatedSurvivors = 0;
-    for (var confirmation : request.groups()) {
-      var normalizedName = confirmation.normalizedName();
-      if (collapseDuplicateGroup(normalizedName, currentGroups.get(normalizedName), keptIds, deletedIds)) {
-        updatedSurvivors++;
+    boolean mutated = false;
+    try {
+      for (var confirmation : request.groups()) {
+        mutated = true;
+        var normalizedName = confirmation.normalizedName();
+        if (collapseDuplicateGroup(normalizedName, currentGroups.get(normalizedName), keptIds, deletedIds)) {
+          updatedSurvivors++;
+        }
+      }
+    } finally {
+      if (mutated) {
+        invalidatePublicReadCaches();
       }
     }
     return RestaurantDedupeResult.builder()
@@ -749,29 +930,35 @@ public class RestaurantService {
     var skippedExisting = 0;
     var skippedInvalid = 0;
 
-    for (Restaurant restaurant : fetched) {
-      leaseGuard.verifyHeld();
-      if (!isValidImportRestaurant(restaurant)) {
-        skippedInvalid++;
-        log.debug("Skipping invalid OpenStreetMap restaurant candidate: {}", restaurant);
-        continue;
-      }
-      applyNormalizedName(restaurant);
-
-      try {
-        switch (applyImportedRestaurant(restaurant)) {
-          case CREATE -> imported++;
-          case UPDATE -> updated++;
-          case UNCHANGED -> skippedExisting++;
+    try {
+      for (Restaurant restaurant : fetched) {
+        leaseGuard.verifyHeld();
+        if (!isValidImportRestaurant(restaurant)) {
+          skippedInvalid++;
+          log.debug("Skipping invalid OpenStreetMap restaurant candidate: {}", restaurant);
+          continue;
         }
-      } catch (DuplicateKeyException concurrentOwner) {
-        skippedExisting++;
-        log.info(
-            "Skipping OpenStreetMap restaurant id {} because its unique owner changed concurrently.",
-            restaurant.getId());
+        applyNormalizedName(restaurant);
+
+        try {
+          switch (applyImportedRestaurant(restaurant)) {
+            case CREATE -> imported++;
+            case UPDATE -> updated++;
+            case UNCHANGED -> skippedExisting++;
+          }
+        } catch (DuplicateKeyException concurrentOwner) {
+          skippedExisting++;
+          log.info(
+              "Skipping OpenStreetMap restaurant id {} because its unique owner changed concurrently.",
+              restaurant.getId());
+        }
+      }
+      leaseGuard.verifyHeld();
+    } finally {
+      if (imported > 0 || updated > 0) {
+        invalidatePublicReadCaches();
       }
     }
-    leaseGuard.verifyHeld();
 
     log.info("OpenStreetMap restaurant import completed. Imported: {}, updated: {}, fetched: {}, skipped existing: {}, skipped invalid: {}.",
         imported, updated, fetched.size(), skippedExisting, skippedInvalid);
@@ -950,6 +1137,7 @@ public class RestaurantService {
 
     try {
       var saved = restaurantRepository.save(restaurantToUpdate);
+      invalidatePublicReadCaches();
       return toVoteDetail(saved);
     } catch (DataAccessException failure) {
       throw new ServiceUnavailableException(
@@ -983,6 +1171,12 @@ public class RestaurantService {
   private DailyLunchPicks refreshDailyLunchPicks(
       LocalDate pickDate,
       CollectorLeaseGuard guard) {
+    return saveDailyLunchPicks(pickDate, guard).pick();
+  }
+
+  private SavedDailyLunchPick saveDailyLunchPicks(
+      LocalDate pickDate,
+      CollectorLeaseGuard guard) {
     var selected = selectLunchCandidates(
         getSupportedMetroRestaurants(), dailyPickCount());
     var restaurantIds = selected.stream()
@@ -995,7 +1189,9 @@ public class RestaurantService {
         .generatedOn(Instant.now(clock))
         .build();
     guard.verifyHeld();
-    return dailyLunchPicksRepository.save(pick);
+    var saved = dailyLunchPicksRepository.save(pick);
+    long generationAfterSave = invalidateTodayPicksCache();
+    return new SavedDailyLunchPick(saved, generationAfterSave);
   }
 
   private DailyLunchPicks replaceDeletedRestaurantInTodaysPick(String deletedRestaurantId) {
@@ -1029,7 +1225,9 @@ public class RestaurantService {
         .build();
     log.info("Updated today's lunch picks after deleting restaurant id: {}. Pick count: {}.",
         deletedRestaurantId, pick.getRestaurantIds().size());
-    return dailyLunchPicksRepository.save(pick);
+    var saved = dailyLunchPicksRepository.save(pick);
+    invalidateTodayPicksCache();
+    return saved;
   }
 
   private List<String> getExistingPickIdsWithoutDeletedRestaurant(
@@ -1060,16 +1258,101 @@ public class RestaurantService {
   }
 
   private List<RestaurantDetail> toVoteDetails(List<Restaurant> restaurants) {
+    var details = mapAndSanitizeDetails(restaurants);
+    applyVoteSummaries(details, selfId().orElse(null));
+    return details;
+  }
+
+  private List<RestaurantDetail> toPublicVoteDetails(List<Restaurant> restaurants) {
+    var details = mapAndSanitizeDetails(restaurants);
+    applyVoteSummaries(details, null);
+    return List.copyOf(details);
+  }
+
+  private List<RestaurantDetail> mapAndSanitizeDetails(List<Restaurant> restaurants) {
     var details = restaurants.stream()
         .map(restaurantMapper::toRestaurantDetail)
         .toList();
     details.forEach(detail -> detail.setWebsite(
         RestaurantWebsiteUrlPolicy.safeOrNull(detail.getWebsite())));
-    applyVoteSummaries(details);
     return details;
   }
 
-  private void applyVoteSummaries(List<RestaurantDetail> details) {
+  private CachedRestaurantList materializeForViewer(
+      List<RestaurantDetail> publicDetails,
+      String etag,
+      Optional<String> viewerAccountId
+  ) {
+    List<RestaurantDetail> copiedDetails = publicDetails.stream()
+        .map(RestaurantService::copyRestaurantDetail)
+        .toList();
+    if (viewerAccountId.isEmpty()) {
+      return new CachedRestaurantList(copiedDetails, etag, true);
+    }
+    overlayViewerState(copiedDetails, viewerAccountId.get());
+    return new CachedRestaurantList(copiedDetails, null, false);
+  }
+
+  private void overlayViewerState(List<RestaurantDetail> details, String accountId) {
+    if (details.isEmpty()) {
+      return;
+    }
+    var restaurantIds = details.stream()
+        .map(RestaurantDetail::getId)
+        .filter(id -> id != null && !id.isBlank())
+        .toList();
+    if (restaurantIds.isEmpty()) {
+      return;
+    }
+    var myVotesByRestaurantId = restaurantVoteRepository.findByRestaurantIdIn(restaurantIds).stream()
+        .filter(vote -> accountId.equals(vote.getAccountId()))
+        .collect(Collectors.toMap(
+            RestaurantVote::getRestaurantId,
+            RestaurantVote::getVote,
+            (left, ignored) -> left));
+    var favoriteIds = restaurantFavoriteRepository
+        .findByRestaurantIdInAndAccountId(restaurantIds, accountId).stream()
+        .map(RestaurantFavorite::getRestaurantId)
+        .collect(Collectors.toSet());
+    details.forEach(detail -> {
+      detail.setMyVote(myVotesByRestaurantId.get(detail.getId()));
+      detail.setMyFavorite(favoriteIds.contains(detail.getId()));
+    });
+  }
+
+  private static RestaurantDetail copyRestaurantDetail(RestaurantDetail source) {
+    return RestaurantDetail.builder()
+        .id(source.getId())
+        .address(source.getAddress())
+        .createdBy(source.getCreatedBy())
+        .createdOn(source.getCreatedOn())
+        .lastModifiedBy(source.getLastModifiedBy())
+        .lastUpdatedOn(source.getLastUpdatedOn())
+        .cuisine(source.getCuisine())
+        .name(source.getName())
+        .phoneNumber(source.getPhoneNumber())
+        .upVotes(source.getUpVotes())
+        .downVotes(source.getDownVotes())
+        .voteCount(source.getVoteCount())
+        .myVote(source.getMyVote())
+        .myFavorite(source.getMyFavorite())
+        .sourceAmenity(source.getSourceAmenity())
+        .type(source.getType())
+        .website(source.getWebsite())
+        .build();
+  }
+
+  private static String weakEtagFor(List<RestaurantDetail> publicDetails) {
+    byte[] serializedBytes = ETAG_JSON_MAPPER.writeValueAsBytes(publicDetails);
+    try {
+      byte[] digest = MessageDigest.getInstance("SHA-256").digest(serializedBytes);
+      return "W/\"" + HexFormat.of().formatHex(digest).substring(0, ETAG_HEX_LENGTH) + "\"";
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException("SHA-256 is unavailable", impossible);
+    }
+  }
+
+  private void applyVoteSummaries(List<RestaurantDetail> details, String selfId) {
     if (details == null || details.isEmpty()) {
       return;
     }
@@ -1089,7 +1372,6 @@ public class RestaurantService {
     });
     var votesByRestaurantId = restaurantVoteRepository.findByRestaurantIdIn(restaurantIds).stream()
         .collect(Collectors.groupingBy(RestaurantVote::getRestaurantId));
-    var selfId = selfId().orElse(null);
     Set<String> favoriteIds = selfId == null
         ? Set.of()
         : restaurantFavoriteRepository.findByRestaurantIdInAndAccountId(restaurantIds, selfId).stream()
