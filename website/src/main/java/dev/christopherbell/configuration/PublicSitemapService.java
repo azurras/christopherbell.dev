@@ -33,7 +33,6 @@ public class PublicSitemapService {
       PUBLIC_ROOT + "/canes-box-tracker",
       PUBLIC_ROOT + "/survive",
       PUBLIC_ROOT + "/void",
-      PUBLIC_ROOT + "/void/explore",
       PUBLIC_ROOT + "/wfl",
       PUBLIC_ROOT + "/wfl/top-liked");
 
