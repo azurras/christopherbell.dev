@@ -26,6 +26,115 @@ check_public() {
     done
     echo "Verified $1 on both public names"
 }
+prune_old_releases() {
+    local repository=$1
+    local current_image=$2
+    local previous_image=$3
+    local image_id_pattern='^sha256:[a-f0-9]{64}$'
+    local cleanup_status=0
+    local image_prune_ready=true
+    local current_image_id=""
+    local previous_image_id=""
+    local container_ids=""
+    local container_id=""
+    local container_image_id=""
+    local candidate_image_ids=""
+    local candidate_image_id=""
+    local -A protected_image_ids=()
+    local -A seen_image_ids=()
+    local -a unused_image_ids=()
+
+    if [[ -z $current_image || $current_image == -* || -z $previous_image || $previous_image == -* ]]; then
+        echo "Warning: invalid current or previous image reference; skipping image prune" >&2
+        image_prune_ready=false
+        cleanup_status=1
+    fi
+
+    if $image_prune_ready; then
+        if ! current_image_id=$(docker image inspect -f '{{.Id}}' "$current_image") ||
+            [[ ! $current_image_id =~ $image_id_pattern ]]; then
+            echo "Warning: unable to resolve current image ID for $current_image; skipping image prune" >&2
+            image_prune_ready=false
+            cleanup_status=1
+        fi
+    fi
+
+    if $image_prune_ready; then
+        if ! previous_image_id=$(docker image inspect -f '{{.Id}}' "$previous_image") ||
+            [[ ! $previous_image_id =~ $image_id_pattern ]]; then
+            echo "Warning: unable to resolve previous image ID for $previous_image; skipping image prune" >&2
+            image_prune_ready=false
+            cleanup_status=1
+        fi
+    fi
+
+    if $image_prune_ready; then
+        if ! container_ids=$(docker ps -aq); then
+            echo "Warning: unable to list containers; skipping image prune" >&2
+            image_prune_ready=false
+            cleanup_status=1
+        fi
+    fi
+
+    if $image_prune_ready; then
+        protected_image_ids["$current_image_id"]=1
+        protected_image_ids["$previous_image_id"]=1
+        while IFS= read -r container_id; do
+            [[ -n $container_id ]] || continue
+            if [[ $container_id == -* ]] ||
+                ! container_image_id=$(docker inspect -f '{{.Image}}' "$container_id") ||
+                [[ ! $container_image_id =~ $image_id_pattern ]]; then
+                echo "Warning: unable to inspect image for container $container_id; skipping image prune" >&2
+                image_prune_ready=false
+                cleanup_status=1
+                break
+            fi
+            protected_image_ids["$container_image_id"]=1
+        done <<< "$container_ids"
+    fi
+
+    if $image_prune_ready; then
+        if ! candidate_image_ids=$(docker image ls --no-trunc --quiet "$repository"); then
+            echo "Warning: failed to list images for $repository; skipping image prune" >&2
+            image_prune_ready=false
+            cleanup_status=1
+        fi
+    fi
+
+    if $image_prune_ready; then
+        while IFS= read -r candidate_image_id; do
+            [[ -n $candidate_image_id ]] || continue
+            if [[ ! $candidate_image_id =~ $image_id_pattern ]]; then
+                echo "Warning: unexpected image ID '$candidate_image_id' for $repository; skipping image prune" >&2
+                image_prune_ready=false
+                cleanup_status=1
+                break
+            fi
+            if [[ -n ${protected_image_ids[$candidate_image_id]+x} ]] ||
+                [[ -n ${seen_image_ids[$candidate_image_id]+x} ]]; then
+                continue
+            fi
+            seen_image_ids["$candidate_image_id"]=1
+            unused_image_ids+=("$candidate_image_id")
+        done <<< "$candidate_image_ids"
+    fi
+
+    if $image_prune_ready && (( ${#unused_image_ids[@]} > 0 )); then
+        for candidate_image_id in "${unused_image_ids[@]}"; do
+            if ! docker image rm "$candidate_image_id"; then
+                echo "Warning: failed to remove old image $candidate_image_id" >&2
+                cleanup_status=1
+            fi
+        done
+    fi
+
+    if ! docker builder prune -af --filter "until=24h"; then
+        echo "Warning: failed to prune stale Docker build cache" >&2
+        cleanup_status=1
+    fi
+
+    return "$cleanup_status"
+}
 local_site=http://127.0.0.1:18085
 registry=ghcr.io/azurras/christopherbell.dev
 case "$mode" in
@@ -150,3 +259,5 @@ check_public "$revision"
 if [[ $mode == rollback-compatible ]]; then touch control/paused; fi
 mv control/pending control/current
 sync
+prune_old_releases "$registry" "$image" "$prior" ||
+    echo "Warning: post-release Docker cleanup completed with warnings" >&2
