@@ -10,12 +10,15 @@ import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSource;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
+import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
 import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.libs.lease.ScheduledCollectorRunStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -25,6 +28,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -42,6 +46,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Collects and exposes weekly Raising Canes Box Index price history.
@@ -53,7 +59,11 @@ public class CanesBoxTrackerService {
   private static final int AVERAGE_PRICE_SCALE = 2;
   private static final int YIELD_PERCENT_SCALE = 1;
   private static final int MAX_ISSUE_REASON_LENGTH = 240;
+  private static final int ETAG_HEX_LENGTH = 32;
   private static final String PUBLIC_MISSING_DETAIL = "details unavailable";
+  private static final JsonMapper ETAG_JSON_MAPPER = JsonMapper.builder()
+      .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
+      .build();
   private static final Pattern STACK_FRAME_PATTERN = Pattern.compile("(?s)\\r?\\n\\s*at\\s+.*$");
   private static final Pattern AUTH_HEADER_PATTERN =
       Pattern.compile("(?i)\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+");
@@ -70,6 +80,49 @@ public class CanesBoxTrackerService {
   private final CanesBoxTrackerProperties properties;
   private final Clock clock;
   private final ScheduledCollectorCoordinator coordinator;
+  private final Object historyCacheLock = new Object();
+  private volatile HistoryCacheSnapshot cachedHistory;
+  private long historyCacheGeneration;
+
+  /**
+   * Selects whether {@code /history} includes historical per-store samples.
+   */
+  public enum HistoryView {
+    FULL,
+    SUMMARY;
+
+    /**
+     * Parses a query parameter into a valid history view.
+     *
+     * <p>Null, blank, and {@code full} select {@link #FULL}; {@code summary} selects
+     * {@link #SUMMARY}. Matching is trimmed and case-insensitive.</p>
+     *
+     * @param rawView optional {@code view} request parameter
+     * @return validated view
+     * @throws InvalidRequestException when the parameter names an unsupported view
+     */
+    public static HistoryView parse(String rawView) throws InvalidRequestException {
+      if (rawView == null || rawView.isBlank()) {
+        return FULL;
+      }
+      String normalized = rawView.strip().toLowerCase(Locale.ROOT);
+      return switch (normalized) {
+        case "full" -> FULL;
+        case "summary" -> SUMMARY;
+        default -> throw new InvalidRequestException(
+            "Unsupported history view: " + rawView.strip() + ". Expected 'full' or 'summary'.");
+      };
+    }
+  }
+
+  /**
+   * Cached history payload paired with its deterministic weak HTTP ETag.
+   */
+  public record CachedHistoryView(CanesBoxTrackerHistory history, String etag) {
+  }
+
+  private record HistoryCacheSnapshot(CachedHistoryView full, CachedHistoryView summary) {
+  }
 
   /**
    * Creates the service without a collector lease, for tests that run collection directly.
@@ -181,7 +234,9 @@ public class CanesBoxTrackerService {
     CanesBoxPriceSnapshot snapshot = findSnapshot(weekStartDate);
     findMetroPrice(snapshot, metroName).verify(reviewNote, clock.instant());
     recalculateSnapshot(snapshot);
-    return detailOf(repository.save(snapshot));
+    CanesBoxPriceSnapshot savedSnapshot = repository.save(snapshot);
+    invalidateHistoryCache();
+    return detailOf(savedSnapshot);
   }
 
   /** Rejects one metro price so it shows as excluded and is never averaged. */
@@ -189,7 +244,9 @@ public class CanesBoxTrackerService {
     CanesBoxPriceSnapshot snapshot = findSnapshot(weekStartDate);
     findMetroPrice(snapshot, metroName).exclude(reviewNote, clock.instant());
     recalculateSnapshot(snapshot);
-    return detailOf(repository.save(snapshot));
+    CanesBoxPriceSnapshot savedSnapshot = repository.save(snapshot);
+    invalidateHistoryCache();
+    return detailOf(savedSnapshot);
   }
 
   /**
@@ -216,17 +273,124 @@ public class CanesBoxTrackerService {
     metroPrices.add(manualPrice);
     snapshot.setMetroPrices(metroPrices);
     recalculateSnapshot(snapshot);
-    return detailOf(repository.save(snapshot));
+    CanesBoxPriceSnapshot savedSnapshot = repository.save(snapshot);
+    invalidateHistoryCache();
+    return detailOf(savedSnapshot);
   }
 
   /** Returns chart-ready weekly history, oldest to newest, with the newest week as latest. */
   public CanesBoxTrackerHistory getHistory() {
-    List<CanesBoxWeeklyPriceDetail> weeks = repository.findAllByOrderByWeekStartDateDesc().stream()
+    return getCachedHistory(HistoryView.FULL).history();
+  }
+
+  /**
+   * Returns a cached history view and its deterministic weak HTTP ETag.
+   *
+   * <p>The {@link HistoryView#SUMMARY} view preserves {@code latest} (and the newest week in
+   * {@code weeks}) including {@code storeSamples}, while omitting {@code storeSamples} from all
+   * earlier historical weeks.</p>
+   */
+  public CachedHistoryView getCachedHistory(HistoryView view) {
+    HistoryCacheSnapshot snapshot = loadOrBuildHistoryCache();
+    return switch (view) {
+      case FULL -> snapshot.full();
+      case SUMMARY -> snapshot.summary();
+    };
+  }
+
+  private void invalidateHistoryCache() {
+    synchronized (historyCacheLock) {
+      historyCacheGeneration++;
+      cachedHistory = null;
+    }
+  }
+
+  private HistoryCacheSnapshot loadOrBuildHistoryCache() {
+    HistoryCacheSnapshot existing = cachedHistory;
+    if (existing != null) {
+      return existing;
+    }
+    long observedGeneration;
+    synchronized (historyCacheLock) {
+      if (cachedHistory != null) {
+        return cachedHistory;
+      }
+      observedGeneration = historyCacheGeneration;
+    }
+    HistoryCacheSnapshot built = buildHistoryCacheSnapshot();
+    synchronized (historyCacheLock) {
+      if (historyCacheGeneration == observedGeneration) {
+        cachedHistory = built;
+      }
+    }
+    return built;
+  }
+
+  private HistoryCacheSnapshot buildHistoryCacheSnapshot() {
+    List<CanesBoxWeeklyPriceDetail> fullWeeks = repository.findAllByOrderByWeekStartDateDesc().stream()
         .map(this::detailOf)
         .sorted(Comparator.comparing(CanesBoxWeeklyPriceDetail::weekStartDate))
         .toList();
-    CanesBoxWeeklyPriceDetail latestWeek = weeks.isEmpty() ? null : weeks.getLast();
-    return new CanesBoxTrackerHistory(latestWeek, weeks);
+    CanesBoxWeeklyPriceDetail latestWeek = fullWeeks.isEmpty() ? null : fullWeeks.getLast();
+    CanesBoxTrackerHistory fullHistory = new CanesBoxTrackerHistory(latestWeek, fullWeeks);
+
+    List<CanesBoxWeeklyPriceDetail> summaryWeeks = buildSummaryWeeks(fullWeeks);
+    CanesBoxWeeklyPriceDetail summaryLatest = summaryWeeks.isEmpty() ? null : summaryWeeks.getLast();
+    CanesBoxTrackerHistory summaryHistory = new CanesBoxTrackerHistory(summaryLatest, summaryWeeks);
+
+    return new HistoryCacheSnapshot(
+        new CachedHistoryView(fullHistory, weakEtagFor(fullHistory)),
+        new CachedHistoryView(summaryHistory, weakEtagFor(summaryHistory)));
+  }
+
+  private static List<CanesBoxWeeklyPriceDetail> buildSummaryWeeks(
+      List<CanesBoxWeeklyPriceDetail> fullWeeks
+  ) {
+    if (fullWeeks.isEmpty()) {
+      return List.of();
+    }
+    List<CanesBoxWeeklyPriceDetail> summaryWeeks = new ArrayList<>(fullWeeks.size());
+    int latestIndex = fullWeeks.size() - 1;
+    for (int index = 0; index < fullWeeks.size(); index++) {
+      CanesBoxWeeklyPriceDetail week = fullWeeks.get(index);
+      summaryWeeks.add(index == latestIndex ? week : copyWithoutStoreSamples(week));
+    }
+    return List.copyOf(summaryWeeks);
+  }
+
+  private static CanesBoxWeeklyPriceDetail copyWithoutStoreSamples(CanesBoxWeeklyPriceDetail week) {
+    List<CanesBoxMetroPrice> slimMetros = week.metroPrices() == null
+        ? List.of()
+        : week.metroPrices().stream()
+            .map(CanesBoxTrackerService::copyMetroWithoutStoreSamples)
+            .toList();
+    return new CanesBoxWeeklyPriceDetail(
+        week.weekStartDate(),
+        week.collectedOn(),
+        week.averagePrice(),
+        week.currency(),
+        week.successfulMetroCount(),
+        week.totalMetroCount(),
+        week.verifiedMetroCount(),
+        week.provisionalMetroCount(),
+        week.excludedMetroCount(),
+        slimMetros);
+  }
+
+  private static CanesBoxMetroPrice copyMetroWithoutStoreSamples(CanesBoxMetroPrice source) {
+    CanesBoxMetroPrice copy = source.copyWithFailureReason(source.getFailureReason());
+    copy.setStoreSamples(null);
+    return copy;
+  }
+
+  private static String weakEtagFor(CanesBoxTrackerHistory history) {
+    byte[] serializedBytes = ETAG_JSON_MAPPER.writeValueAsBytes(history);
+    try {
+      byte[] digest = MessageDigest.getInstance("SHA-256").digest(serializedBytes);
+      return "W/\"" + HexFormat.of().formatHex(digest).substring(0, ETAG_HEX_LENGTH) + "\"";
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException("SHA-256 is unavailable", impossible);
+    }
   }
 
   /**
@@ -494,7 +658,9 @@ public class CanesBoxTrackerService {
     snapshot.setMetroPrices(metroPrices);
     recalculateSnapshot(snapshot, metroPrices.size());
     leaseGuard.verifyHeld();
-    return repository.save(snapshot);
+    CanesBoxPriceSnapshot savedSnapshot = repository.save(snapshot);
+    invalidateHistoryCache();
+    return savedSnapshot;
   }
 
   private List<CanesBoxMetroPrice> collectSequentially(

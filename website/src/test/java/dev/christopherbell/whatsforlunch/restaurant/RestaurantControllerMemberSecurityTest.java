@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
 
 import dev.christopherbell.account.api.LoginTokensFixture;
 import tools.jackson.databind.ObjectMapper;
@@ -86,6 +88,7 @@ class RestaurantControllerMemberSecurityTest {
             .header("Authorization", bearer(Role.USER))
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", containsString("no-store")))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload.radiusMiles").value(5));
 
@@ -350,26 +353,31 @@ class RestaurantControllerMemberSecurityTest {
   }
 
   @Test
-  @DisplayName("Anonymous request can read top-liked WFL restaurants")
+  @DisplayName("Anonymous request can read top-liked WFL restaurants with public cache headers")
   void getTopLikedRestaurants_whenAnonymous_returns200() throws Exception {
     var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
     detail.setUpVotes(1);
     detail.setDownVotes(0);
     detail.setVoteCount(1);
-    when(restaurantService.getTopLikedRestaurants(null)).thenReturn(List.of(detail));
+    var etag = "W/\"33333333333333333333333333333333\"";
+    when(restaurantService.getCachedTopLikedRestaurants(null))
+        .thenReturn(new RestaurantService.CachedRestaurantList(List.of(detail), etag, true));
 
     mockMvc
         .perform(get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/top-liked")
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
+        .andExpect(header().string("ETag", etag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+        .andExpect(header().string("Vary", "Authorization, Cookie"))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload[0].voteCount").value(1));
 
-    verify(restaurantService).getTopLikedRestaurants(null);
+    verify(restaurantService).getCachedTopLikedRestaurants(null);
   }
 
   @Test
-  @DisplayName("Member token can list favorite WFL restaurants")
+  @DisplayName("Member token can list favorite WFL restaurants with no-store")
   void getMyFavoriteRestaurants_whenBearerTokenHasUserAuthority_returns200() throws Exception {
     var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
     detail.setMyFavorite(true);
@@ -380,6 +388,7 @@ class RestaurantControllerMemberSecurityTest {
             .header("Authorization", bearer(Role.USER))
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", containsString("no-store")))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload[0].myFavorite").value(true));
 

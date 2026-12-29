@@ -33,6 +33,7 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +44,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,6 +56,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/whatsforlunch/restaurant")
 @RestController
 public class RestaurantController {
+  private static final String PUBLIC_CACHE_CONTROL =
+      "public, max-age=60, stale-while-revalidate=300";
+  private static final String PUBLIC_VARY = "Authorization, Cookie";
 
   private final PermissionService permissionService;
   private final RestaurantService restaurantService;
@@ -161,16 +166,18 @@ public class RestaurantController {
   /**
    * Gets today's public lunch picks.
    *
-   * @return HTTP 200 with up to three supported metro restaurant picks
+   * <p>Anonymous callers receive public cache headers, {@code Vary: Authorization, Cookie}, and a
+   * weak {@code ETag}. Authenticated callers ignore {@code If-None-Match} and receive
+   * {@code Cache-Control: no-store}.</p>
+   *
+   * @return HTTP 200 (or 304 for matching anonymous ETag) with up to three metro picks
    */
   @GetMapping(value = APIVersion.V20260517 + "/today", produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Response<List<RestaurantDetail>>> getTodaysLunchPicks() {
-    var response = restaurantService.getTodaysLunchPicks();
-    return new ResponseEntity<>(
-        Response.<List<RestaurantDetail>>builder()
-            .payload(response)
-            .success(true)
-            .build(), HttpStatus.OK);
+  public ResponseEntity<Response<List<RestaurantDetail>>> getTodaysLunchPicks(
+      @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
+  ) {
+    return buildPublicOrPrivateListResponse(
+        restaurantService.getCachedTodaysLunchPicks(), ifNoneMatch);
   }
 
   /**
@@ -249,17 +256,74 @@ public class RestaurantController {
   /**
    * Lists top-liked public WFL restaurants.
    *
+   * <p>Anonymous callers receive public cache headers, {@code Vary: Authorization, Cookie}, and a
+   * weak {@code ETag}. Authenticated callers ignore {@code If-None-Match} and receive
+   * {@code Cache-Control: no-store}.</p>
+   *
    * @param limit maximum number of restaurants to return
-   * @return HTTP 200 with restaurants sorted by approval first
+   * @return HTTP 200 (or 304 for matching anonymous ETag) with restaurants sorted by approval
    */
   @GetMapping(value = APIVersion.V20260517 + "/top-liked", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Response<List<RestaurantDetail>>> getTopLikedRestaurants(
-      @RequestParam(required = false) Integer limit
+      @RequestParam(required = false) Integer limit,
+      @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
   ) {
-    return ResponseEntity.ok(Response.<List<RestaurantDetail>>builder()
-        .payload(restaurantService.getTopLikedRestaurants(limit))
-        .success(true)
-        .build());
+    return buildPublicOrPrivateListResponse(
+        restaurantService.getCachedTopLikedRestaurants(limit), ifNoneMatch);
+  }
+
+  private static ResponseEntity<Response<List<RestaurantDetail>>> buildPublicOrPrivateListResponse(
+      RestaurantService.CachedRestaurantList result,
+      String ifNoneMatch
+  ) {
+    if (!result.cacheable()) {
+      return ResponseEntity.ok()
+          .header(HttpHeaders.CACHE_CONTROL, "no-store")
+          .body(Response.<List<RestaurantDetail>>builder()
+              .payload(result.restaurants())
+              .success(true)
+              .build());
+    }
+    if (matchesIfNoneMatch(ifNoneMatch, result.etag())) {
+      return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+          .header(HttpHeaders.CACHE_CONTROL, PUBLIC_CACHE_CONTROL)
+          .header(HttpHeaders.VARY, PUBLIC_VARY)
+          .eTag(result.etag())
+          .build();
+    }
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CACHE_CONTROL, PUBLIC_CACHE_CONTROL)
+        .header(HttpHeaders.VARY, PUBLIC_VARY)
+        .eTag(result.etag())
+        .body(Response.<List<RestaurantDetail>>builder()
+            .payload(result.restaurants())
+            .success(true)
+            .build());
+  }
+
+  private static boolean matchesIfNoneMatch(String ifNoneMatchHeader, String currentEtag) {
+    if (ifNoneMatchHeader == null || ifNoneMatchHeader.isBlank()
+        || currentEtag == null || currentEtag.isBlank()) {
+      return false;
+    }
+    String currentOpaqueTag = stripWeakPrefix(currentEtag.strip());
+    for (String candidate : ifNoneMatchHeader.split(",")) {
+      String trimmed = candidate.strip();
+      if ("*".equals(trimmed)) {
+        return true;
+      }
+      if (stripWeakPrefix(trimmed).equals(currentOpaqueTag)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static String stripWeakPrefix(String entityTag) {
+    if (entityTag.startsWith("W/")) {
+      return entityTag.substring(2).strip();
+    }
+    return entityTag;
   }
 
   /**

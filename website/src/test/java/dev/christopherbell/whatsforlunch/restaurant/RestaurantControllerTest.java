@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -414,24 +415,69 @@ public class RestaurantControllerTest {
   }
 
   @Test
-  @DisplayName("Should get today's lunch picks without ADMIN authority.")
+  @DisplayName("Should get today's lunch picks with public cache headers for anonymous callers.")
   @WithMockUser
   public void testGetTodaysLunchPicks_Returns200() throws Exception {
     var restaurant1 = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
     var restaurant2 = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID_2);
-    when(restaurantService.getTodaysLunchPicks()).thenReturn(List.of(restaurant1, restaurant2));
+    var etag = "W/\"11111111111111111111111111111111\"";
+    when(restaurantService.getCachedTodaysLunchPicks())
+        .thenReturn(new RestaurantService.CachedRestaurantList(List.of(restaurant1, restaurant2), etag, true));
 
     mockMvc
         .perform(
             get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/today")
                 .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
+        .andExpect(header().string("ETag", etag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+        .andExpect(header().string("Vary", "Authorization, Cookie"))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload").isArray())
         .andExpect(jsonPath("$.payload[0].id").value(RestaurantStub.ID))
         .andExpect(jsonPath("$.payload[1].id").value(RestaurantStub.ID_2));
 
-    verify(restaurantService).getTodaysLunchPicks();
+    mockMvc
+        .perform(
+            get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/today")
+                .header("If-None-Match", etag)
+                .accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotModified())
+        .andExpect(header().string("ETag", etag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+        .andExpect(header().string("Vary", "Authorization, Cookie"))
+        .andExpect(content().string(""));
+
+    verify(restaurantService, org.mockito.Mockito.times(2)).getCachedTodaysLunchPicks();
+  }
+
+  @Test
+  @DisplayName("Authenticated today and top-liked responses ignore If-None-Match and return no-store.")
+  @WithMockUser(authorities = {"USER"})
+  public void testAuthenticatedPublicEndpointsReturnNoStoreAndIgnoreIfNoneMatch() throws Exception {
+    var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
+    detail.setMyVote(RestaurantVoteValue.UP);
+    detail.setMyFavorite(true);
+    when(restaurantService.getCachedTodaysLunchPicks())
+        .thenReturn(new RestaurantService.CachedRestaurantList(List.of(detail), null, false));
+    when(restaurantService.getCachedTopLikedRestaurants(null))
+        .thenReturn(new RestaurantService.CachedRestaurantList(List.of(detail), null, false));
+
+    mockMvc.perform(get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/today")
+            .header("If-None-Match", "*"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(header().doesNotExist("ETag"))
+        .andExpect(jsonPath("$.payload[0].myVote").value("UP"))
+        .andExpect(jsonPath("$.payload[0].myFavorite").value(true));
+
+    mockMvc.perform(get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/top-liked")
+            .header("If-None-Match", "*"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(header().doesNotExist("ETag"))
+        .andExpect(jsonPath("$.payload[0].myVote").value("UP"))
+        .andExpect(jsonPath("$.payload[0].myFavorite").value(true));
   }
 
   @Test
@@ -724,25 +770,40 @@ public class RestaurantControllerTest {
   }
 
   @Test
-  @DisplayName("Should list top-liked restaurants.")
+  @DisplayName("Should list top-liked restaurants with public cache headers and ETag 304.")
   @WithMockUser
   public void testGetTopLikedRestaurants_ReturnsLikedRestaurants() throws Exception {
     var detail = RestaurantStub.getRestaurantDetailStub(RestaurantStub.ID);
     detail.setUpVotes(2);
     detail.setDownVotes(0);
     detail.setVoteCount(2);
-    when(restaurantService.getTopLikedRestaurants(null)).thenReturn(List.of(detail));
+    var etag = "W/\"22222222222222222222222222222222\"";
+    when(restaurantService.getCachedTopLikedRestaurants(null))
+        .thenReturn(new RestaurantService.CachedRestaurantList(List.of(detail), etag, true));
 
     mockMvc
         .perform(get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/top-liked")
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
+        .andExpect(header().string("ETag", etag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+        .andExpect(header().string("Vary", "Authorization, Cookie"))
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.payload[0].upVotes").value(2))
         .andExpect(jsonPath("$.payload[0].downVotes").value(0))
         .andExpect(jsonPath("$.payload[0].voteCount").value(2));
 
-    verify(restaurantService).getTopLikedRestaurants(null);
+    mockMvc
+        .perform(get("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/top-liked")
+            .header("If-None-Match", etag)
+            .accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotModified())
+        .andExpect(header().string("ETag", etag))
+        .andExpect(header().string("Cache-Control", "public, max-age=60, stale-while-revalidate=300"))
+        .andExpect(header().string("Vary", "Authorization, Cookie"))
+        .andExpect(content().string(""));
+
+    verify(restaurantService, org.mockito.Mockito.times(2)).getCachedTopLikedRestaurants(null);
   }
 
   @Test

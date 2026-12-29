@@ -41,6 +41,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +59,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -1537,6 +1541,243 @@ public class RestaurantServiceTest {
 
     verify(restaurantRepository).findById(eq(RestaurantStub.ID));
     verifyNoMoreInteractions(restaurantMapper, restaurantRepository);
+  }
+
+  @Test
+  @DisplayName("Today picks cache hits on same date without scanning restaurants and refreshes on date rollover")
+  void todaysLunchPicksCachesByDateAndSkipsFindAllWhenPickCountSatisfied() {
+    var baseTime = Instant.parse("2026-06-04T17:00:00Z");
+    var nextDayTime = Instant.parse("2026-06-05T17:00:00Z");
+    var day1 = "2026-06-04";
+    var day2 = "2026-06-05";
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    var r2 = RestaurantStub.getRestaurantStub("r2");
+    var r3 = RestaurantStub.getRestaurantStub("r3");
+    var d1 = RestaurantStub.getRestaurantDetailStub("r1");
+    var d2 = RestaurantStub.getRestaurantDetailStub("r2");
+    var d3 = RestaurantStub.getRestaurantDetailStub("r3");
+    when(clock.instant()).thenReturn(baseTime);
+    when(dailyLunchPicksRepository.findById(day1)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(day1).pickDate(day1).restaurantIds(List.of("r1", "r2", "r3")).build()));
+    when(dailyLunchPicksRepository.findById(day2)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(day2).pickDate(day2).restaurantIds(List.of("r2", "r3", "r1")).build()));
+    when(restaurantRepository.findAllById(List.of("r1", "r2", "r3"))).thenReturn(List.of(r1, r2, r3));
+    when(restaurantRepository.findAllById(List.of("r2", "r3", "r1"))).thenReturn(List.of(r2, r3, r1));
+    when(restaurantMapper.toRestaurantDetail(r1)).thenReturn(d1);
+    when(restaurantMapper.toRestaurantDetail(r2)).thenReturn(d2);
+    when(restaurantMapper.toRestaurantDetail(r3)).thenReturn(d3);
+
+    var first = restaurantService.getCachedTodaysLunchPicks();
+    var second = restaurantService.getCachedTodaysLunchPicks();
+    assertTrue(first.cacheable());
+    assertTrue(first.etag().startsWith("W/\""));
+    assertEquals(first.etag(), second.etag());
+    assertNotSame(first.restaurants().get(0), second.restaurants().get(0));
+    verify(dailyLunchPicksRepository, times(1)).findById(day1);
+    verify(restaurantRepository, never()).findAll();
+
+    when(clock.instant()).thenReturn(nextDayTime);
+    var rolled = restaurantService.getCachedTodaysLunchPicks();
+    assertNotEquals(first.etag(), rolled.etag());
+    verify(dailyLunchPicksRepository, times(1)).findById(day2);
+  }
+
+  @Test
+  @DisplayName("Cold start today picks caches immediately on first call")
+  void todaysLunchPicksColdStartPopulatesCacheOnFirstCall() {
+    var now = Instant.parse("2026-06-04T17:00:00Z");
+    var today = "2026-06-04";
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    r1.getAddress().setCity("Austin");
+    r1.getAddress().setState("TX");
+    var d1 = RestaurantStub.getRestaurantDetailStub("r1");
+    when(clock.instant()).thenReturn(now);
+    when(dailyLunchPicksRepository.findById(today)).thenReturn(Optional.empty());
+    when(restaurantRepository.findAll()).thenReturn(List.of(r1));
+    when(dailyLunchPicksRepository.save(any(DailyLunchPicks.class)))
+        .thenAnswer(inv -> inv.getArgument(0));
+    when(restaurantRepository.findAllById(List.of("r1"))).thenReturn(List.of(r1));
+    when(restaurantMapper.toRestaurantDetail(r1)).thenReturn(d1);
+
+    var first = restaurantService.getCachedTodaysLunchPicks();
+    var second = restaurantService.getCachedTodaysLunchPicks();
+
+    assertEquals(first.etag(), second.etag());
+    verify(dailyLunchPicksRepository, times(1)).findById(today);
+    verify(dailyLunchPicksRepository, times(1)).save(any(DailyLunchPicks.class));
+  }
+
+  @Test
+  @DisplayName("Top liked clamps limits, caps cache size at 50, expires after 60s, and keeps deterministic ETags")
+  void topLikedCachesWithClampingTtlAndBound() {
+    var start = Instant.parse("2026-06-04T17:00:00Z");
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    var d1 = RestaurantStub.getRestaurantDetailStub("r1");
+    when(clock.instant()).thenReturn(start);
+    when(restaurantVoteQueryRepository.topLiked(anyInt()))
+        .thenReturn(List.of(new RestaurantVoteSummary("r1", 3, 0, 3)));
+    when(restaurantRepository.findAllById(List.of("r1"))).thenReturn(List.of(r1));
+    when(restaurantMapper.toRestaurantDetail(r1)).thenReturn(d1);
+
+    var zero = restaurantService.getCachedTopLikedRestaurants(0);
+    var one = restaurantService.getCachedTopLikedRestaurants(1);
+    var huge = restaurantService.getCachedTopLikedRestaurants(999);
+    var fifty = restaurantService.getCachedTopLikedRestaurants(50);
+    var defaultFirst = restaurantService.getCachedTopLikedRestaurants(null);
+    var defaultSecond = restaurantService.getCachedTopLikedRestaurants(10);
+
+    assertEquals(zero.etag(), one.etag());
+    assertEquals(huge.etag(), fifty.etag());
+    assertEquals(defaultFirst.etag(), defaultSecond.etag());
+    verify(restaurantVoteQueryRepository, times(1)).topLiked(1);
+    verify(restaurantVoteQueryRepository, times(1)).topLiked(50);
+    verify(restaurantVoteQueryRepository, times(1)).topLiked(10);
+
+    // Fill all 50 keys; cache remains bounded at 50 entries.
+    for (int limit = 1; limit <= 50; limit++) {
+      restaurantService.getCachedTopLikedRestaurants(limit);
+    }
+    restaurantService.getCachedTopLikedRestaurants(10);
+    verify(restaurantVoteQueryRepository, times(1)).topLiked(10);
+
+    // Advance clock past 60s TTL -> recomputes.
+    when(clock.instant()).thenReturn(start.plusSeconds(61));
+    restaurantService.getCachedTopLikedRestaurants(10);
+    verify(restaurantVoteQueryRepository, times(2)).topLiked(10);
+  }
+
+  @Test
+  @DisplayName("Defensive copies isolate caller mutations and personalized overlays from shared cache")
+  void cachedPublicListsIsolatePersonalizationAndMutations() {
+    var now = Instant.parse("2026-06-04T17:00:00Z");
+    var today = "2026-06-04";
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    var d1 = RestaurantStub.getRestaurantDetailStub("r1");
+    when(clock.instant()).thenReturn(now);
+    when(dailyLunchPicksRepository.findById(today)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(today).pickDate(today).restaurantIds(List.of("r1", "r2", "r3")).build()));
+    when(restaurantRepository.findAllById(List.of("r1", "r2", "r3"))).thenReturn(List.of(r1));
+    when(restaurantMapper.toRestaurantDetail(r1)).thenReturn(d1);
+    when(restaurantVoteRepository.findByRestaurantIdIn(List.of("r1"))).thenReturn(List.of(
+        RestaurantVote.builder().restaurantId("r1").accountId("user-a").vote(RestaurantVoteValue.UP).build(),
+        RestaurantVote.builder().restaurantId("r1").accountId("user-b").vote(RestaurantVoteValue.DOWN).build()));
+    when(restaurantFavoriteRepository.findByRestaurantIdInAndAccountId(List.of("r1"), "user-a"))
+        .thenReturn(List.of(RestaurantFavorite.builder().restaurantId("r1").accountId("user-a").build()));
+    when(restaurantFavoriteRepository.findByRestaurantIdInAndAccountId(List.of("r1"), "user-b"))
+        .thenReturn(List.of());
+
+    // Anonymous call caches public view and caller mutation must not leak.
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.empty());
+    var anonFirst = restaurantService.getCachedTodaysLunchPicks();
+    assertTrue(anonFirst.cacheable());
+    assertNull(anonFirst.restaurants().get(0).getMyVote());
+    assertFalse(anonFirst.restaurants().get(0).getMyFavorite());
+    anonFirst.restaurants().get(0).setMyFavorite(true);
+    anonFirst.restaurants().get(0).setMyVote(RestaurantVoteValue.DOWN);
+
+    // User A gets UP + favorite=true, non-cacheable.
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.of("user-a"));
+    var userA = restaurantService.getCachedTodaysLunchPicks();
+    assertFalse(userA.cacheable());
+    assertNull(userA.etag());
+    assertEquals(RestaurantVoteValue.UP, userA.restaurants().get(0).getMyVote());
+    assertTrue(userA.restaurants().get(0).getMyFavorite());
+
+    // User B gets DOWN + favorite=false, non-cacheable.
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.of("user-b"));
+    var userB = restaurantService.getCachedTodaysLunchPicks();
+    assertFalse(userB.cacheable());
+    assertNull(userB.etag());
+    assertEquals(RestaurantVoteValue.DOWN, userB.restaurants().get(0).getMyVote());
+    assertFalse(userB.restaurants().get(0).getMyFavorite());
+
+    // Anonymous again still gets clean unpersonalized view with zero extra pick DB reads.
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.empty());
+    var anonSecond = restaurantService.getCachedTodaysLunchPicks();
+    assertTrue(anonSecond.cacheable());
+    assertNull(anonSecond.restaurants().get(0).getMyVote());
+    assertFalse(anonSecond.restaurants().get(0).getMyFavorite());
+    verify(dailyLunchPicksRepository, times(1)).findById(today);
+  }
+
+  @Test
+  @DisplayName("Vote and partial import failure invalidate both public read caches")
+  void writesAndPartialLoopFailuresInvalidatePublicReadCaches() throws Exception {
+    var now = Instant.parse("2026-06-04T17:00:00Z");
+    var today = "2026-06-04";
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    var r2 = RestaurantStub.getRestaurantStub("r2");
+    r1.getAddress().setCity("Austin");
+    r1.getAddress().setState("TX");
+    r1.getAddress().setCountry("US");
+    r1.getAddress().setLatitude(30.2672);
+    r1.getAddress().setLongitude(-97.7431);
+    r2.getAddress().setCity("Austin");
+    r2.getAddress().setState("TX");
+    r2.getAddress().setCountry("US");
+    r2.getAddress().setLatitude(30.2672);
+    r2.getAddress().setLongitude(-97.7431);
+    r2.setName("Second Spot");
+    var d1 = RestaurantStub.getRestaurantDetailStub("r1");
+
+    when(clock.instant()).thenReturn(now);
+    when(dailyLunchPicksRepository.findById(today)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(today).pickDate(today).restaurantIds(List.of("r1", "r2", "r3")).build()));
+    when(restaurantRepository.findAllById(List.of("r1", "r2", "r3"))).thenReturn(List.of(r1));
+    when(restaurantRepository.findAllById(List.of("r1"))).thenReturn(List.of(r1));
+    when(restaurantMapper.toRestaurantDetail(r1)).thenReturn(d1);
+    when(restaurantVoteQueryRepository.topLiked(10))
+        .thenReturn(List.of(new RestaurantVoteSummary("r1", 1, 0, 1)));
+    when(restaurantRepository.findById("r1")).thenReturn(Optional.of(r1));
+    when(restaurantVoteRepository.findByRestaurantIdAndAccountId("r1", "user-a"))
+        .thenReturn(Optional.empty());
+    when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    // Warm both caches.
+    restaurantService.getCachedTodaysLunchPicks();
+    restaurantService.getCachedTopLikedRestaurants(10);
+    verify(dailyLunchPicksRepository, times(1)).findById(today);
+    verify(restaurantVoteQueryRepository, times(1)).topLiked(10);
+
+    // Vote invalidates both caches.
+    when(permissionService.currentAccountId()).thenReturn("user-a");
+    restaurantService.voteRestaurant("r1", new RestaurantVoteRequest("UP"));
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.empty());
+    restaurantService.getCachedTodaysLunchPicks();
+    restaurantService.getCachedTopLikedRestaurants(10);
+    verify(dailyLunchPicksRepository, times(2)).findById(today);
+    verify(restaurantVoteQueryRepository, times(2)).topLiked(10);
+
+    // Partial import loop failure still invalidates both caches via finally.
+    r1.setCuisine("tacos");
+    var importedNew = RestaurantStub.getRestaurantStub("r1");
+    importedNew.setName("Updated Spot");
+    importedNew.getAddress().setCity("Austin");
+    importedNew.getAddress().setState("TX");
+    importedNew.getAddress().setCountry("US");
+    importedNew.getAddress().setLatitude(30.2672);
+    importedNew.getAddress().setLongitude(-97.7431);
+    var snapshot = new RestaurantImportSnapshot(
+        "checksum",
+        List.of(importedNew, r2),
+        new RestaurantImportPreviewCounts(2, 0, 2, 0, 0, 0),
+        List.of());
+    var guardCalls = new AtomicInteger();
+    RestaurantImportLeaseGuard failingOnSecond = () -> {
+      if (guardCalls.incrementAndGet() >= 2) {
+        throw new LeaseOwnershipLostException("wfl-import");
+      }
+    };
+    lenient().when(restaurantRepository.findByNormalizedName(any())).thenReturn(Optional.empty());
+    lenient().when(restaurantRepository.findAll()).thenReturn(List.of());
+    assertThrows(
+        LeaseOwnershipLostException.class,
+        () -> restaurantService.applyPreparedImport(snapshot, failingOnSecond));
+
+    restaurantService.getCachedTodaysLunchPicks();
+    restaurantService.getCachedTopLikedRestaurants(10);
+    verify(dailyLunchPicksRepository, times(3)).findById(today);
+    verify(restaurantVoteQueryRepository, times(3)).topLiked(10);
   }
 
   private void stubCoordinateCandidates(List<Restaurant> restaurants) {
