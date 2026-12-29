@@ -15,11 +15,11 @@ plugins {
 
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.modulith:spring-modulith-bom:2.1.0")
+        mavenBom("org.springframework.modulith:spring-modulith-bom:2.2.0")
     }
     dependencies {
-        dependency("net.bytebuddy:byte-buddy:1.18.11")
-        dependency("net.bytebuddy:byte-buddy-agent:1.18.11")
+        dependency("net.bytebuddy:byte-buddy:1.18.17")
+        dependency("net.bytebuddy:byte-buddy-agent:1.18.17")
     }
 }
 
@@ -45,25 +45,25 @@ dependencies {
     // Shared-folder Windows/Linux native bridges use JNA directly.
     implementation("net.java.dev.jna:jna-platform-jpms:5.19.1")
 
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1")
     implementation("org.webjars:bootstrap:5.3.8")
 
     // Rate Limiting
     implementation("com.github.vladimir-bukhtoyarov:bucket4j-core:8.0.1")
 
     // Azure SDK
-    implementation("com.azure:azure-data-tables:12.5.11")
+    implementation("com.azure:azure-data-tables:12.6.2")
 
     // JSoup
-    implementation("org.jsoup:jsoup:1.23.2")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     // MapStruct
     implementation("org.mapstruct:mapstruct:1.6.3")
     annotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
 
     // Lombok
-    compileOnly("org.projectlombok:lombok:1.18.46")
-    annotationProcessor("org.projectlombok:lombok:1.18.46")
+    compileOnly("org.projectlombok:lombok:1.18.48")
+    annotationProcessor("org.projectlombok:lombok:1.18.48")
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
 
     // Testing
@@ -73,8 +73,8 @@ dependencies {
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testImplementation(testFixtures(project(":cbell-lib")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testAnnotationProcessor("org.projectlombok:lombok:1.18.46")
-    testCompileOnly("org.projectlombok:lombok:1.18.46")
+    testAnnotationProcessor("org.projectlombok:lombok:1.18.48")
+    testCompileOnly("org.projectlombok:lombok:1.18.48")
 }
 
 val forwardedArchitectureTestSystemProperties = listOf(
