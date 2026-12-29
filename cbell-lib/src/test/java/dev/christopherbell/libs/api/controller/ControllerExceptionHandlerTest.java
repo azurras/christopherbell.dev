@@ -18,20 +18,25 @@ import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
 import dev.christopherbell.libs.api.model.Response;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.slf4j.LoggerFactory;
 
@@ -229,6 +234,84 @@ class ControllerExceptionHandlerTest {
         "The service is temporarily unavailable. Please try again later.",
         Level.ERROR,
         ServiceUnavailableException.class));
+  }
+
+  @Test
+  void asyncRequestNotUsableLogsAtDebugWithoutThrowable() {
+    var failure = new AsyncRequestNotUsableException("ServletOutputStream failed to write");
+
+    var captured = capture(() -> {
+      handler.handleAsyncRequestNotUsableException(failure);
+      return null;
+    });
+
+    assertNull(captured.response());
+    assertLog(captured.event(), Level.DEBUG, null);
+  }
+
+  @Test
+  void messageNotWritableCausedByAsyncRequestNotUsableLogsAtDebugWithoutBody() {
+    var failure = new HttpMessageNotWritableException(
+        "Could not write SSE event",
+        new AsyncRequestNotUsableException("Response not usable"));
+
+    var captured = capture(() -> handler.handleHttpMessageNotWritableException(failure));
+
+    assertNull(captured.response());
+    assertLog(captured.event(), Level.DEBUG, null);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "Broken pipe",
+      "Connection reset by peer",
+      "An established connection was aborted by the software in your host machine",
+      "An existing connection was forcibly closed by the remote host",
+  })
+  void messageNotWritableCausedByClientDisconnectIoLogsAtDebugWithoutBody(String message) {
+    var failure = new HttpMessageNotWritableException(
+        "Could not write response",
+        new IOException(message));
+
+    var captured = capture(() -> handler.handleHttpMessageNotWritableException(failure));
+
+    assertNull(captured.response());
+    assertLog(captured.event(), Level.DEBUG, null);
+  }
+
+  @Test
+  void messageNotWritableWithoutDisconnectCauseLogsAtErrorWithHttp500() {
+    var causes = List.of(
+        new HttpMessageNotWritableException("Serialization failed"),
+        new HttpMessageNotWritableException("Disk failure", new IOException("No space left on device")),
+        new HttpMessageNotWritableException("Blank IO failure", new IOException((String) null)),
+        new HttpMessageNotWritableException("Codec failure", new IllegalStateException("Bad serializer")));
+
+    for (var failure : causes) {
+      assertEntityCase(entityCase(
+          () -> handler.handleHttpMessageNotWritableException(failure),
+          HttpStatus.INTERNAL_SERVER_ERROR,
+          "INTERNAL_SERVER_ERROR",
+          "An unexpected error occurred. Please try again later.",
+          Level.ERROR,
+          HttpMessageNotWritableException.class));
+    }
+  }
+
+  @Test
+  void messageNotWritableWithCyclicNonDisconnectCauseTerminatesAndLogsAtError() {
+    var rootCause = new IOException("disk full");
+    var nestedCause = new IOException("write failed", rootCause);
+    rootCause.initCause(nestedCause);
+    var failure = new HttpMessageNotWritableException("Serialization failed", rootCause);
+
+    assertEntityCase(entityCase(
+        () -> handler.handleHttpMessageNotWritableException(failure),
+        HttpStatus.INTERNAL_SERVER_ERROR,
+        "INTERNAL_SERVER_ERROR",
+        "An unexpected error occurred. Please try again later.",
+        Level.ERROR,
+        HttpMessageNotWritableException.class));
   }
 
   private EntityCase entityCase(
