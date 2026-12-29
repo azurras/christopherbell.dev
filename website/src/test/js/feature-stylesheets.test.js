@@ -197,3 +197,28 @@ test('Quiet palette drops legacy teal and blue accents across owned stylesheets 
   assert.doesNotMatch(gifBadgeRule[0], /var\(--cb-accent-hover\)/, 'fixed dark GIF badge scrim must use theme-invariant light ink');
   assert.match(gifBadgeRule[0], /color:\s*#edeadf\b/i);
 });
+
+test('social preview preloads core ES modules with versioned same-origin links', async () => {
+  const fragment = await resource('templates/fragments/social-preview.html');
+  const expectedModules = [
+    '/js/app.js',
+    '/js/components/nav.js',
+    '/js/components/footer.js',
+    '/js/lib/theme.js',
+    '/js/lib/api.js',
+    '/js/lib/util.js',
+  ];
+
+  for (const modulePath of expectedModules) {
+    const escapedPath = modulePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tagPattern = new RegExp(
+      `<link\\b[^>]*rel="modulepreload"[^>]*href="${escapedPath}"[^>]*th:href="@\\{${escapedPath}\\}"[^>]*>`,
+    );
+    const matchedTag = fragment.match(tagPattern)?.[0];
+    assert.ok(matchedTag, `social-preview.html must preload ${modulePath}`);
+    assert.doesNotMatch(matchedTag, /\bcrossorigin\b/i, `${modulePath} preload must omit crossorigin`);
+
+    const moduleSource = await resource(`static${modulePath}`);
+    assert.ok(moduleSource.length > 0, `preloaded module ${modulePath} must exist on disk`);
+  }
+});
