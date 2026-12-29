@@ -103,6 +103,37 @@ class PublicDeliveryConfigurationTest {
   }
 
   @Test
+  void virtualThreadsAndOriginCompressionAreConfiguredWithoutBufferingSse() throws Exception {
+    var configuration = applicationConfiguration();
+
+    assertThat(configuration.at("/spring/threads/virtual/enabled").asBoolean()).isTrue();
+    assertThat(configuration.at("/server/compression/enabled").asBoolean()).isTrue();
+    assertThat(configuration.at("/server/compression/min-response-size").asText()).isEqualTo("1KB");
+    var mimeTypes = configuration.at("/server/compression/mime-types").asText();
+    assertThat(List.of(mimeTypes.split(","))).containsExactly(
+        "application/json",
+        "text/html",
+        "text/xml",
+        "text/plain",
+        "text/css",
+        "text/javascript",
+        "application/javascript",
+        "image/svg+xml",
+        "application/xml",
+        "application/vnd.spring-boot.actuator.v3+json");
+    assertThat(mimeTypes).doesNotContain("text/event-stream");
+  }
+
+  @Test
+  void obsoleteMusicVendorAssetsAreRemoved() {
+    var vendorDir = RESOURCES.resolve("static/vendor");
+
+    assertThat(vendorDir.resolve("jsmediatags-3.9.7.min.js")).doesNotExist();
+    assertThat(vendorDir.resolve("jsmediatags-3.9.7.LICENSE.md")).doesNotExist();
+    assertThat(vendorDir.resolve("README.md")).doesNotExist();
+  }
+
+  @Test
   void staticAssetsUseContentScopedImmutableCaching() throws Exception {
     var configuration = applicationConfiguration();
     assertThat(configuration.at("/spring/web/resources/cache/cachecontrol/max-age").asText())
