@@ -19,6 +19,7 @@ import {
   hasAnyPriceTier,
   quickFilterBarMarkup,
   readVetoedIds,
+  resetQuickFilterState,
   resolveVetoMode,
   restaurantAddressLine,
   vetoBarMarkup,
@@ -60,6 +61,7 @@ let isLoggedIn = false;
 let currentLocation = null;
 let currentZipCode = '';
 let selectedCuisines = new Set();
+let preferredRadiusMiles = DEFAULT_RADIUS_MILES;
 let selectedRadiusMiles = DEFAULT_RADIUS_MILES;
 let quickCuisine = '';
 let quickPriceTier = '';
@@ -320,7 +322,7 @@ function filtersMarkup() {
         <span>Distance</span>
         <select class="form-select form-select-sm lunch-radius-select" aria-label="Search radius">
           ${RADIUS_OPTIONS.map((radius) => `
-            <option value="${radius}" ${selectedRadiusMiles === radius ? 'selected' : ''}>${radius} mile${radius === 1 ? '' : 's'}</option>
+            <option value="${radius}" ${preferredRadiusMiles === radius ? 'selected' : ''}>${radius} mile${radius === 1 ? '' : 's'}</option>
           `).join('')}
         </select>
       </label>
@@ -344,7 +346,7 @@ function filtersMarkup() {
 
 function controlPanelLabel(key) {
   if (key === 'filters') {
-    const count = selectedCuisines.size + (selectedRadiusMiles !== DEFAULT_RADIUS_MILES ? 1 : 0);
+    const count = selectedCuisines.size + (preferredRadiusMiles !== DEFAULT_RADIUS_MILES ? 1 : 0);
     return `Filters${count > 0 ? ` (${count})` : ''}`;
   }
   if (key === 'location') {
@@ -599,9 +601,11 @@ async function loadPreferences() {
       headers: authHeaders(),
     });
     selectedCuisines = new Set(Array.isArray(preferences?.cuisines) ? preferences.cuisines : []);
-    selectedRadiusMiles = normalizeRadius(preferences?.radiusMiles);
+    preferredRadiusMiles = normalizeRadius(preferences?.radiusMiles);
+    selectedRadiusMiles = preferredRadiusMiles;
   } catch {
     selectedCuisines = new Set();
+    preferredRadiusMiles = DEFAULT_RADIUS_MILES;
     selectedRadiusMiles = DEFAULT_RADIUS_MILES;
   }
 }
@@ -625,11 +629,12 @@ async function savePreferences() {
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         cuisines: Array.from(selectedCuisines),
-        radiusMiles: selectedRadiusMiles,
+        radiusMiles: preferredRadiusMiles,
       }),
     });
     selectedCuisines = new Set(Array.isArray(preferences?.cuisines) ? preferences.cuisines : []);
-    selectedRadiusMiles = normalizeRadius(preferences?.radiusMiles);
+    preferredRadiusMiles = normalizeRadius(preferences?.radiusMiles);
+    selectedRadiusMiles = preferredRadiusMiles;
     if (status) {
       status.textContent = 'Filters saved.';
     }
@@ -1053,6 +1058,7 @@ async function refreshLocation(button) {
 
 async function clearFilters() {
   selectedCuisines = new Set();
+  preferredRadiusMiles = DEFAULT_RADIUS_MILES;
   selectedRadiusMiles = DEFAULT_RADIUS_MILES;
   quickCuisine = '';
   quickPriceTier = '';
@@ -1079,10 +1085,17 @@ function applyQuickPrice(button) {
   renderPicks(currentPicks);
 }
 
-function resetQuickFilters() {
-  quickCuisine = '';
-  quickPriceTier = '';
-  selectedRadiusMiles = DEFAULT_RADIUS_MILES;
+async function resetQuickFilters() {
+  const previousRadiusMiles = selectedRadiusMiles;
+  ({
+    quickCuisine,
+    quickPriceTier,
+    selectedRadiusMiles,
+  } = resetQuickFilterState(preferredRadiusMiles, RADIUS_OPTIONS));
+  if (!currentLocation && currentZipCode && selectedRadiusMiles !== previousRadiusMiles) {
+    await loadNearbyPicks();
+    return;
+  }
   renderPicks(currentPicks);
 }
 
@@ -1371,7 +1384,8 @@ mount?.addEventListener('change', (event) => {
     ? event.target.closest('.lunch-radius-select')
     : null;
   if (radiusSelect) {
-    selectedRadiusMiles = normalizeRadius(radiusSelect.value);
+    preferredRadiusMiles = normalizeRadius(radiusSelect.value);
+    selectedRadiusMiles = preferredRadiusMiles;
     return;
   }
 

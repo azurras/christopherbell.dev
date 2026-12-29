@@ -644,10 +644,11 @@ public class RestaurantServiceTest {
   @Test
   @DisplayName("Nearby lunch picks: invalid radius is rejected")
   public void testGetNearbyLunchPicks_whenRadiusInvalid_ThrowsInvalidRequestException() {
-    assertThrows(
+    var exception = assertThrows(
         InvalidRequestException.class,
         () -> restaurantService.getNearbyLunchPicks(30.2672, -97.7431, 2, List.of(), false));
 
+    assertEquals("Radius must be one of: 1, 3, 5, 10, 15, or 20 miles.", exception.getMessage());
     verifyNoInteractions(restaurantMapper, restaurantRepository);
   }
 
@@ -754,11 +755,12 @@ public class RestaurantServiceTest {
   public void testUpdateMyPreferences_whenRadiusInvalid_ThrowsInvalidRequestException() {
     when(permissionService.currentAccountId()).thenReturn("account-1");
 
-    assertThrows(
+    var exception = assertThrows(
         InvalidRequestException.class,
         () -> restaurantService.updateMyPreferences(
             new WhatsForLunchPreferenceRequest(List.of("mexican"), 2)));
 
+    assertEquals("Radius must be one of: 1, 3, 5, 10, 15, or 20 miles.", exception.getMessage());
     verifyNoInteractions(whatsForLunchPreferenceRepository);
   }
 

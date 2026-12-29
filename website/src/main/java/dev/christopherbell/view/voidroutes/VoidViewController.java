@@ -4,9 +4,14 @@ import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.post.model.PostTopic;
 import dev.christopherbell.view.PublicSiteUrls;
 import dev.christopherbell.view.ViewIndexingPolicy;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,11 +44,17 @@ public class VoidViewController {
     return "void/index.html";
   }
 
-  /** Serves the public Void discovery shell. */
+  /** Keeps old bookmarks working with the feed's first search term and no other parameters. */
   @GetMapping(value = "/void/explore")
-  public String getVoidExplorePage(HttpServletResponse response) {
-    response.setHeader("Cache-Control", "no-store, max-age=0");
-    return "void/explore.html";
+  public ResponseEntity<Void> redirectExploreToVoid(HttpServletRequest request) {
+    var query = request.getParameter("q");
+    var destination = query == null || query.isBlank()
+        ? "/void"
+        : "/void?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
+    return ResponseEntity.status(HttpStatus.PERMANENT_REDIRECT)
+        .location(URI.create(destination))
+        .cacheControl(CacheControl.noStore())
+        .build();
   }
 
   /** Serves one normalized public topic shell without embedding post data. */

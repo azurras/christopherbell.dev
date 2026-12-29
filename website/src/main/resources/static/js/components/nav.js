@@ -70,7 +70,6 @@ export function toolsMenuItems({ isAdmin = false } = {}) {
 export function topLevelNavItems(isAuthenticated) {
     return [
         { href: '/void', label: 'Void' },
-        { href: '/void/explore', label: 'Explore' },
         { href: messagesNavHref(isAuthenticated), label: 'Messages' },
     ];
 }
@@ -85,10 +84,7 @@ export function isActiveNavHref(href, pathname = window.location.pathname) {
     const currentPath = String(pathname || '/').replace(/\/+$/, '') || '/';
     const targetPath = String(href || '').split('?')[0].replace(/\/+$/, '') || '/';
     if (targetPath === '/void') {
-        return currentPath === '/void' || currentPath.startsWith('/p/');
-    }
-    if (targetPath === '/void/explore') {
-        return currentPath === '/void/explore' || currentPath.startsWith('/void/topic/');
+        return currentPath === '/void' || currentPath.startsWith('/p/') || currentPath.startsWith('/void/topic/');
     }
     if (targetPath === '/messages') {
         return currentPath === '/messages';

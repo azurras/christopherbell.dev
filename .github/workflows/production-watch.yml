@@ -41,4 +41,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: ./.github/scripts/Test-ProductionSite.ps1 -Repository $env:REPOSITORY -RunUrl $env:RUN_URL
+        run: ./.github/scripts/Test-ProductionSite.ps1 -Repository $env:REPOSITORY -RunUrl $env:RUN_URL -DeployLagThresholdMinutes 20

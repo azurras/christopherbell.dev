@@ -5,7 +5,6 @@ import { authHeaders, fetchJson, isLoggedIn } from '../lib/util.js';
 export const STATIC_COMMANDS = [
   { id: 'nav-home', group: 'Navigate', label: 'Home', hint: '/', href: '/' },
   { id: 'nav-void', group: 'Navigate', label: 'Void feed', hint: '/void', href: '/void' },
-  { id: 'nav-explore', group: 'Navigate', label: 'Explore the Void', hint: '/void/explore', href: '/void/explore' },
   { id: 'nav-messages', group: 'Navigate', label: 'Messages', hint: '/messages', href: '/messages', authOnly: true },
   { id: 'nav-notifications', group: 'Navigate', label: 'Notifications', hint: '/notifications', href: '/notifications', authOnly: true },
   { id: 'nav-wfl', group: 'Tools', label: "What's For Lunch", hint: '/wfl', href: '/wfl' },
