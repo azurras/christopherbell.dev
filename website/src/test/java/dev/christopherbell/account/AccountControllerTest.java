@@ -685,6 +685,73 @@ public class AccountControllerTest {
   }
 
   @Test
+  @DisplayName("Revoke all sessions: USER with CSRF revokes sessions and clears cookies")
+  @WithMockUser(authorities = {"USER"})
+  void revokeAllSessions_whenUserWithCsrf_revokesAllAndClearsCookies() throws Exception {
+    when(permissionService.getSelfId()).thenReturn("acc-42");
+
+    mockMvc.perform(post("/api/accounts" + APIVersion.V20260729 + "/sessions/revoke-all")
+            .with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+        .andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+            containsString("CBELL_AUTH="),
+            containsString("Max-Age=0"))))
+        .andExpect(jsonPath("$.success").value(true));
+
+    verify(browserSessions).revokeAll("acc-42");
+  }
+
+  @Test
+  @DisplayName("Revoke all sessions: anonymous -> 401")
+  void revokeAllSessions_whenAnonymous_returns401() throws Exception {
+    mockMvc.perform(post("/api/accounts" + APIVersion.V20260729 + "/sessions/revoke-all")
+            .with(csrf()))
+        .andExpect(status().isUnauthorized());
+
+    verifyNoInteractions(browserSessions);
+  }
+
+  @Test
+  @DisplayName("Revoke all sessions: missing CSRF is rejected by slice security without revoking")
+  @WithMockUser(authorities = {"USER"})
+  void revokeAllSessions_whenMissingCsrf_isRejectedWithoutRevoking() throws Exception {
+    mockMvc.perform(post("/api/accounts" + APIVersion.V20260729 + "/sessions/revoke-all"))
+        .andExpect(status().isUnauthorized());
+
+    verifyNoInteractions(browserSessions);
+  }
+
+  @Test
+  @DisplayName("Update account: blank id and invalid email return 400 before service")
+  @WithMockUser(authorities = {"ADMIN"})
+  void updateAccount_whenInvalidPayload_returns400WithoutServiceCall() throws Exception {
+    mockMvc.perform(put("/api/accounts" + APIVersion.V20250914)
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":\" \",\"email\":\"not-an-email\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verifyNoInteractions(accountService);
+  }
+
+  @Test
+  @DisplayName("Update self profile: oversized bio returns 400 before service")
+  @WithMockUser(authorities = {"USER"})
+  void updateSelfProfile_whenOversizedBio_returns400WithoutServiceCall() throws Exception {
+    var bio = "a".repeat(1001);
+    mockMvc.perform(patch("/api/accounts" + APIVersion.V20260729 + "/self/profile")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"bio\":\"" + bio + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verifyNoInteractions(accountService);
+  }
+
+  @Test
   @DisplayName("Malformed login payload is rejected before account authentication")
   @WithMockUser
   void loginAccount_whenPayloadMalformed_returnsBadRequestWithoutServiceCall() throws Exception {

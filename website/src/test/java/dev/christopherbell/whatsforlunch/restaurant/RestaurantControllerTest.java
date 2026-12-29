@@ -1052,4 +1052,37 @@ public class RestaurantControllerTest {
 
     verifyNoInteractions(restaurantService);
   }
+
+  @Test
+  @DisplayName("Validated WFL request bodies reject invalid payloads before services")
+  @WithMockUser(authorities = {"ADMIN", "USER"})
+  void validatedRequestBodies_whenInvalid_return400WithoutServiceCalls() throws Exception {
+    mockMvc.perform(post("/api/whatsforlunch/restaurant" + APIVersion.V20250912)
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\" \"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(put("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/favorite")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"restaurantId\":\"\"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(post("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/sessions")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"restaurantIds\":[]}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(put("/api/whatsforlunch/restaurant" + APIVersion.V20260517 + "/preferences")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"cuisines\":[\"mexican\"],\"radiusMiles\":500}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(post("/api/whatsforlunch/restaurant" + APIVersion.V20260726 + "/import/openstreetmap/apply")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"token\":\" \"}"))
+        .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(restaurantService, whatsForLunchSessionService, restaurantImportWorkflowService);
+  }
 }

@@ -81,6 +81,28 @@ public class MessageControllerTest {
   }
 
   @Test
+  @DisplayName("Send message: blank or oversized payload -> 400 before service")
+  @WithMockUser(authorities = {"USER"})
+  void sendMessage_whenInvalidPayload_returns400WithoutServiceCall() throws Exception {
+    mockMvc.perform(post("/api/messages" + APIVersion.V20250914)
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"recipientUsername\":\" \",\"text\":\"hello\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    var oversized = "x".repeat(1001);
+    mockMvc.perform(post("/api/messages" + APIVersion.V20250914)
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"recipientUsername\":\"alex\",\"text\":\"" + oversized + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false));
+
+    verifyNoInteractions(messageService);
+  }
+
+  @Test
   @DisplayName("Get conversation: USER -> 200 messages")
   @WithMockUser(authorities = {"USER"})
   public void openConversation_whenUser_ReturnsMessages() throws Exception {

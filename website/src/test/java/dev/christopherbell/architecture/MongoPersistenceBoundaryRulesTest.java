@@ -222,12 +222,12 @@ class MongoPersistenceBoundaryRulesTest {
 
   @Test
   void auditedMongoDependencyJarClassSnapshotsAreExact() throws Exception {
-    assertJarClassSnapshot(MongoTemplate.class, "spring-data-mongodb-5.1.1.jar", 1668,
-        "ed41dc89ba4aa2684ed90f7deb2a7ebf4969e788f213043266ebfde0458a1cd1");
-    assertJarClassSnapshot(MongoClient.class, "mongodb-driver-sync-5.8.1.jar", 80,
-        "1a8d1d1021d23d3b9fbe5ff881fd2c9143724216cc74807726dd69e810562d18");
-    assertJarClassSnapshot(MongoClientSettings.class, "mongodb-driver-core-5.8.1.jar", 1356,
-        "c14a7f42d611d50af5c28d15bd25eccdf93d06d40646f835d74c57498cd46a1a");
+    assertJarClassSnapshot(MongoTemplate.class, "spring-data-mongodb-5.2.1.jar", 1670,
+        "4ec19e02b745462e8416e2156b99f60227e8ea15f2961a63cc54585fc687a167");
+    assertJarClassSnapshot(MongoClient.class, "mongodb-driver-sync-5.13.0.jar", 81,
+        "d1af9bde9d72970e8e7b2e31cc6dd96d7820e9cf222d4673cd95cf61b80823f8");
+    assertJarClassSnapshot(MongoClientSettings.class, "mongodb-driver-core-5.13.0.jar", 1416,
+        "0185c7f32cd2055b735d3737fc9f10c0cd4d72fbd052108e4cc6b94ac120be0a");
   }
 
   @Test
@@ -243,9 +243,9 @@ class MongoPersistenceBoundaryRulesTest {
           .forEach(candidates::add);
     }
 
-    assertThat(candidates).hasSize(853);
+    assertThat(candidates).hasSize(871);
     assertThat(sha256(candidates))
-        .isEqualTo("4d9955cf85bc31f305583c8cebe7d01b9f7fe1dbab53e612796f8c961dc9080f");
+        .isEqualTo("e021fd5631587cd6d3395660aaefde7165731d36f77d1f4ffbc33beb6449e73c");
     assertThat(AUDITED_INERT_ACCESS_CANDIDATES).hasSize(102);
     assertThat(candidates).containsAll(AUDITED_INERT_ACCESS_CANDIDATES);
 

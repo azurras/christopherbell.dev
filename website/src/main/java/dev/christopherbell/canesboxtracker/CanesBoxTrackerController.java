@@ -10,6 +10,7 @@ import dev.christopherbell.libs.api.APIVersion;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.model.Response;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -96,7 +97,7 @@ public class CanesBoxTrackerController {
   public ResponseEntity<Response<CanesBoxWeeklyPriceDetail>> approveMetroPrice(
       @PathVariable String weekStartDate,
       @PathVariable String metroName,
-      @RequestBody CanesBoxPriceReviewRequest reviewRequest
+      @Valid @RequestBody CanesBoxPriceReviewRequest reviewRequest
   ) {
     return new ResponseEntity<>(
         Response.<CanesBoxWeeklyPriceDetail>builder()
@@ -114,7 +115,7 @@ public class CanesBoxTrackerController {
   public ResponseEntity<Response<CanesBoxWeeklyPriceDetail>> rejectMetroPrice(
       @PathVariable String weekStartDate,
       @PathVariable String metroName,
-      @RequestBody CanesBoxPriceReviewRequest reviewRequest
+      @Valid @RequestBody CanesBoxPriceReviewRequest reviewRequest
   ) {
     return new ResponseEntity<>(
         Response.<CanesBoxWeeklyPriceDetail>builder()
@@ -130,7 +131,7 @@ public class CanesBoxTrackerController {
   @PostMapping(value = "/manual-prices", produces = MediaType.APPLICATION_JSON_VALUE)
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<CanesBoxWeeklyPriceDetail>> recordManualVerifiedPrice(
-      @RequestBody CanesBoxManualPriceRequest manualPrice
+      @Valid @RequestBody CanesBoxManualPriceRequest manualPrice
   ) {
     return new ResponseEntity<>(
         Response.<CanesBoxWeeklyPriceDetail>builder()

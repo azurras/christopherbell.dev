@@ -9,8 +9,26 @@ const NAV_ITEMS = Object.freeze([
 const EARTH_RADIUS_MILES = 3958.7613;
 
 export const QUICK_RADIUS_OPTIONS = Object.freeze([1, 3, 5, 10]);
+export const ALLOWED_RADIUS_OPTIONS = Object.freeze([1, 3, 5, 10, 15, 20]);
+export const DEFAULT_RADIUS_MILES = 15;
 export const PRICE_TIERS = Object.freeze(['$', '$$', '$$$']);
 export const VETO_STORAGE_KEY = 'cbellWflVetoedIds:v1';
+
+/** Returns cleared quick filters while preserving a valid preferred radius. */
+export function resetQuickFilterState(
+  preferredRadiusMiles = DEFAULT_RADIUS_MILES,
+  allowedRadii = ALLOWED_RADIUS_OPTIONS,
+) {
+  const parsedRadius = Number.parseInt(String(preferredRadiusMiles ?? DEFAULT_RADIUS_MILES), 10);
+  const restoredRadiusMiles = Array.isArray(allowedRadii) && allowedRadii.includes(parsedRadius)
+    ? parsedRadius
+    : DEFAULT_RADIUS_MILES;
+  return Object.freeze({
+    quickCuisine: '',
+    quickPriceTier: '',
+    selectedRadiusMiles: restoredRadiusMiles,
+  });
+}
 
 export function wflSecondaryNavigation(active = 'picks') {
   return `

@@ -10,7 +10,8 @@ Owns server-side routing for HTML pages.
 - Back Office serves one data-free shell for administration. The page module verifies the administrator role before it loads private data, and private APIs enforce authorization independently.
 - `content` serves `/shared` as a public, data-free shell.
 - `tools` serves Raising Canes Box Index (`/canes-box-tracker`) and `/survive`.
-- `voidroutes` serves Void, profile, messages, notifications, public user feeds, post pages, `/void/explore`, and `/void/topic/{topic}`.
+- `voidroutes` serves Void, profile, messages, notifications, public user feeds, post pages, and `/void/topic/{topic}`.
+- `/void/explore` permanently redirects to `/void` with the first `q` value if it is nonblank.
 - `wfl` serves What's For Lunch, WFL restaurant profiles, favorites, and the canonical top-liked list; `/wfl/top-rated` permanently redirects to it.
 - Dynamic public profile routes attach canonical social preview URLs for link unfurlers.
 - Active `/p/{id}` pages derive bounded social metadata only after the post domain confirms the thread is still public.

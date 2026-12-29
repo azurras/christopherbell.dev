@@ -289,7 +289,7 @@ public class AccountController {
       produces = MediaType.APPLICATION_JSON_VALUE)
   @PreAuthorize("@permissionService.hasAuthority('USER')")
   public ResponseEntity<Response<AccountDetail>> updateSelfProfile(
-      @RequestBody AccountProfileUpdateRequest request)
+      @Valid @RequestBody AccountProfileUpdateRequest request)
       throws InvalidRequestException, ResourceNotFoundException {
     return ResponseEntity.ok()
         .header(HttpHeaders.CACHE_CONTROL, "no-store")
@@ -433,6 +433,22 @@ public class AccountController {
         .build(), cookieHeaders(browserAuthenticationCookies.cleared()), HttpStatus.OK);
   }
 
+  /** Revokes every active browser session for the signed-in account and clears local cookies. */
+  @PostMapping(
+      value = V20260729 + "/sessions/revoke-all",
+      produces = MediaType.APPLICATION_JSON_VALUE
+  )
+  @PreAuthorize("@permissionService.hasAuthority('USER')")
+  public ResponseEntity<Response<Void>> revokeAllSessions() {
+    browserSessions.revokeAll(permissionService.getSelfId());
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CACHE_CONTROL, "no-store")
+        .headers(cookieHeaders(browserAuthenticationCookies.cleared()))
+        .body(Response.<Void>builder()
+            .success(true)
+            .build());
+  }
+
   /**
    * Requests a password reset link for an email address. The response remains generic to avoid
    * disclosing whether an account exists.
@@ -498,7 +514,7 @@ public class AccountController {
   )
   @PreAuthorize("@permissionService.hasAuthority('ADMIN')")
   public ResponseEntity<Response<AccountDetail>> updateAccount(
-      @RequestBody AccountUpdateRequest request
+      @Valid @RequestBody AccountUpdateRequest request
   ) throws InvalidRequestException, ResourceNotFoundException, ResourceExistsException {
     return new ResponseEntity<>(
         Response.<AccountDetail>builder()

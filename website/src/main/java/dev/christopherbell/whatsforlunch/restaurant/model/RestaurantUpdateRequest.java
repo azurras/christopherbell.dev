@@ -1,5 +1,7 @@
 package dev.christopherbell.whatsforlunch.restaurant.model;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.Builder;
 
 /**
@@ -13,9 +15,9 @@ import lombok.Builder;
  */
 @Builder
 public record RestaurantUpdateRequest(
-    String id,
-    String name,
-    Address address,
-    String phoneNumber,
-    String website
+    @Size(max = 100) String id,
+    @Size(max = 200) String name,
+    @Valid Address address,
+    @Size(max = 50) String phoneNumber,
+    @Size(max = 500) String website
 ) {}

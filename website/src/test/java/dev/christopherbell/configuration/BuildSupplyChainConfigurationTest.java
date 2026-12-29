@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class BuildSupplyChainConfigurationTest {
   private static final String GRADLE_DISTRIBUTION_SHA256 =
-      "9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14";
+      "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b";
   private static final Path REPOSITORY_ROOT = locateRepositoryRoot();
 
   @Test

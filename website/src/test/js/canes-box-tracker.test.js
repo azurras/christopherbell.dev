@@ -850,11 +850,116 @@ test('canesBoxMetroTrendMarkup forwards container width to the SVG chart viewBox
   assert.match(markup, /viewBox="0 0 358 [0-9]+"/);
 });
 
+test('canes-box-tracker preserves all 43 existing named exports and adds export helpers', async () => {
+  const trackerModule = await import('../../main/resources/static/js/canes-box-tracker.js');
+  const existingExports = [
+    'REGION_ORDER',
+    'US_CENSUS_REGION_BY_STATE',
+    'bindCanesBoxCurlCopyControl',
+    'bindCanesBoxShareControl',
+    'bindCanesBoxSummaryControl',
+    'buildCanesBoxCsv',
+    'buildCanesBoxSummaryText',
+    'buildUsFoodCpiSeries',
+    'canesBoxActiveRegionMarkup',
+    'canesBoxChartMarkup',
+    'canesBoxChartPoints',
+    'canesBoxHistogramMarkup',
+    'canesBoxIndexTrend',
+    'canesBoxIntraMetroSpreads',
+    'canesBoxMarketSummary',
+    'canesBoxMetroRowsMarkup',
+    'canesBoxMetroTrend',
+    'canesBoxMetroTrendMarkup',
+    'canesBoxMonthlyYearOverYear',
+    'canesBoxOfficialApiCurl',
+    'canesBoxPeriodTrend',
+    'canesBoxPeriodTrends',
+    'canesBoxPriceDistribution',
+    'canesBoxPriceMovers',
+    'canesBoxRegionalBreakdown',
+    'canesBoxRegionalBreakdownMarkup',
+    'canesBoxZipResultMarkup',
+    'compareLocalBoxPrice',
+    'computeChartScale',
+    'filterWeeksByRange',
+    'formatCalendarMonthLabel',
+    'formatChartDateLabel',
+    'formatCollectedDate',
+    'formatIndexTrend',
+    'formatMonthlyYearOverYearContext',
+    'formatPeriodTrendContext',
+    'formatQualityStatus',
+    'formatUsd',
+    'isVerifiedMetroPrice',
+    'preferredZipComparisonPrice',
+    'rebaseWeeksToPercentChange',
+    'regionForMetro',
+    'sortAndFilterMetroRows',
+  ];
+
+  assert.equal(existingExports.length, 43);
+  for (const exportName of existingExports) {
+    assert.ok(exportName in trackerModule, `Missing export ${exportName}`);
+  }
+  for (const newExportName of [
+    'CANES_INDEX_SERIES_META',
+    'buildCanesBoxCitationText',
+    'buildCanesBoxHistoricalCsv',
+    'buildCanesBoxHistoricalJson',
+    'buildPublicationChartSvg',
+    'exportSvgToPngBlob',
+  ]) {
+    assert.ok(newExportName in trackerModule, `Missing new export ${newExportName}`);
+  }
+});
+
+test('unfiltered buildCanesBoxCsv stays byte-identical to baseline golden output', () => {
+  const history = {
+    weeks: [{
+      weekStartDate: '2026-06-08',
+      collectedOn: '2026-06-08T12:00:00Z',
+      metroPrices: [
+        {
+          metroName: 'Austin',
+          state: 'TX',
+          restaurantName: 'Austin Store, #1',
+          price: 12.99,
+          minPrice: 12.50,
+          maxPrice: 13.49,
+          sampleCount: 2,
+          sourceName: 'OFFICIAL_API',
+          collectedOn: '2026-06-08T12:00:00Z',
+        },
+        {
+          metroName: 'Chicago',
+          state: 'IL',
+          restaurantName: 'Loop "Main"',
+          price: 14.00,
+          sampleCount: 1,
+          sourceName: 'PUBLIC_MENU',
+          sourceFetchedOn: '2026-06-08T09:00:00Z',
+        },
+      ],
+    }],
+  };
+  const expected = [
+    'week_start_date,metro_name,restaurant_name,price_usd,min_price_usd,max_price_usd,sample_count,source_name,collected_on',
+    '2026-06-08,Austin,"Austin Store, #1",12.99,12.5,13.49,2,OFFICIAL_API,2026-06-08T12:00:00Z',
+    '2026-06-08,Chicago,"Loop ""Main""",14,,,1,PUBLIC_MENU,2026-06-08T09:00:00Z',
+  ].join('\n');
+  assert.equal(buildCanesBoxCsv(history), expected);
+});
+
 test('canes-box-tracker template and CSS lock Quiet regression fixes and remove Bootstrap traps', () => {
   const html = fs.readFileSync('website/src/main/resources/templates/canes-box-tracker.html', 'utf8');
   const css = fs.readFileSync('website/src/main/resources/static/css/tools.css', 'utf8');
 
-  assert.match(html, /<div class="canes-box-hero-row">[\s\S]*?id="canesBoxShareBtn"[\s\S]*?<\/div>/);
+  assert.match(html, /data-index-series="raising-canes-box-combo"/);
+  assert.match(html, /id="canesBoxExportPopover"[\s\S]*?id="canesBoxShareBtn"[\s\S]*?<\/div>/);
+  assert.match(html, /role="tablist"[\s\S]*?data-view="overview"[\s\S]*?data-view="regions"[\s\S]*?data-view="markets"[\s\S]*?data-view="data"/);
+  assert.match(html, /id="canesMetroDrawer"[^>]*role="dialog"[^>]*aria-modal="true"/);
+  assert.match(html, /id="canesZipModal"[^>]*role="dialog"[^>]*aria-modal="true"/);
   assert.match(css, /\.canes-box-metrics strong\.canes-box-index-higher[\s\S]*?color:\s*var\(--cb-danger\)/);
   assert.match(css, /\.canes-box-metrics strong\.canes-box-index-lower[\s\S]*?color:\s*var\(--cb-success\)/);
   assert.match(css, /\.canes-box-metrics strong\.canes-box-index-neutral[\s\S]*?color:\s*var\(--cb-ink\)/);
