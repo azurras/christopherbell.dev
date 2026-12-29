@@ -21,7 +21,7 @@ Owns site styling for server-rendered pages and frontend components.
   detail drawer styles.
 - `messages.css` owns the Messages Signal Bridge and Notifications center views.
 - `tools.css` owns the public Raising Canes Box Index styles.
-- `void-discovery.css` owns the public Void Explore and topic discovery surfaces using `--cb-*` tokens.
+- `void-discovery.css` owns the public Void topic page using `--cb-*` tokens.
 - `whats-for-lunch.css` owns the `/wfl` decision console, `/wfl/list` secondary nav and legacy
   lunch layout rules, accessible binary vote controls, and public restaurant-profile presentation
   using `--cb-*` tokens; `.wfl-list-card .lunch-vote-*` remains in `main.css`.
@@ -33,7 +33,7 @@ Owns site styling for server-rendered pages and frontend components.
 - `main.css` imports the pinned, application-served Bootstrap 5.3.8 WebJar once; current templates must not add a second Bootstrap stylesheet or a Bootstrap CDN URL.
 - Shared components and page modules rely on stable class names in `main.css`.
 - The shared nav uses `.void-console-nav` classes for one flat dark `navbar-dark` bar
-  branded `christopherbell.dev`, plain nav links (`Tools`, `Void`, `Explore`,
+  branded `christopherbell.dev`, plain nav links (`Tools`, `Void`,
   `Messages`), clean auth actions, dark dropdowns, and notification/profile menu
   styling. The `Signal Online` status strip, blinking dot, and boxed brand mark
   were removed.

@@ -55,10 +55,9 @@ Owns browser-side behavior for server-rendered pages.
 - The Void feed toolbar keeps the primary feed filter surface to `All`,
   `Following`, and `Saved`, ordered newest-first by timestamp. Profile and
   thread pages handle personal post and reply views.
-- `void-discovery.js` renders the public `/void/explore` and `/void/topic/{topic}`
-  surfaces with Recent, Topics, and People panels. Panels load independently so
-  one failed request cannot blank the page; topic and account values are inserted
-  as text, and every panel owns its retry, empty, and pagination state.
+- `home-feed.js` owns search and the Topics and People lists on `/void`.
+  `void-discovery.js` loads posts on `/void/topic/{topic}` and handles retry,
+  empty results and pagination. Topic pages link back to the Void feed.
 - Shared feed cards present the Like mutation as `Like` / `Liked`. Cards share
   a canonical post URL through the native share sheet or clipboard fallback.
 - `home-feed.js` wires the signed-in Void composer preview mount. The preview is
