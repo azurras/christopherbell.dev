@@ -27,7 +27,11 @@ def tools(session, page):
     expect(page.locator('.home-tool-card[href="/site-monitor"]')).to_have_count(0)
     visit(page, "/canes-box-tracker/")
     expect(page.locator("#canesBoxTitle")).to_be_visible()
+    expect(page.locator("#canesZipModal")).to_be_hidden()
+    page.locator("#canesBoxOpenZipBtn").click()
     expect(page.locator("#canesZipInput")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#canesZipModal")).to_be_hidden()
     for removed in ("/zip-coordinates", "/vin-decoder", "/site-monitor"):
         status(page, removed, 404)
     session.capture(page, "canes-box-tracker")

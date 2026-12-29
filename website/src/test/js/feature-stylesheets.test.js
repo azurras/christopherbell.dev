@@ -130,7 +130,7 @@ test('main.css stays within the 45,000 byte LF budget and drops legacy light bor
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
 });
 
-test('all 17 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
+test('all 16 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
   const extendedTemplates = [
     'templates/post.html',
     'templates/post-not-found.html',
