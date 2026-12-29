@@ -1,4 +1,4 @@
-import { authHeaders, fetchJson, sanitize, isLoggedIn, formatWhen, loginRedirectUrl } from './lib/util.js';
+import { authHeaders, clearAuthState, fetchJson, sanitize, isLoggedIn, formatWhen, loginRedirectUrl } from './lib/util.js';
 import { API } from './lib/api.js';
 import { createFeedItem } from './lib/feed-render.js';
 import { canEditFor, makeRendererContext } from './lib/feed-context.js';
@@ -385,6 +385,40 @@ function wireEditProfile() {
   });
 }
 
+function wireSignOutAllDevices() {
+  const button = document.getElementById('signOutAllDevicesBtn');
+  const statusEl = document.getElementById('profileSessionsStatus');
+  if (!button) {
+    return;
+  }
+  button.addEventListener('click', async () => {
+    const confirmed = window.confirm('Sign out of all active browsers and devices?');
+    if (!confirmed) {
+      return;
+    }
+    if (statusEl) {
+      statusEl.textContent = '';
+      statusEl.classList.remove('is-error');
+    }
+    button.disabled = true;
+    try {
+      await fetchJson(API.accounts.revokeAllSessions, {
+        method: 'POST',
+        headers: authHeaders(),
+        redirectOnUnauthorized: true,
+      });
+      clearAuthState();
+      window.location.href = '/login';
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message || 'Could not sign out of all devices.';
+        statusEl.classList.add('is-error');
+      }
+      button.disabled = false;
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   initPostImageLightbox();
 
@@ -396,6 +430,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   alert?.classList.add('d-none');
   wireTabs();
   wireEditProfile();
+  wireSignOutAllDevices();
   try {
     const me = await fetchJson(API.accounts.me, {
       headers: authHeaders(),

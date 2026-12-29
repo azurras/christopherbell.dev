@@ -6,6 +6,7 @@ import dev.christopherbell.account.trust.model.AccountTrustType;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.model.Response;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -30,7 +31,7 @@ public class AccountTrustController {
   @PreAuthorize("@permissionService.hasAuthority('USER')")
   public ResponseEntity<Response<AccountTrustDetail>> setTrust(
       @PathVariable String username,
-      @RequestBody AccountTrustActionRequest request
+      @Valid @RequestBody AccountTrustActionRequest request
   ) throws InvalidRequestException, ResourceNotFoundException {
     return new ResponseEntity<>(
         Response.<AccountTrustDetail>builder()

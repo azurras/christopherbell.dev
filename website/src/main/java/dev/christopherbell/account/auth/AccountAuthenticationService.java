@@ -1,6 +1,7 @@
 package dev.christopherbell.account.auth;
 
 import dev.christopherbell.account.AccountRepository;
+import dev.christopherbell.account.api.LoginThrottledEvent;
 import dev.christopherbell.account.api.LoginTokens;
 import dev.christopherbell.account.model.Account;
 import dev.christopherbell.account.model.AccountLoginRequest;
@@ -13,6 +14,7 @@ import java.security.spec.InvalidKeySpecException;
 import java.time.Clock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.stereotype.Service;
 
@@ -30,8 +32,26 @@ public class AccountAuthenticationService {
   private final LoginTokens loginTokens;
   private final Clock clock;
   private final LoginAttemptGuard loginAttemptGuard;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Autowired
+  public AccountAuthenticationService(
+      AccountRepository accountRepository,
+      AccountLoginStore accountLoginStore,
+      AccountSessionRevoker sessionRevoker,
+      LoginTokens loginTokens,
+      Clock clock,
+      ApplicationEventPublisher eventPublisher) {
+    this(
+        accountRepository,
+        accountLoginStore,
+        sessionRevoker,
+        loginTokens,
+        clock,
+        new LoginAttemptGuard(clock),
+        eventPublisher);
+  }
+
   public AccountAuthenticationService(
       AccountRepository accountRepository,
       AccountLoginStore accountLoginStore,
@@ -44,7 +64,8 @@ public class AccountAuthenticationService {
         sessionRevoker,
         loginTokens,
         clock,
-        new LoginAttemptGuard(clock));
+        new LoginAttemptGuard(clock),
+        ignoredEvent -> {});
   }
 
   public AccountAuthenticationService(
@@ -54,12 +75,31 @@ public class AccountAuthenticationService {
       LoginTokens loginTokens,
       Clock clock,
       LoginAttemptGuard loginAttemptGuard) {
+    this(
+        accountRepository,
+        accountLoginStore,
+        sessionRevoker,
+        loginTokens,
+        clock,
+        loginAttemptGuard,
+        ignoredEvent -> {});
+  }
+
+  public AccountAuthenticationService(
+      AccountRepository accountRepository,
+      AccountLoginStore accountLoginStore,
+      AccountSessionRevoker sessionRevoker,
+      LoginTokens loginTokens,
+      Clock clock,
+      LoginAttemptGuard loginAttemptGuard,
+      ApplicationEventPublisher eventPublisher) {
     this.accountRepository = accountRepository;
     this.accountLoginStore = accountLoginStore;
     this.sessionRevoker = sessionRevoker;
     this.loginTokens = loginTokens;
     this.clock = clock;
     this.loginAttemptGuard = loginAttemptGuard;
+    this.eventPublisher = eventPublisher;
   }
 
   /**
@@ -73,6 +113,7 @@ public class AccountAuthenticationService {
       if (loginAttemptGuard.isLocked(sanitizedEmail)) {
         PasswordUtil.verifyPassword(password, null, DUMMY_CURRENT_HASH);
         log.info("Rejected account login category=throttled");
+        eventPublisher.publishEvent(LoginThrottledEvent.throttledAt(clock.instant()));
         throw rejectedLogin();
       }
       var account = accountRepository

@@ -10,6 +10,7 @@ import dev.christopherbell.message.model.MessageCreateRequest;
 import dev.christopherbell.message.model.MessageDetail;
 import dev.christopherbell.message.conversation.ConversationArchiveResult;
 import dev.christopherbell.message.conversation.ConversationPage;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -36,7 +37,7 @@ public class MessageController {
       produces = MediaType.APPLICATION_JSON_VALUE)
   @PreAuthorize("@permissionService.hasAuthority('USER')")
   public ResponseEntity<Response<MessageDetail>> sendMessage(
-      @RequestBody MessageCreateRequest createRequest
+      @Valid @RequestBody MessageCreateRequest createRequest
   ) throws Exception {
     MessageDetail sentMessage = messageService.sendMessage(createRequest);
     return ResponseEntity.status(HttpStatus.CREATED).body(

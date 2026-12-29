@@ -2,6 +2,9 @@ package dev.christopherbell.account.model.dto;
 
 import dev.christopherbell.account.model.AccountStatus;
 import dev.christopherbell.account.model.Role;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Builder;
 
 /**
@@ -18,13 +21,13 @@ import lombok.Builder;
  */
 @Builder
 public record AccountUpdateRequest(
-    String id,
-    String firstName,
-    String lastName,
-    String email,
-    String username,
+    @NotBlank @Size(max = 100) String id,
+    @Size(max = 100) String firstName,
+    @Size(max = 100) String lastName,
+    @Email @Size(max = 254) String email,
+    @Size(min = 3, max = 50) String username,
     Role role,
     AccountStatus status,
-    String moderationReason
+    @Size(max = 500) String moderationReason
 ) {}
 
