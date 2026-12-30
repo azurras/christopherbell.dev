@@ -16,7 +16,7 @@ changes.
 - MongoDB 8.3.2, or Docker with Compose
 - Thymeleaf templates
 - Vanilla JavaScript ES modules
-- Bootstrap styles and local CSS
+- Quiet local CSS (no Bootstrap dependency)
 
 There is no npm build. There is no `package.json`. Do not run `npm install` for
 this app.

@@ -16,10 +16,6 @@
     --cb-ink-muted: var(--cb-ink-secondary);
     --cb-accent-soft: color-mix(in srgb, var(--cb-accent) 10%, transparent);
     --cb-accent-border: color-mix(in srgb, var(--cb-accent) 40%, transparent);
-    --bs-body-bg: var(--cb-bg);
-    --bs-body-color: var(--cb-ink);
-    --bs-secondary-color: var(--cb-ink-secondary);
-    --bs-border-color: var(--cb-border);
     background-image: url("/images/paper.png");
     font-family: "Segoe UI", system-ui, sans-serif;
 }

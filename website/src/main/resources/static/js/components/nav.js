@@ -1,9 +1,8 @@
 /**
  * Navigation web component.
  *
- * Renders the responsive navbar, adapts to auth state, and provides
- * a minimal JS fallback for the mobile hamburger when Bootstrap JS
- * is not present on the page.
+ * Renders the responsive navbar, adapts to auth state, and handles
+ * dropdown and mobile menu toggling with native DOM events.
  */
 import pubsub from './pubsub.js';
 import { API } from '../lib/api.js';
@@ -203,13 +202,13 @@ class AppNav extends HTMLElement {
             document.removeEventListener('click', this.toolsOutsideClickHandler);
             this.toolsOutsideClickHandler = null;
         }
-        if (this.toolsDropdownInstance) {
-            this.toolsDropdownInstance.dispose();
-            this.toolsDropdownInstance = null;
+        if (this.outsideClickHandler) {
+            document.removeEventListener('click', this.outsideClickHandler);
+            this.outsideClickHandler = null;
         }
-        if (this.dropdownInstance) {
-            this.dropdownInstance.dispose();
-            this.dropdownInstance = null;
+        if (this.escapeKeyHandler) {
+            document.removeEventListener('keydown', this.escapeKeyHandler);
+            this.escapeKeyHandler = null;
         }
     }
 
@@ -487,13 +486,13 @@ class AppNav extends HTMLElement {
 <nav class="navbar navbar-expand-lg ${navToneClass} void-console-nav">
     <div class="container-fluid void-nav-row">
         <a href="/" class="navbar-brand void-nav-brand" aria-label="christopherbell.dev home">christopherbell.dev</a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
+        <button class="navbar-toggler" type="button" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="navbar-collapse collapse" id="navbarSupportedContent">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                 <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle${toolsActive ? ' active' : ''}" href="#" id="toolsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false"${toolsActive ? ' aria-current="page"' : ''}>Tools</a>
+                    <a class="nav-link dropdown-toggle${toolsActive ? ' active' : ''}" href="#" id="toolsDropdown" role="button" aria-expanded="false"${toolsActive ? ' aria-current="page"' : ''}>Tools</a>
                     <ul class="dropdown-menu tools-menu" aria-labelledby="toolsDropdown">
                         ${toolsItems.map(item => `<li><a class="dropdown-item${activeClass(item.href, currentPath)}" href="${item.href}"${ariaCurrent(item.href, currentPath)}>${item.label}</a></li>`).join('')}
                     </ul>
@@ -526,7 +525,7 @@ class AppNav extends HTMLElement {
                     </div>
                 </div>
                 <div class="nav-profile dropdown">
-                    <button type="button" class="avatar-btn" aria-haspopup="true" aria-expanded="false" data-bs-toggle="dropdown" data-bs-display="static">
+                    <button type="button" class="avatar-btn" aria-haspopup="true" aria-expanded="false">
                         <span class="avatar-initials">${initials}</span>
                     </button>
                     <div class="dropdown-menu dropdown-menu-end profile-menu">
@@ -564,10 +563,8 @@ class AppNav extends HTMLElement {
             notificationBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                const profileMenu = this.querySelector('.profile-menu');
-                const avatarBtn = this.querySelector('.avatar-btn');
-                hideNavPanel(profileMenu, avatarBtn);
-                this.dropdownInstance?.hide?.();
+                hideNavPanel(this.querySelector('.tools-menu'), this.querySelector('#toolsDropdown'));
+                hideNavPanel(this.querySelector('.profile-menu'), this.querySelector('.avatar-btn'));
                 const isShown = !notificationPanel.classList.contains('d-none');
                 notificationPanel.classList.toggle('d-none', isShown);
                 notificationBtn.setAttribute('aria-expanded', String(!isShown));
@@ -611,33 +608,25 @@ class AppNav extends HTMLElement {
             document.addEventListener('click', this.notificationOutsideClickHandler);
         }
 
-        const hasBootstrap = typeof window !== 'undefined' && window.bootstrap && window.bootstrap.Dropdown;
         const toolsBtn = this.querySelector('#toolsDropdown');
         const toolsMenu = this.querySelector('.tools-menu');
         if (this.toolsOutsideClickHandler) {
             document.removeEventListener('click', this.toolsOutsideClickHandler);
             this.toolsOutsideClickHandler = null;
         }
-        if (toolsBtn && toolsMenu && hasBootstrap) {
-            if (this.toolsDropdownInstance) {
-                this.toolsDropdownInstance.dispose();
-            }
-            this.toolsDropdownInstance = new window.bootstrap.Dropdown(toolsBtn);
-        }
-        if (toolsBtn && toolsMenu && !hasBootstrap) {
-            if (this.toolsOutsideClickHandler) {
-                document.removeEventListener('click', this.toolsOutsideClickHandler);
-            }
+        if (toolsBtn && toolsMenu) {
             toolsBtn.addEventListener('click', (e) => {
                 e.preventDefault();
+                e.stopPropagation();
+                hideNavPanel(this.querySelector('.profile-menu'), this.querySelector('.avatar-btn'));
+                hideNavPanel(this.querySelector('.notification-panel'), this.querySelector('.notification-btn'), 'show', 'd-none');
                 const isShown = toolsMenu.classList.contains('show');
                 toolsMenu.classList.toggle('show', !isShown);
                 toolsBtn.setAttribute('aria-expanded', String(!isShown));
             });
             this.toolsOutsideClickHandler = (e) => {
                 if (!this.contains(e.target)) {
-                    toolsMenu.classList.remove('show');
-                    toolsBtn.setAttribute('aria-expanded', 'false');
+                    hideNavPanel(toolsMenu, toolsBtn);
                 }
             };
             document.addEventListener('click', this.toolsOutsideClickHandler);
@@ -653,57 +642,63 @@ class AppNav extends HTMLElement {
         }
         const avatarBtn = this.querySelector('.avatar-btn');
         const profileMenu = this.querySelector('.profile-menu');
-        if (avatarBtn && profileMenu && hasBootstrap) {
-            if (this.dropdownInstance) {
-                this.dropdownInstance.dispose();
-            }
-            this.dropdownInstance = new window.bootstrap.Dropdown(avatarBtn);
-            avatarBtn.addEventListener('click', () => {
-                const notificationPanel = this.querySelector('.notification-panel');
-                const notificationBtn = this.querySelector('.notification-btn');
-                hideNavPanel(notificationPanel, notificationBtn, 'show', 'd-none');
-            });
+        if (this.outsideClickHandler) {
+            document.removeEventListener('click', this.outsideClickHandler);
+            this.outsideClickHandler = null;
         }
-        if (avatarBtn && profileMenu && !hasBootstrap) {
-            if (this.outsideClickHandler) {
-                document.removeEventListener('click', this.outsideClickHandler);
-            }
+        if (avatarBtn && profileMenu) {
             avatarBtn.addEventListener('click', (e) => {
                 e.preventDefault();
-                const notificationPanel = this.querySelector('.notification-panel');
-                const notificationBtn = this.querySelector('.notification-btn');
-                hideNavPanel(notificationPanel, notificationBtn, 'show', 'd-none');
+                e.stopPropagation();
+                hideNavPanel(toolsMenu, toolsBtn);
+                hideNavPanel(this.querySelector('.notification-panel'), this.querySelector('.notification-btn'), 'show', 'd-none');
                 const isShown = profileMenu.classList.contains('show');
                 profileMenu.classList.toggle('show', !isShown);
                 avatarBtn.setAttribute('aria-expanded', String(!isShown));
             });
             this.outsideClickHandler = (e) => {
                 if (!this.contains(e.target)) {
-                    profileMenu.classList.remove('show');
-                    avatarBtn.setAttribute('aria-expanded', 'false');
+                    hideNavPanel(profileMenu, avatarBtn);
                 }
             };
             document.addEventListener('click', this.outsideClickHandler);
         }
 
-        // Mobile toggler: if Bootstrap JS is present, let it handle.
-        // Otherwise, add a minimal vanilla fallback toggle.
         const toggler = this.querySelector('.navbar-toggler');
         const target = this.querySelector('#navbarSupportedContent');
-        const hasBootstrapCollapse = typeof window !== 'undefined' && window.bootstrap && window.bootstrap.Collapse;
-        if (toggler && target && !hasBootstrapCollapse) {
+        if (toggler && target) {
             toggler.addEventListener('click', (e) => {
                 e.preventDefault();
                 const isShown = target.classList.contains('show');
-                if (isShown) {
-                    target.classList.remove('show');
-                    toggler.setAttribute('aria-expanded', 'false');
-                } else {
-                    target.classList.add('show');
-                    toggler.setAttribute('aria-expanded', 'true');
-                }
+                target.classList.toggle('show', !isShown);
+                toggler.setAttribute('aria-expanded', String(!isShown));
             });
         }
+
+        if (this.escapeKeyHandler) {
+            document.removeEventListener('keydown', this.escapeKeyHandler);
+            this.escapeKeyHandler = null;
+        }
+        this.escapeKeyHandler = (e) => {
+            if (e.key !== 'Escape') {
+                return;
+            }
+            if (toolsMenu?.classList.contains('show')) {
+                hideNavPanel(toolsMenu, toolsBtn);
+                toolsBtn?.focus();
+            } else if (profileMenu?.classList.contains('show')) {
+                hideNavPanel(profileMenu, avatarBtn);
+                avatarBtn?.focus();
+            } else if (notificationPanel && !notificationPanel.classList.contains('d-none')) {
+                hideNavPanel(notificationPanel, notificationBtn, 'show', 'd-none');
+                notificationBtn?.focus();
+            } else if (target?.classList.contains('show')) {
+                target.classList.remove('show');
+                toggler?.setAttribute('aria-expanded', 'false');
+                toggler?.focus();
+            }
+        };
+        document.addEventListener('keydown', this.escapeKeyHandler);
     }
 }
 

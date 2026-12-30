@@ -774,19 +774,6 @@ body.canes-box-tracker-page .canes-box-container :is(.form-control, .form-select
 
 body.canes-box-tracker-page .canes-box-container .btn-primary,
 body.canes-box-tracker-page #canesZipLookupBtn {
-    --bs-btn-color: #fbfaf5;
-    --bs-btn-bg: var(--cb-accent-fill);
-    --bs-btn-border-color: var(--cb-accent-fill);
-    --bs-btn-hover-color: #fbfaf5;
-    --bs-btn-hover-bg: var(--cb-accent-fill-hover);
-    --bs-btn-hover-border-color: var(--cb-accent-fill-hover);
-    --bs-btn-active-color: #fbfaf5;
-    --bs-btn-active-bg: var(--cb-accent-fill-hover);
-    --bs-btn-active-border-color: var(--cb-accent-fill-hover);
-    --bs-btn-disabled-color: #fbfaf5;
-    --bs-btn-disabled-bg: var(--cb-accent-fill);
-    --bs-btn-disabled-border-color: var(--cb-accent-fill);
-    --bs-btn-focus-shadow-rgb: 229, 140, 111;
     background-color: var(--cb-accent-fill);
     border: 1px solid var(--cb-accent-fill);
     border-radius: 0.125rem;
@@ -821,15 +808,6 @@ body.canes-box-tracker-page #canesZipLookupBtn:focus-visible {
 }
 
 body.canes-box-tracker-page .canes-box-container .btn-outline-secondary {
-    --bs-btn-color: var(--cb-ink);
-    --bs-btn-bg: transparent;
-    --bs-btn-border-color: var(--cb-border-strong);
-    --bs-btn-hover-color: var(--cb-accent);
-    --bs-btn-hover-bg: transparent;
-    --bs-btn-hover-border-color: var(--cb-accent);
-    --bs-btn-active-color: var(--cb-accent);
-    --bs-btn-active-bg: var(--cb-accent-soft);
-    --bs-btn-active-border-color: var(--cb-accent);
     background-color: transparent;
     border: 1px solid var(--cb-border-strong);
     border-radius: 0.125rem;
@@ -1391,11 +1369,6 @@ body.canes-box-tracker-page .canes-box-container .btn-outline-secondary:focus-vi
 
 /* Tracked stores table */
 body.canes-box-tracker-page .canes-box-table {
-    --bs-table-bg: transparent;
-    --bs-table-color: var(--cb-ink);
-    --bs-table-border-color: var(--cb-border);
-    --bs-table-hover-bg: var(--cb-accent-soft);
-    --bs-table-striped-bg: transparent;
     background: transparent;
     border-color: var(--cb-border);
     color: var(--cb-ink);
@@ -1448,8 +1421,6 @@ body.canes-box-tracker-page .canes-box-table tbody tr {
 }
 
 body.canes-box-tracker-page .canes-box-table tr.canes-box-metro-row-selected td {
-    --bs-table-bg-state: var(--cb-accent-soft);
-    --bs-table-accent-bg: var(--cb-accent-soft);
     background: var(--cb-accent-soft);
 }
 
@@ -1626,8 +1597,6 @@ body.canes-box-tracker-page .canes-box-table tr.canes-box-metro-row-selected td:
     }
 
     body.canes-box-tracker-page .canes-box-table td {
-        --bs-table-bg-state: transparent;
-        --bs-table-accent-bg: transparent;
         align-items: baseline;
         background: transparent;
         border: 0;

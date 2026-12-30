@@ -10,46 +10,25 @@ function filesUnder(root) {
   });
 }
 
-function bootstrapVersion() {
+test('Bootstrap WebJar dependency and references are removed', () => {
   const build = fs.readFileSync('website/build.gradle.kts', 'utf8');
-  const dependency = build.match(/implementation\("org\.webjars:bootstrap:([^"]+)"\)/);
-  assert.ok(dependency, 'website/build.gradle.kts must pin the Bootstrap WebJar');
-  return dependency[1];
-}
+  assert.doesNotMatch(build, /org\.webjars:bootstrap/);
 
-test('Bootstrap WebJar references match the packaged dependency', () => {
-  const expectedVersion = bootstrapVersion();
   const roots = [
     'website/src/main/resources',
     'website/src/main/java/dev/christopherbell/configuration/security',
   ];
 
   for (const file of roots.flatMap(filesUnder)) {
-    if (!/\.(?:css|html|java|md)$/i.test(file)) {
+    if (!/\.(?:css|html|js|java|md)$/i.test(file)) {
       continue;
     }
     const source = fs.readFileSync(file, 'utf8');
-    for (const match of source.matchAll(/\/webjars\/bootstrap\/([^/]+)\//g)) {
-      assert.equal(match[1], expectedVersion, file + ': ' + match[0]);
-    }
-  }
-});
-
-test('Bootstrap is self-hosted and no CDN include remains', () => {
-  const mainCss = fs.readFileSync('website/src/main/resources/static/css/main.css', 'utf8');
-  assert.ok(mainCss.includes(
-    '/webjars/bootstrap/' + bootstrapVersion() + '/css/bootstrap.min.css'
-  ));
-
-  for (const file of filesUnder('website/src/main/resources')) {
-    if (!/\.(?:css|html)$/i.test(file)) {
-      continue;
-    }
-    assert.doesNotMatch(
-      fs.readFileSync(file, 'utf8'),
-      /cdn\.jsdelivr\.net\/npm\/bootstrap/i,
-      file
-    );
+    assert.doesNotMatch(source, /\/webjars\/bootstrap\//i, file);
+    assert.doesNotMatch(source, /cdn\.jsdelivr\.net\/npm\/bootstrap/i, file);
+    assert.doesNotMatch(source, /\bdata-bs-[a-z-]+/i, file);
+    assert.doesNotMatch(source, /window\.bootstrap\b/i, file);
+    assert.doesNotMatch(source, /shown\.bs\.tab\b/i, file);
   }
 });
 

@@ -16,7 +16,6 @@ public final class StaticAssetRequestMatcher implements RequestMatcher {
       read("/images/**"),
       read("/js/**"),
       read("/vendor/**"),
-      read("/webjars/bootstrap/5.3.8/**"),
       read("/{assetVersion}/favicon.ico"),
       read("/{assetVersion}/manifest.webmanifest"),
       read("/{assetVersion}/css/**"),

@@ -7,7 +7,7 @@ Owns site styling for server-rendered pages and frontend components.
 - `survive.css` owns the desktop play view, responsive shared-world adventure, double-beveled translucent sapphire-indigo FFXI windows, animated menu cursors, floating text-shadowed nameplates, indigo Target Window, HP/TP gauge bars, color-coded chat log lines, sound toggle, survivor stats, camp, and Items list.
 - The viewport vitals card uses the same responsive bounds for its optional party row.
 
-- `main.css` is the primary shared stylesheet for `--cb-*` tokens, Bootstrap overrides,
+- `main.css` is the primary shared stylesheet for `--cb-*` tokens, compact local reset and component primitives,
   the dark minimalist site shell, navbar, command palette, auth, shared label/pill/empty-state
   primitives, WFL list vote controls, and responsive layout (`<= 45,000` bytes LF).
 - `quiet.css` follows `main.css` on the homepage, Void feed and Box Index. It owns their
@@ -30,7 +30,7 @@ Owns site styling for server-rendered pages and frontend components.
 
 - Current templates should use `main.css`; feature pages add their dedicated
   stylesheet when their class family is not shared site-wide.
-- `main.css` imports the pinned, application-served Bootstrap 5.3.8 WebJar once; current templates must not add a second Bootstrap stylesheet or a Bootstrap CDN URL.
+- `main.css` contains a compact local reset and component primitives with zero `@import` rules and zero Bootstrap WebJar or CDN stylesheet dependencies.
 - Shared components and page modules rely on stable class names in `main.css`.
 - The shared nav uses `.void-console-nav` classes for one flat dark `navbar-dark` bar
   branded `christopherbell.dev`, plain nav links (`Tools`, `Void`,

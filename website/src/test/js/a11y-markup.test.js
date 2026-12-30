@@ -169,7 +169,7 @@ test('authentication forms provide stable names and autocomplete purposes', () =
   }
 });
 
-test('bootstrap bundle script loads with defer on every template that includes it', () => {
+test('templates omit Bootstrap bundle scripts and data-bs attributes', () => {
   const templates = [
     'back-office.html',
     'forgot-password.html',
@@ -185,10 +185,15 @@ test('bootstrap bundle script loads with defer on every template that includes i
 
   for (const name of templates) {
     const html = fs.readFileSync(`website/src/main/resources/templates/${name}`, 'utf8');
-    assert.match(
+    assert.doesNotMatch(
       html,
-      /<script\s+src="\/webjars\/bootstrap\/5\.3\.8\/js\/bootstrap\.bundle\.min\.js"\s+defer><\/script>/,
-      `${name} must defer bootstrap.bundle.min.js`,
+      /\/webjars\/bootstrap\//,
+      `${name} must not load Bootstrap WebJar assets`,
+    );
+    assert.doesNotMatch(
+      html,
+      /\bdata-bs-/,
+      `${name} must not rely on data-bs-* attributes`,
     );
   }
 });

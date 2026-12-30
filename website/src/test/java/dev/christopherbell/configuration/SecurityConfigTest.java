@@ -35,7 +35,7 @@ class SecurityConfigTest {
   @Test void headCanReadVersionedAssetsWithoutOpeningPrivateRoutes() throws Exception {
     var matchers = publicMatchers();
     for (var path : List.of("/fingerprint/js/app.js", "/fingerprint/css/main.css",
-        "/fingerprint/images/logo.png", "/webjars/bootstrap/5.3.8/css/bootstrap.min.css")) {
+        "/fingerprint/images/logo.png")) {
       assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("HEAD", path))));
       assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))));
     }
@@ -218,20 +218,17 @@ class SecurityConfigTest {
   }
 
   @Test
-  @DisplayName("Only the pinned Bootstrap WebJar is public")
-  void publicContentMatchersAreGetOnly() throws Exception {
-    var paths = List.of(
+  @DisplayName("Bootstrap WebJar paths are not public")
+  void bootstrapWebJarPathsAreNotPublic() throws Exception {
+    for (var path : List.of(
         "/webjars/bootstrap/5.3.8/css/bootstrap.min.css",
-        "/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js");
-
-    for (var path : paths) {
-      assertTrue(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("GET", path))));
+        "/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js",
+        "/webjars/bootstrap/5.3.3/css/bootstrap.min.css",
+        "/webjars/other/1.0.0/example.js")) {
+      assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("GET", path))));
+      assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("HEAD", path))));
       assertFalse(publicMatchers().stream().anyMatch(matcher -> matcher.matches(request("POST", path))));
     }
-    assertFalse(publicMatchers().stream().anyMatch(matcher ->
-        matcher.matches(request("GET", "/webjars/bootstrap/5.3.3/css/bootstrap.min.css"))));
-    assertFalse(publicMatchers().stream().anyMatch(matcher ->
-        matcher.matches(request("GET", "/webjars/other/1.0.0/example.js"))));
   }
 
   @Test

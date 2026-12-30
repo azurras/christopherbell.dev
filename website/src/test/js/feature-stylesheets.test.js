@@ -178,7 +178,12 @@ test('Quiet palette drops legacy teal and blue accents across owned stylesheets 
   }
 
   const main = await resource('static/css/main.css');
-  assert.match(main, /body:not\(\.survive-page\)\s+\.btn-primary[\s\S]*--bs-btn-active-bg:\s*var\(--cb-accent-fill-hover\)/);
+  assert.doesNotMatch(main, /@import\b/i, 'main.css must not import external stylesheets');
+  assert.match(main, /body:not\(\.survive-page\)\s+\.btn-primary\s*\{[^}]*background:\s*var\(--cb-accent-fill\)/s);
+  for (const file of ['static/css/main.css', 'static/css/quiet.css', 'static/css/tools.css']) {
+    const css = await resource(file);
+    assert.doesNotMatch(css, /--bs-[a-z0-9-]+/i, `${file} must not keep obsolete --bs-* overrides`);
+  }
 
   const quiet = await resource('static/css/quiet.css');
   const zeroFontRules = quiet.match(/[^{}]*\{[^{}]*font-size\s*:\s*0\b[^{}]*\}/g) ?? [];
