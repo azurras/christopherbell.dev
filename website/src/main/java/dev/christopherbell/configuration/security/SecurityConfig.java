@@ -17,6 +17,7 @@ import dev.christopherbell.configuration.security.browser.InteractiveBrowserRequ
 import dev.christopherbell.libs.api.APIVersion;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -201,8 +202,10 @@ public class SecurityConfig {
         })
 
         // Authorize the initial request once; servlet completion redispatches retain the filter chain.
+        // Committed SSE responses dispatch /error via INCLUDE, so permit only that internal target.
         .authorizeHttpRequests(auth -> auth
             .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+            .requestMatchers(SecurityConfig::isCommittedErrorInclude).permitAll()
             .requestMatchers(publicMatchers()).permitAll()
             .anyRequest().authenticated()
         )
@@ -286,6 +289,16 @@ public class SecurityConfig {
         .secure(browserSecurityProperties.authenticationCookieSecure())
         .sameSite("Lax"));
     return csrfTokenCookies;
+  }
+
+  /** Permits Tomcat's internal {@code INCLUDE} dispatch strictly for the {@code /error} page. */
+  static boolean isCommittedErrorInclude(HttpServletRequest request) {
+    if (request.getDispatcherType() != DispatcherType.INCLUDE) {
+      return false;
+    }
+    var contextPath = request.getContextPath() == null ? "" : request.getContextPath();
+    var includeUri = request.getAttribute(RequestDispatcher.INCLUDE_REQUEST_URI);
+    return (contextPath + "/error").equals(includeUri);
   }
 
   /** Whether the request carries a non-blank bearer token, which exempts it from CSRF. */
