@@ -179,6 +179,10 @@ test('createRonfaureAtmosphere bounds sunbeams and fireflies, gates by phase/ove
 
     atmosphere.group.traverse(child => {
       assert.equal(child.userData?.pickable, false, 'atmosphere helpers stay non-pickable');
+      if (child.material?.isShaderMaterial && child.material.fog === true) {
+        assert.ok(child.material.uniforms?.fogColor, 'fog-enabled ShaderMaterial must define fogColor uniform');
+        assert.ok(child.material.uniforms?.fogDensity, 'fog-enabled ShaderMaterial must define fogDensity uniform');
+      }
     });
 
     atmosphere.update(1.5, PHASE_LIGHTING.DAY, true, CLEAR_WEATHER);

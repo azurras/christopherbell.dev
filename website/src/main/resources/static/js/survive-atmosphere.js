@@ -136,7 +136,7 @@ function buildSunbeamPool() {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    fog: true,
+    fog: false,
     vertexShader: `
       varying vec2 vUv;
       void main() {
