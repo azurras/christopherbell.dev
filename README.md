@@ -464,101 +464,15 @@ Use the [Linux runbook](docs/operations/linux-production.md) for the live site.
 The [host release command](ops/production/linux/release.sh) checks main CI and the registry digest. A Linux system timer runs it without a signed-in operator.
 Keep the retired Windows site, MongoDB and deployment task disabled.
 
-### Historical Windows installation
-
-The previous installation ran natively on Windows through the `MongoDB`,
-`ChristopherBellDev`, and `cloudflared` Windows services. All three use
-Automatic startup. WSL contains no website, database, proxy, tunnel, or
-deployment dependency.
-
 Production requires an explicit `SPRING_MONGODB_URI`; there is no localhost
 fallback. Pre-refresh validation also requires a strong `APP_JWT_SECRET` and an
 explicit mail policy. Use `APP_MAIL_ENABLED=true` with `RESEND_API_KEY` and
 `APP_MAIL_FROM`, or `APP_MAIL_ENABLED=false` to intentionally disable delivery.
-Startup applies immutable, leased MongoDB migrations before readiness. The
-deployment candidate runs first against a verified backup restored into a
-disposable database; it never starts against the live database. Back up before
-migration releases; application rollback does not reverse data. See the
-[MongoDB migration runbook](docs/operations/mongodb-migrations.md).
-
-From an elevated PowerShell prompt, bootstrap and configure the runtime, then
-install automatic deployment:
-
-```powershell
-.\prod.cmd install -CloudflareTokenPath C:\Secure\cloudflared-token.txt
-# Edit C:\ProgramData\christopherbell.dev\config\deploy.json and app.env.
-.\prod.cmd install -CloudflareTokenPath C:\Secure\cloudflared-token.txt
-.\prod.cmd deploy
-.\prod.cmd auto-install
-.\prod.cmd verify-startup
-```
-
-The first `install` creates protected configuration examples and intentionally
-stops until real paths, the smoke-account email, and secrets replace every
-placeholder. On a fresh host, `CloudflareTokenPath` points to a temporary,
-protected file containing only the rotated tunnel token; delete that file as
-soon as installation succeeds. Existing cloudflared services do not require the
-token again. `deploy` fetches the exact latest `origin/main` commit into a clean
-detached Windows worktree, builds and tests it, backs up the live database,
-restores that backup into a bounded disposable candidate database, and validates
-the release on port 8081 against only that clone. Cutover stops the old writer
-before the new release can run migrations against live data. Once the new
-release is started, failures are forward-only: the website remains stopped and
-unready for an operator to repair forward; deployment never restarts the prior
-binary or automatically restores data. Candidate and production checks cover the
-home, WFL, Canes tracker, crawler metadata, favicon,
-liveness, and readiness routes. Protected `deploy.json` configuration lists both
-`https://christopherbell.dev/` and `https://www.christopherbell.dev/` in
-`publicUrls`; `publicUrl` remains the canonical `www` root. Existing protected
-configurations that predate `publicUrls` derive the apex root from that canonical
-`www` root in memory, so the first upgraded deployment does not require rewriting
-the secret-bearing configuration file.
-
-`auto-install` creates a hidden, noninteractive SYSTEM Scheduled Task that runs
-at boot and once per minute. Each invocation checks the remote SHA once and
-exits, so there is no persistent terminal process to interrupt or confirm.
-Unchanged checks do not fetch, build, or restart the site. A changed SHA enters
-the same locked deployment and forward-only cutover pipeline only after its
-`CI Build` push run succeeded; until then `auto-status` reports `AWAITING_CI`,
-or `CI_FAILED` for a red commit. No inbound webhook, GitHub runner, routine
-administrator approval, or manual deployment command is required. An optional
-`.\prod.cmd github-token-install -GitHubTokenPath <file>` records each attempt
-as a GitHub `Production` deployment; see the
-[Windows production runbook](docs/operations/windows-production.md#github-deployment-records).
-
-Common operations:
-
-```powershell
-.\prod.cmd status
-.\prod.cmd logs
-.\prod.cmd releases
-.\prod.cmd rollback
-.\prod.cmd backup
-.\prod.cmd mongo-inventory
-.\prod.cmd auto-status
-.\prod.cmd diagnostics
-.\prod.cmd verify-startup
-```
-
-`auto-status` and `diagnostics` work without administrator rights. Standard
-users and agents request `restart`, `backup`, `verify-startup`, `redeploy` or
-`rollback` by merging a JSON file under [`ops/requests/`](ops/requests/README.md);
-the SYSTEM poller runs each request once after CI passes and reports the result
-in `diagnostics`. See
-[Delegated Operations](docs/operations/windows-production.md#delegated-operations)
-for what still needs an administrator.
-
-`rollback` changes application release junctions only. Do not use it after an
-incompatible migration has crossed the live migration boundary; repair forward
-or perform an explicitly approved restore from the retained verified backup.
-
-The `prod` Spring profile also enables Mission Control host integrations. It
-sets `command-center.actions.mode=WINDOWS`, reads only the fixed WinSW service
-log under `C:\ProgramData\christopherbell.dev\logs`, and invokes only the fixed
-WinSW and Windows shutdown executables configured in `application-prod.yml`.
-Local/default operation remains simulated. Before changing these paths, confirm
-they still match the installed service layout; browser requests cannot supply or
-override executable, service, or log paths.
+Startup applies immutable, leased MongoDB migrations before readiness. Back up
+before migration releases; application rollback does not reverse data. See the
+[MongoDB migration runbook](docs/operations/mongodb-migrations.md) and the
+[Linux production runbook](docs/operations/linux-production.md) for deployment,
+backups, logs, and compatible rollbacks.
 
 Public crawler and availability contracts:
 
@@ -577,14 +491,14 @@ Public crawler and availability contracts:
 
 ### MongoDB Backups, Catalog, and Restores
 
-Use the [Windows production runbook](docs/operations/windows-production.md) and
+Use the [Linux production runbook](docs/operations/linux-production.md) and
 [MongoDB backup and restore runbook](docs/operations/mongodb-backup-restore.md).
 Migration authoring and interrupted-start recovery are documented in the
 [MongoDB migration runbook](docs/operations/mongodb-migrations.md).
 
 Use the [MongoDB collection catalog][mongodb-collection-catalog] to understand
-physical ownership and `prod.cmd mongo-inventory` for a metadata-only live
-comparison.
+physical ownership and `ops/production/linux/inventory.js` for a metadata-only
+live comparison.
 
 [mongodb-collection-catalog]: docs/operations/mongodb-collection-catalog.md
 

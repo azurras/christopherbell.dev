@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class DomainCollectionManifestResourceTest {
   private static final Path SCRIPT = repositoryRoot().resolve(
-      "ops/production/windows/scripts/DomainCollectionManifest.js");
+      "ops/production/linux/scripts/DomainCollectionManifest.js");
 
   @Test
   void javascriptManifestEmbedsTheExactJavaCanonicalManifest() throws Exception {

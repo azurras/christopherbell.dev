@@ -1,10 +1,17 @@
 # MongoDB Backup and Restore Runbook
 
-Native Windows production backups are created with:
+Linux production backups use Restic checkpoints created by
+`ops/production/linux/release.sh` (see the
+[Linux production runbook](linux-production.md#6-make-a-current-backup)):
 
-```powershell
-.\prod.cmd backup
+```bash
+sudo /opt/cbell/release.sh backup
 ```
+
+Each release stops the website for a coordinated checkpoint, compares a logical
+MongoDB dump against an isolated restore, encrypts files and dump in Restic,
+and runs `restic check --read-data`. The sections below document the historical
+native Windows procedure retained only for archival reference.
 
 The archive is stored under `backupRoot` from
 `C:\ProgramData\christopherbell.dev\config\deploy.json`. The default example is

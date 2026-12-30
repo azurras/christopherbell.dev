@@ -279,6 +279,10 @@ Describe 'Production Watch verdict' {
 
         $check.Passed | Should -Be $Passed
         $check.Detail | Should -Match ([regex]::Escape($Detail))
+        if (-not $Passed) {
+            $check.Detail | Should -Not -Match 'prod\.cmd'
+            $check.Detail | Should -Match 'docs/operations/linux-production\.md'
+        }
     }
 
     It 'passes the token check when no expiry was recorded' {
