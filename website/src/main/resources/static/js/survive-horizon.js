@@ -138,13 +138,13 @@ export function createRonfaureHorizon() {
 
   // Iconic San d'Oria spires: grand central Chateau spire, twin cathedral bell towers, and outer bastions.
   const towers = [
-    { x: 0, z: -3, baseY: 22, bodyRadius: 5.2, bodyHeight: 24, spireHeight: 20, sides: 8, hasFinial: true },
-    { x: -13.5, z: 1, baseY: 16, bodyRadius: 3.4, bodyHeight: 24, spireHeight: 16, sides: 4, hasFinial: true },
-    { x: 13.5, z: 1, baseY: 16, bodyRadius: 3.4, bodyHeight: 22, spireHeight: 15, sides: 4, hasFinial: true },
-    { x: -27.5, z: 2.5, baseY: 12, bodyRadius: 3.3, bodyHeight: 19, spireHeight: 10.5, sides: 10, isRound: true },
-    { x: 27.5, z: 2.0, baseY: 12, bodyRadius: 3.1, bodyHeight: 18, spireHeight: 9.8, sides: 10, isRound: true },
-    { x: -39.5, z: 4.5, baseY: 8, bodyRadius: 2.6, bodyHeight: 17, spireHeight: 7.5, sides: 8, isRound: true },
-    { x: 39.5, z: 4.0, baseY: 8, bodyRadius: 2.5, bodyHeight: 16, spireHeight: 7.2, sides: 8, isRound: true },
+    { x: 0, z: -3, baseY: 22, bodyRadius: 5.4, bodyHeight: 29, spireHeight: 24, sides: 8, hasFinial: true },
+    { x: -16.5, z: 1, baseY: 16, bodyRadius: 3.6, bodyHeight: 29, spireHeight: 19, sides: 4, hasFinial: true },
+    { x: 16.5, z: 1, baseY: 16, bodyRadius: 3.6, bodyHeight: 27, spireHeight: 18, sides: 4, hasFinial: true },
+    { x: -30.5, z: 2.5, baseY: 12, bodyRadius: 3.4, bodyHeight: 22, spireHeight: 12, sides: 10, isRound: true },
+    { x: 30.5, z: 2.0, baseY: 12, bodyRadius: 3.2, bodyHeight: 21, spireHeight: 11, sides: 10, isRound: true },
+    { x: -42.5, z: 4.5, baseY: 8, bodyRadius: 2.6, bodyHeight: 18, spireHeight: 8.5, sides: 8, isRound: true },
+    { x: 42.5, z: 4.0, baseY: 8, bodyRadius: 2.5, bodyHeight: 17, spireHeight: 8.0, sides: 8, isRound: true },
   ];
   for (const towerSpec of towers) {
     addTowerWithSpire(citadelGroup, towerSpec, materials, tracker);
@@ -152,11 +152,11 @@ export function createRonfaureHorizon() {
 
   // Subtle gothic rose/lancet window beacons glowing softly at dusk and night.
   const beaconSpecs = [
-    [0, 34, 5.2, 2.2, 4.4],
-    [-13.5, 31, 4.6, 1.5, 3.6],
-    [13.5, 30, 4.6, 1.5, 3.4],
-    [-27.5, 25, 5.8, 1.2, 2.4],
-    [27.5, 24, 5.3, 1.2, 2.4],
+    [0, 36, 5.4, 2.2, 4.8],
+    [-16.5, 33, 4.8, 1.6, 3.8],
+    [16.5, 32, 4.8, 1.6, 3.6],
+    [-30.5, 26, 6.0, 1.2, 2.4],
+    [30.5, 25, 5.4, 1.2, 2.4],
   ];
   for (const [bx, by, bz, bw, bh] of beaconSpecs) {
     addBeaconWindow(citadelGroup, bx, by, bz, bw, bh, materials.beacon);

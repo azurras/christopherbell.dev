@@ -757,20 +757,22 @@ ${shader.fragmentShader}`
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            float puddleRoughMask = terrainPuddleMask(vWorldPos.xz, vSplat, uWetSheen, uRain);
-           roughnessFactor = mix(roughnessFactor, 0.10, puddleRoughMask);`,
+           roughnessFactor = mix(roughnessFactor, 0.16, puddleRoughMask);`,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `#if defined( USE_NORMALMAP_TANGENTSPACE )
              vec2 normGroundUv = vWorldPos.xz * 0.17;
              vec3 normGrass = texture2D(uGrassNormalMap, normGroundUv).xyz * 2.0 - 1.0;
-             vec3 normStone = texture2D(uStoneNormalMap, normGroundUv * 1.18).xyz * 2.0 - 1.0;
+             vec3 normTrail = mix(normGrass, vec3(0.0, 0.0, 1.0), 0.35);
              vec3 normW = abs(normalize(vWorldNorm));
              float normCliffMix = normW.z / max(0.001, normW.x + normW.z);
              vec3 normCliffX = texture2D(uCliffNormalMap, vWorldPos.zy * 0.16).xyz * 2.0 - 1.0;
              vec3 normCliffZ = texture2D(uCliffNormalMap, vWorldPos.xy * 0.16).xyz * 2.0 - 1.0;
-             vec3 normCliff = mix(normCliffX, normCliffZ, normCliffMix);
-             vec3 mapN = mix(normGrass, normStone, clamp(max(vSplat.x * 0.85, vSplat.z * 0.7), 0.0, 1.0));
+             vec3 normStoneX = texture2D(uStoneNormalMap, vWorldPos.zy * 0.22 + vec2(0.17, 0.31)).xyz * 2.0 - 1.0;
+             vec3 normStoneZ = texture2D(uStoneNormalMap, vWorldPos.xy * 0.22 + vec2(0.17, 0.31)).xyz * 2.0 - 1.0;
+             vec3 normCliff = mix(mix(normCliffX, normCliffZ, normCliffMix), mix(normStoneX, normStoneZ, normCliffMix), 0.14);
+             vec3 mapN = mix(normGrass, normTrail, clamp(max(vSplat.x * 0.9, vSplat.z * 0.85), 0.0, 1.0));
              mapN = mix(mapN, normCliff, clamp(vSplat.y, 0.0, 1.0));
              float puddleFlat = terrainPuddleMask(vWorldPos.xz, vSplat, uWetSheen, uRain);
              mapN.xy *= normalScale * (1.0 - puddleFlat * 0.82);
@@ -1509,7 +1511,7 @@ ${shader.fragmentShader}`
       ];
       for (const [px, pz, rotY, sc] of placements) {
         const clone = sceneObj.clone(true);
-        clone.position.set(px, terrainHeight(px, pz) - 0.1, pz);
+        clone.position.set(px, terrainHeight(px, pz) - 0.55, pz);
         clone.rotation.y = rotY;
         clone.scale.setScalar(sc);
         group.add(clone);

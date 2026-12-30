@@ -148,6 +148,7 @@ test('terrainMat uses a unique cache key, blends three normal maps, adds cloud s
     assert.match(shader.fragmentShader, /uCloudPhase/, 'terrain shader applies drifting cloud shadows');
     assert.match(shader.fragmentShader, /USE_NORMALMAP_TANGENTSPACE/, 'terrain normal blend guards tangent-space chunk');
     assert.match(shader.fragmentShader, /normal = normalize\(tbn \* mapN\)/, 'terrain normal blend uses Three.js 169 tbn transform');
+    assert.match(shader.fragmentShader, /normTrail = mix\(normGrass, vec3\(0\.0, 0\.0, 1\.0\), 0\.35\)/, 'dirt trail keeps organic ground normals instead of brick masonry');
     assert.doesNotMatch(shader.fragmentShader, /perturbNormal2Arb/, 'terrain shader avoids removed perturbNormal2Arb helper');
 
     scenery.update(5.0, PHASE_LIGHTING.DAY, true, CLEAR_WEATHER);
