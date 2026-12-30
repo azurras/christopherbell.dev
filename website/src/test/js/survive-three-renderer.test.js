@@ -2,9 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../../main/resources/static/js/vendor/three.module.min.js';
 import { GLTFLoader } from '../../main/resources/static/js/vendor/GLTFLoader.js';
-import { PHASE_LIGHTING, RAIN_STREAK_POOL_COUNT, createRainPool, supportsHalfFloatBloom } from '../../main/resources/static/js/survive-three-renderer.js';
+import {
+  PHASE_GRADING,
+  PHASE_LIGHTING,
+  RAIN_STREAK_POOL_COUNT,
+  blendPhaseGrading,
+  createProceduralEnvironmentMap,
+  createRainPool,
+  snapShadowTargetPosition,
+  supportsHalfFloatBloom,
+} from '../../main/resources/static/js/survive-three-renderer.js';
+import { GRAPHICS_QUALITY_PRESETS } from '../../main/resources/static/js/survive-graphics-quality.js';
 import { EMBER_POOL_COUNT, SMOKE_POOL_COUNT, createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
 import { HIT_SPARK_POOL_COUNT, createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
+import { BIRD_POOL_COUNT, BUTTERFLY_POOL_COUNT } from '../../main/resources/static/js/survive-ambient-life.js';
 import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_X, WAYSTATION_Z } from '../../main/resources/static/js/survive-world-art.js';
 import { paintAdventurerFace, paintAdventurerGear, resolveSurviveAssetBase } from '../../main/resources/static/js/survive-world-materials.js';
 
@@ -344,6 +355,153 @@ test('chevron halo, hit sparks, embers, smoke wisps, and rain streaks stay bound
     assert.equal(rainPool.object.visible, true, 'rain renders during wet weather');
     rainPool.update(0, 0, 0, 1.0, 0.9, false);
     assert.equal(rainPool.object.visible, false, 'rain hides under reduced motion');
+  } finally {
+    rainPool.dispose();
+    actors.dispose();
+    scenery.dispose();
+  }
+});
+
+test('snapShadowTargetPosition snaps oblique targets onto exact light-space texel increments', () => {
+  const shadowSpan = 32;
+  for (const mapSize of [2048, 1024]) {
+    const texelSize = (2 * shadowSpan) / mapSize;
+    for (const [phase, preset] of Object.entries(PHASE_LIGHTING)) {
+      const sunDir = preset.sunDir;
+      const len = Math.hypot(...sunDir);
+      const forward = [sunDir[0] / len, sunDir[1] / len, sunDir[2] / len];
+      const ref = Math.abs(forward[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
+      const rawRight = [
+        ref[1] * forward[2] - ref[2] * forward[1],
+        ref[2] * forward[0] - ref[0] * forward[2],
+        ref[0] * forward[1] - ref[1] * forward[0],
+      ];
+      const rLen = Math.hypot(...rawRight);
+      const right = [rawRight[0] / rLen, rawRight[1] / rLen, rawRight[2] / rLen];
+      const up = [
+        forward[1] * right[2] - forward[2] * right[1],
+        forward[2] * right[0] - forward[0] * right[2],
+        forward[0] * right[1] - forward[1] * right[0],
+      ];
+
+      for (let i = 0; i < 10; i++) {
+        const px = -24.13 + i * 5.71;
+        const py = 0.84 + (i % 3) * 0.43;
+        const pz = 18.67 - i * 4.39;
+        const snapped = snapShadowTargetPosition(px, py, pz, shadowSpan, mapSize, sunDir);
+        const dotRight = snapped.x * right[0] + snapped.y * right[1] + snapped.z * right[2];
+        const dotUp = snapped.x * up[0] + snapped.y * up[1] + snapped.z * up[2];
+        const dotForward = snapped.x * forward[0] + snapped.y * forward[1] + snapped.z * forward[2];
+        const rawForward = px * forward[0] + py * forward[1] + pz * forward[2];
+
+        const rightRemainder = Math.abs(dotRight / texelSize - Math.round(dotRight / texelSize));
+        const upRemainder = Math.abs(dotUp / texelSize - Math.round(dotUp / texelSize));
+        assert.ok(rightRemainder < 1e-6, `${phase} ${mapSize} light-space right coordinate must be texel-snapped`);
+        assert.ok(upRemainder < 1e-6, `${phase} ${mapSize} light-space up coordinate must be texel-snapped`);
+        assert.ok(Math.abs(dotForward - rawForward) < 1e-6, `${phase} ${mapSize} forward distance must remain unchanged`);
+      }
+    }
+  }
+
+  const unsnapped = snapShadowTargetPosition(3.14, 1.23, -7.89, shadowSpan, 0, PHASE_LIGHTING.DAY.sunDir);
+  assert.deepEqual(unsnapped, { x: 3.14, y: 1.23, z: -7.89 });
+});
+
+test('PHASE_GRADING keeps shadow lift non-negative and blendPhaseGrading interpolates and clamps safely', () => {
+  for (const [phase, grading] of Object.entries(PHASE_GRADING)) {
+    assert.ok(grading.lift.every(channel => channel >= 0), `${phase} shadow lift must never crush blacks`);
+    assert.ok(grading.vignette >= 0 && grading.vignette <= 0.25, `${phase} vignette must stay subtle`);
+    assert.ok(grading.environmentIntensity > 0 && grading.environmentIntensity <= 0.6, `${phase} IBL must stay subtle`);
+  }
+
+  const clampedLow = blendPhaseGrading(PHASE_GRADING.DAY, PHASE_GRADING.NIGHT, -2);
+  assert.deepEqual(clampedLow.tint, [...PHASE_GRADING.DAY.tint]);
+  assert.equal(clampedLow.vignette, PHASE_GRADING.DAY.vignette);
+
+  const clampedHigh = blendPhaseGrading(PHASE_GRADING.DAY, PHASE_GRADING.NIGHT, 5);
+  assert.deepEqual(clampedHigh.tint, [...PHASE_GRADING.NIGHT.tint]);
+  assert.equal(clampedHigh.vignette, PHASE_GRADING.NIGHT.vignette);
+
+  const midpoint = blendPhaseGrading(PHASE_GRADING.DAY, PHASE_GRADING.DUSK, 0.5);
+  assert.ok(Math.abs(midpoint.vignette - (PHASE_GRADING.DAY.vignette + PHASE_GRADING.DUSK.vignette) / 2) < 1e-6);
+  assert.ok(midpoint.lift.every(channel => channel >= 0));
+});
+
+test('createProceduralEnvironmentMap returns null cleanly when renderer lacks PMREM capability', () => {
+  assert.equal(createProceduralEnvironmentMap(null, PHASE_LIGHTING.DAY), null);
+  assert.equal(createProceduralEnvironmentMap({}, PHASE_LIGHTING.DAY), null);
+  assert.equal(createProceduralEnvironmentMap({ getContext: () => null }, PHASE_LIGHTING.NIGHT), null);
+});
+
+test('NIGHT sky shader elevates the Vana-diel moon above the northern horizon and fades the daytime sun disc', () => {
+  const scenery = createThreeScenery(null);
+  try {
+    const frag = scenery.skyMaterial.fragmentShader;
+    assert.match(frag, /max\(0\.35,\s*abs\(uSunDir\.y\)\s*\*\s*0\.85\)/, 'moon elevation must stay >= 0.35 above horizon');
+    assert.match(frag, /float moonVis = smoothstep\(0\.08,\s*0\.55,\s*uStars\)\s*\*\s*\(1\.0\s*-\s*clamp\(uOvercast/, 'moon visibility follows stars and overcast');
+    assert.match(frag, /float daySunFade = 1\.0\s*-\s*smoothstep\(0\.25,\s*0\.85,\s*uStars\)/, 'daytime sun disc fades during night');
+    assert.match(frag, /moonDisc/, 'sky shader renders moon disc');
+    assert.match(frag, /moonHalo/, 'sky shader renders soft lunar halo');
+
+    // Confirm NIGHT.sunDir yields a positive northern elevation (negative Z, positive Y >= 0.35).
+    const [sx, sy, sz] = PHASE_LIGHTING.NIGHT.sunDir;
+    const rawMoon = [-sx, Math.max(0.35, Math.abs(sy) * 0.85), -sz];
+    const mLen = Math.hypot(...rawMoon);
+    const moonDir = rawMoon.map(v => v / mLen);
+    assert.ok(moonDir[1] >= 0.35, 'normalized NIGHT moon Y must sit well above the horizon');
+    assert.ok(moonDir[2] < 0, 'NIGHT moon sits north behind San d Oria spires');
+  } finally {
+    scenery.dispose();
+  }
+});
+
+test('setQuality scales scenery, actors, ambient life, and rain density cleanly across HIGH, MEDIUM, and LOW', t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = () => new Promise(() => {});
+
+  const scenery = createThreeScenery(null);
+  const actors = createThreeActors(null, null);
+  const rainPool = createRainPool();
+  try {
+    const highGrassCount = scenery.grassTufts.count;
+    assert.equal(highGrassCount % 2, 0, 'grass tufts keep even cross-plane pairs');
+
+    scenery.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
+    actors.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
+    rainPool.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
+    assert.equal(scenery.grassTufts.count % 2, 0);
+    assert.ok(scenery.grassTufts.count < highGrassCount);
+    assert.equal(rainPool.object.geometry.drawRange.count, Math.round(RAIN_STREAK_POOL_COUNT * 0.7) * 2);
+    assert.equal(actors.ambientLife.getDensityScale(), 0.7);
+    assert.equal(actors.motesPool.object.geometry.drawRange.count, Math.round(actors.motesPool.count * 0.7));
+    assert.equal(actors.sparkPool.object.geometry.drawRange.count, Math.round(HIT_SPARK_POOL_COUNT * 0.7) * 2);
+
+    scenery.setQuality(GRAPHICS_QUALITY_PRESETS.LOW);
+    actors.setQuality(GRAPHICS_QUALITY_PRESETS.LOW);
+    rainPool.setQuality(GRAPHICS_QUALITY_PRESETS.LOW);
+    assert.equal(scenery.grassTufts.count % 2, 0);
+    assert.ok(scenery.grassTufts.count < Math.round(highGrassCount * 0.7));
+    assert.equal(rainPool.object.geometry.drawRange.count, Math.round(RAIN_STREAK_POOL_COUNT * 0.35) * 2);
+    assert.equal(scenery.emberPool.object.geometry.drawRange.count, Math.round(EMBER_POOL_COUNT * 0.4));
+    assert.equal(scenery.fireflyPool.object.geometry.drawRange.count, Math.round(scenery.fireflyPool.count * 0.4));
+    assert.equal(actors.ambientLife.getDensityScale(), 0.4);
+    const visibleBirdsLow = actors.ambientLife.birdPool.object.children.filter(child => child.visible).length;
+    const visibleButterfliesLow = actors.ambientLife.butterflyPool.object.children.filter(child => child.visible).length;
+    assert.equal(visibleBirdsLow, Math.round(BIRD_POOL_COUNT * 0.4));
+    assert.equal(visibleButterfliesLow, Math.round(BUTTERFLY_POOL_COUNT * 0.4));
+
+    scenery.update(1.0, PHASE_LIGHTING.DAY, true);
+    const visibleSmokeLow = scenery.smokePool.object.children.filter(child => child.visible).length;
+    assert.equal(visibleSmokeLow, Math.round(SMOKE_POOL_COUNT * 0.4));
+
+    scenery.setQuality(GRAPHICS_QUALITY_PRESETS.HIGH);
+    actors.setQuality(GRAPHICS_QUALITY_PRESETS.HIGH);
+    rainPool.setQuality(GRAPHICS_QUALITY_PRESETS.HIGH);
+    assert.equal(scenery.grassTufts.count, highGrassCount);
+    assert.equal(rainPool.object.geometry.drawRange.count, RAIN_STREAK_POOL_COUNT * 2);
+    assert.equal(actors.ambientLife.birdPool.object.children.filter(child => child.visible).length, BIRD_POOL_COUNT);
+    assert.equal(actors.ambientLife.butterflyPool.object.children.filter(child => child.visible).length, BUTTERFLY_POOL_COUNT);
   } finally {
     rainPool.dispose();
     actors.dispose();

@@ -9,6 +9,7 @@ import { createWorldFeedback } from './survive-world-feedback.js';
 import { createSurviveMinimap } from './survive-minimap.js';
 import { createSurviveAudio } from './survive-audio.js';
 import { sampleWeatherState, worldClockSeconds } from './survive-weather.js';
+import { getGraphicsQualityPreset, readStoredGraphicsQuality, writeStoredGraphicsQuality } from './survive-graphics-quality.js';
 import { acceptRemoteStrike, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage } from './survive-action-pose.js';
 
 /** Shortest-arc angular step toward a target heading in radians. */
@@ -38,6 +39,21 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   const weatherBadge = documentRoot.getElementById('surviveWeather');
   const weatherLabel = documentRoot.getElementById('surviveWeatherLabel');
   const audioToggle = documentRoot.getElementById('surviveAudioToggle');
+  const qualityGroup = documentRoot.getElementById('surviveGraphicsQuality');
+  const viewForStorage = documentRoot.defaultView;
+  function readBrowserStorage() {
+    try { return viewForStorage?.localStorage ?? null; } catch { return null; }
+  }
+  let activeQualityPreset = getGraphicsQualityPreset(readStoredGraphicsQuality(readBrowserStorage()));
+  const qualityButtons = () => [...(qualityGroup?.querySelectorAll?.('[data-quality-preset]') ?? [])];
+  function syncQualityButtons(preset) {
+    if (qualityGroup?.dataset) qualityGroup.dataset.quality = preset.id;
+    for (const button of qualityButtons()) {
+      const selected = button.dataset?.qualityPreset?.toUpperCase() === preset.id;
+      button.setAttribute?.('aria-pressed', String(selected));
+    }
+  }
+  syncQualityButtons(activeQualityPreset);
   const audio = createSurviveAudio(documentRoot);
   const currentWeather = sampleWeatherState(0);
   let weatherClockBaseSeconds = 0;
@@ -91,6 +107,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
     };
   }
   documentRoot.getElementById('surviveCampScene').setAttribute('hidden', '');
+  renderer.setQuality?.(activeQualityPreset);
   const worldFeedback = createWorldFeedback(documentRoot);
   const minimap = createSurviveMinimap(documentRoot);
   shell.dataset.active = 'true';
@@ -393,6 +410,18 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       syncAudioToggle();
     });
   }
+  if (qualityGroup?.addEventListener) {
+    listen(qualityGroup, 'click', event => {
+      const button = event.target.closest?.('[data-quality-preset]');
+      if (!button) return;
+      audio.unlock();
+      const persisted = writeStoredGraphicsQuality(readBrowserStorage(), button.dataset.qualityPreset);
+      activeQualityPreset = getGraphicsQualityPreset(persisted.quality);
+      syncQualityButtons(activeQualityPreset);
+      renderer.setQuality?.(activeQualityPreset);
+      audio.play('cursor');
+    });
+  }
   listen(actionList, 'click', event => {
     audio.unlock();
     const button = event.target.closest('[data-world-action]');
@@ -464,7 +493,7 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       const panel = event.target.closest('.survive-main-menu-panel');
       const list = panel || event.target.closest('#surviveWorldActions, .survive-main-menu-list');
       if (!list) return;
-      const menuRows = panel ? 'summary, button' : ':scope > button, :scope > details > summary';
+      const menuRows = panel ? 'summary, button' : ':scope > button, :scope > details > summary, :scope > .survive-quality-control button';
       const rows = list === actionList ? actionList.children
         : list.querySelectorAll(menuRows);
       const options = [...rows].filter(row => !row.disabled && row.getClientRects().length > 0);

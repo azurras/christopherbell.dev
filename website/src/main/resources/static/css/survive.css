@@ -300,6 +300,11 @@ body.survive-page {
 }
 .survive-main-menu-panel { padding: .65rem; }
 .survive-menu-pages:not([hidden]) { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--window-edge); }
+.survive-quality-control { display: grid; gap: .28rem; padding: .42rem .55rem .48rem; border-top: 1px solid rgba(207, 214, 232, .35); }
+.survive-quality-label { color: #f5e4b9; font-size: .74rem; font-weight: 700; letter-spacing: .02em; }
+.survive-quality-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .24rem; }
+.survive-world .survive-main-menu .survive-quality-buttons button { min-height: 1.8rem; padding: .22rem .18rem; font-size: .7rem; text-align: center; }
+.survive-world .survive-main-menu .survive-quality-buttons button[aria-pressed="true"] { background-color: #485c91; border-color: #f3d392; color: #fff6d6; font-weight: 700; }
 .survive-menu-pages button { padding: .2rem .7rem; font-size: 1.1rem; }
 .survive-menu-pages span { font-variant-numeric: tabular-nums; }
 .survive-main-menu[data-paged] .survive-main-menu-list :is(summary, button, select, input):focus {
@@ -502,7 +507,7 @@ body.survive-page {
 @media (min-width: 1050px) { .survive-page .survive-main { max-width: 1500px; } }
 @media (max-width: 600px) { #surviveWorldCanvas { height: 400px; } }
 @media (max-width: 600px) {
-  .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; max-width: calc(100% - 8.8rem); font-size: .7rem; gap: .28rem; padding: .28rem .42rem; }
+  .survive-world[data-active] .survive-clock { top: 3.65rem; left: auto; right: .6rem; transform: none; max-width: calc(100% - 8.8rem); font-size: .7rem; gap: .28rem; padding: .28rem .42rem; }
   .survive-clock .survive-badge { display: none; }
   .survive-weather { font-size: .64rem; padding: .06rem .28rem; }
   .survive-minimap-body { width: 4.4rem; height: 4.4rem; }

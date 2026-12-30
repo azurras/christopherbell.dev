@@ -255,6 +255,8 @@ function buildFireParticles(glowTex, smokeTex) {
     });
   }
 
+  let activeSmokeCount = SMOKE_POOL_COUNT;
+
   return {
     embers,
     emberGeom,
@@ -262,6 +264,17 @@ function buildFireParticles(glowTex, smokeTex) {
     emberSeeds,
     smokeGroup,
     smokeItems,
+    setDensityScale(densityScale) {
+      const clampedScale = clamp01(Number.isFinite(densityScale) ? densityScale : 1);
+      const activeEmbers = Math.max(0, Math.round(EMBER_POOL_COUNT * clampedScale));
+      emberGeom.setDrawRange(0, activeEmbers);
+      activeSmokeCount = Math.max(0, Math.round(SMOKE_POOL_COUNT * clampedScale));
+      for (let i = 0; i < smokeItems.length; i++) {
+        if (i >= activeSmokeCount) {
+          smokeItems[i].sprite.visible = false;
+        }
+      }
+    },
     update(seconds, animate, rainWeight) {
       embers.visible = animate;
       smokeGroup.visible = animate;
@@ -285,6 +298,10 @@ function buildFireParticles(glowTex, smokeTex) {
 
       for (let i = 0; i < smokeItems.length; i++) {
         const item = smokeItems[i];
+        if (i >= activeSmokeCount) {
+          item.sprite.visible = false;
+          continue;
+        }
         const life = (seconds * item.speed + item.phase) % 1;
         const fade = Math.sin(life * Math.PI);
         const swell = item.emitter.baseScale * (0.65 + life * 1.7);
@@ -357,9 +374,18 @@ function buildSkyDome() {
         vec3 sky = mix(uHorizonColor, uTopColor, pow(elev, 0.54));
         float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
         float sunVis = 1.0 - clamp(uOvercast * 0.78, 0.0, 0.85);
+        float daySunFade = 1.0 - smoothstep(0.25, 0.85, uStars);
         float sunDisc = smoothstep(0.9965, 0.9988, sunCos);
         float sunHalo = pow(sunCos, 9.0) * 0.42 + pow(sunCos, 48.0) * 0.38;
-        sky += uSunColor * (sunDisc * 1.15 + sunHalo) * sunVis;
+        sky += uSunColor * (sunDisc * 1.15 + sunHalo) * sunVis * daySunFade;
+        vec3 moonDir = normalize(vec3(-uSunDir.x, max(0.35, abs(uSunDir.y) * 0.85), -uSunDir.z));
+        float moonCos = max(0.0, dot(dir, moonDir));
+        float moonVis = smoothstep(0.08, 0.55, uStars) * (1.0 - clamp(uOvercast * 0.82, 0.0, 0.88));
+        float moonDisc = smoothstep(0.9966, 0.9985, moonCos);
+        float moonMaria = fbm(dir.xy * 18.0 + vec2(dir.z * 7.5, -dir.z * 4.2));
+        float moonHalo = pow(moonCos, 12.0) * 0.28 + pow(moonCos, 64.0) * 0.44;
+        vec3 moonTint = mix(vec3(0.74, 0.84, 1.0), vec3(0.95, 0.97, 1.0), moonDisc);
+        sky += moonTint * (moonDisc * (0.90 + 0.16 * moonMaria) + moonHalo) * moonVis;
         if (dir.y > 0.02) {
           vec2 cuv = dir.xz / (dir.y + 0.24) * 1.35 + vec2(uTime * 0.008, -uTime * 0.004);
           float c1 = fbm(cuv);
@@ -1529,6 +1555,9 @@ ${shader.fragmentShader}`
     { mat: roofMat, dry: 0.82, delta: 0.28 },
   ];
 
+  const maxGrassPairs = tuftPositions.length;
+  let activeDensityScale = 1.0;
+
   return {
     group,
     occluders,
@@ -1549,16 +1578,40 @@ ${shader.fragmentShader}`
       northGate: gateBannerMat,
       waystation: waystationBannerMat,
     },
+    grassTufts,
     sunbeamPool: atmosphere.sunbeamPool,
     fireflyPool: atmosphere.fireflyPool,
     hangingLanterns: hangingLanternPivots,
     cloudShadowOffset: atmosphere.cloudShadowOffset,
     skyUniforms: sky.uniforms,
+    skyMaterial: sky.material,
     oceanUniforms: oceanMat.uniforms,
     streamUniforms: streamMat.uniforms,
     emberPool: { count: EMBER_POOL_COUNT, object: fireParticles.embers },
     smokePool: { count: SMOKE_POOL_COUNT, object: fireParticles.smokeGroup },
     glowTexture: textures.glow,
+    setQuality(nextPreset) {
+      if (disposed) return;
+      const rawDensity = nextPreset?.densityScale;
+      activeDensityScale = clamp01(Number.isFinite(rawDensity) ? rawDensity : 1.0);
+      if (maxGrassPairs > 0) {
+        const activePairs = Math.max(1, Math.round(maxGrassPairs * activeDensityScale));
+        grassTufts.count = activePairs * 2;
+      }
+      fireParticles.setDensityScale(activeDensityScale);
+      const fireflyGeom = atmosphere.fireflyPool.object.geometry;
+      if (fireflyGeom?.setDrawRange) {
+        fireflyGeom.setDrawRange(0, Math.max(0, Math.round(atmosphere.fireflyPool.count * activeDensityScale)));
+      }
+      const sunbeamChildren = atmosphere.sunbeamPool.object.children;
+      const activeSunbeams = Math.max(0, Math.round(sunbeamChildren.length * activeDensityScale));
+      for (let i = 0; i < sunbeamChildren.length; i++) {
+        sunbeamChildren[i].visible = i < activeSunbeams;
+      }
+    },
+    getDensityScale() {
+      return activeDensityScale;
+    },
     update(timeSeconds, preset, animate, weatherState = null) {
       const t = animate ? timeSeconds : 0;
       const rainWeight = clamp01(weatherState?.weights?.rain ?? 0);

@@ -162,15 +162,40 @@ export function createAmbientLife() {
   }
 
   group.add(birdGroup, butterflyGroup);
+  let densityScale = 1.0;
   let disposed = false;
+
+  function activeCountFor(poolCount) {
+    return Math.max(0, Math.min(poolCount, Math.round(poolCount * densityScale)));
+  }
+
+  function applyRigVisibility() {
+    const activeBirds = activeCountFor(BIRD_POOL_COUNT);
+    const activeButterflies = activeCountFor(BUTTERFLY_POOL_COUNT);
+    for (let index = 0; index < birdRigs.length; index++) {
+      birdRigs[index].rig.visible = index < activeBirds;
+    }
+    for (let index = 0; index < butterflyRigs.length; index++) {
+      butterflyRigs[index].rig.visible = index < activeButterflies;
+    }
+  }
 
   return {
     group,
     birdPool: { count: BIRD_POOL_COUNT, object: birdGroup },
     butterflyPool: { count: BUTTERFLY_POOL_COUNT, object: butterflyGroup },
+    setDensityScale(rawScale) {
+      if (disposed) return;
+      densityScale = Number.isFinite(rawScale) ? clampUnit(rawScale) : 1.0;
+      applyRigVisibility();
+    },
+    getDensityScale() {
+      return densityScale;
+    },
     update(seconds, phase, weatherState, animate) {
       if (disposed) return;
       const { birdOpacity, butterflyOpacity } = computeAmbientLifeVisibility(phase, weatherState, animate);
+      applyRigVisibility();
 
       birdMaterial.opacity = birdOpacity;
       birdGroup.visible = birdOpacity > 0.02;
