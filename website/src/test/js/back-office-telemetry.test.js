@@ -98,11 +98,12 @@ test('telemetryMarkup renders all four sections and escapes dynamic text', () =>
   assert.match(markup, /8 CPUs/);
   assert.match(markup, /20\.0 GB free/);
   assert.match(markup, /90\.0%/);
-  assert.doesNotMatch(markup, /<script>/);
-  assert.doesNotMatch(markup, /<img src=x/);
-  assert.match(markup, /&lt;script&gt;/);
-  assert.match(markup, /&lt;img src=x onerror=alert\(1\)&gt;/);
-  assert.match(markup, /&lt;bad&gt;/);
+  const lowerMarkup = markup.toLowerCase();
+  assert.ok(!lowerMarkup.includes('<script'));
+  assert.ok(!lowerMarkup.includes('<img src=x'));
+  assert.ok(markup.includes('&lt;script&gt;'));
+  assert.ok(markup.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(markup.includes('&lt;bad&gt;'));
 });
 
 test('telemetryMarkup handles missing fields and unavailable storage', () => {
