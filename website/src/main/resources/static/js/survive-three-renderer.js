@@ -4,6 +4,9 @@ import { createThreeActors } from './survive-three-actors.js';
 import { createThreeScenery } from './survive-three-scenery.js';
 import { groundHeight, WAYSTATION_LANTERN } from './survive-world-art.js';
 import { cameraMatrix, projectPoint } from './survive-world-model.js';
+import { applyWeatherToLighting } from './survive-weather.js';
+
+export const RAIN_STREAK_POOL_COUNT = 220;
 
 /** Luminous FFXI West Ronfaure phase lighting presets with 3/4 front-side cross-lighting. */
 export const PHASE_LIGHTING = Object.freeze({
@@ -234,6 +237,77 @@ function createBloomPipeline(renderer, width, height) {
   };
 }
 
+/** Pre-allocated diagonal rain streak pool around the camera; hidden under reduced motion or clear sky. */
+export function createRainPool() {
+  const vertexCount = RAIN_STREAK_POOL_COUNT * 2;
+  const positions = new Float32Array(vertexCount * 3);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: 0xd0e4f5,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const lines = new THREE.LineSegments(geom, mat);
+  lines.userData.pickable = false;
+  lines.frustumCulled = false;
+  lines.visible = false;
+
+  const spanXZ = 36;
+  const spanY = 18;
+  const dropLength = 1.05;
+  const windX = 0.24;
+  const windZ = 0.11;
+  const seeds = [];
+  for (let i = 0; i < RAIN_STREAK_POOL_COUNT; i++) {
+    seeds.push({
+      ox: ((i * 73) % 1000) / 1000 - 0.5,
+      oy: ((i * 191) % 1000) / 1000,
+      oz: ((i * 317) % 1000) / 1000 - 0.5,
+      speed: 14 + (i % 7) * 1.4,
+      slantScale: 0.85 + (i % 5) * 0.08,
+    });
+  }
+
+  return {
+    count: RAIN_STREAK_POOL_COUNT,
+    vertexCount,
+    object: lines,
+    update(centerX, centerY, centerZ, seconds, rainStrength, animate) {
+      const clampedRain = Number.isFinite(rainStrength) ? Math.max(0, Math.min(1, rainStrength)) : 0;
+      if (!animate || clampedRain <= 0.01) {
+        lines.visible = false;
+        mat.opacity = 0;
+        return;
+      }
+      const posAttr = geom.attributes.position;
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        const fall = (s.oy * spanY - seconds * s.speed) % spanY;
+        const localY = fall < 0 ? fall + spanY : fall;
+        const baseY = centerY - 2 + localY;
+        const driftX = (s.ox * spanXZ + seconds * 1.45) % spanXZ;
+        const localX = driftX < -spanXZ * 0.5 ? driftX + spanXZ : driftX > spanXZ * 0.5 ? driftX - spanXZ : driftX;
+        const rx = centerX + localX;
+        const rz = centerZ + s.oz * spanXZ;
+        const sx = windX * dropLength * s.slantScale;
+        const sz = windZ * dropLength * s.slantScale;
+        const sy = dropLength * s.slantScale;
+        posAttr.setXYZ(i * 2, rx, baseY + sy, rz);
+        posAttr.setXYZ(i * 2 + 1, rx + sx, baseY, rz + sz);
+      }
+      posAttr.needsUpdate = true;
+      mat.opacity = 0.42 * clampedRain;
+      lines.visible = true;
+    },
+    dispose() {
+      geom.dispose();
+      mat.dispose();
+    },
+  };
+}
+
 /** Drop-in Three.js renderer matching the Survive { draw, pickTarget, dispose } contract. */
 export function createThreeWorldRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -294,7 +368,8 @@ export function createThreeWorldRenderer(canvas) {
 
   const scenery = createThreeScenery(canvas.ownerDocument);
   const actors = createThreeActors(canvas.ownerDocument, scenery.glowTexture);
-  scene.add(scenery.group, actors.group);
+  const rainPool = createRainPool();
+  scene.add(scenery.group, actors.group, rainPool.object);
 
   let bloom = null;
   let bloomFailed = false;
@@ -306,6 +381,7 @@ export function createThreeWorldRenderer(canvas) {
   const transitionFrom = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
   let transitionTo = PHASE_LIGHTING.DAY;
   const blendedPreset = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
+  const weatheredPreset = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
 
   function ensureSize() {
     const pixelBudgetRatio = Math.sqrt(1800000 / Math.max(1, canvas.clientWidth * canvas.clientHeight));
@@ -354,6 +430,7 @@ export function createThreeWorldRenderer(canvas) {
     bloom = null;
     try { scenery.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
     try { actors.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
+    try { rainPool.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
     try { renderer.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
   }
 
@@ -361,6 +438,7 @@ export function createThreeWorldRenderer(canvas) {
     pickTarget,
     draw(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, cameraZoom = 1, counter, defeatedEnemy, fieldTargetId) {
       if (disposed) return { project: () => ({ x: 0, y: 0, visible: false }) };
+      const weatherState = position?.weather ?? null;
       const { width, height } = ensureSize();
       const aspectRatio = width / height;
       const elevation = groundHeight(position.x, position.z);
@@ -403,7 +481,9 @@ export function createThreeWorldRenderer(canvas) {
           if (linear >= 1) transitionStartedAt = null;
         }
       }
-      const preset = blendedPreset;
+      const preset = weatherState?.weights
+        ? applyWeatherToLighting(blendedPreset, weatherState.weights, weatheredPreset)
+        : blendedPreset;
 
       fog.color.setHex(preset.fogColor);
       fog.density = preset.fogDensity;
@@ -432,8 +512,9 @@ export function createThreeWorldRenderer(canvas) {
       actorFillLight.color.setHex(state?.phase === 'DUSK' ? 0xffdfc2 : state?.phase === 'NIGHT' ? 0xcad8ff : 0xf4f7ff);
       actorFillLight.intensity = state?.phase === 'DAY' ? 0.45 : 0.72;
 
-      scenery.update(animationSeconds, preset, animate);
-      actors.sync(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId);
+      scenery.update(animationSeconds, preset, animate, weatherState);
+      actors.sync(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId, weatherState);
+      rainPool.update(position.x, elevation, position.z, animationSeconds, weatherState?.rainStrength ?? 0, animate);
 
       if (!bloom && !bloomFailed) {
         try {

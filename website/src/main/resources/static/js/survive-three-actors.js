@@ -8,6 +8,7 @@ import { enemyFacing, fishingFloat, fishingHeading } from './survive-world-model
 
 const RAIDER_TINT = 0xd67e70;
 const KEEPER_TINT = 0xf4eed0;
+export const HIT_SPARK_POOL_COUNT = 28;
 
 /** Return FFXI target chevron hex color for lock/combat state. */
 export function targetChevronColorHex({ locked = false, engaged = false } = {}) {
@@ -128,7 +129,7 @@ function buildFallbackBoat() {
   return root;
 }
 
-function buildTargetChevron() {
+function buildTargetChevron(glowTex) {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: 0xffd86a, transparent: true, opacity: 0.95 });
   const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.24, 4), mat);
@@ -138,10 +139,96 @@ function buildTargetChevron() {
   botCone.position.y = 0.14;
   topCone.userData.pickable = false;
   botCone.userData.pickable = false;
-  group.add(topCone, botCone);
+  const haloMat = new THREE.SpriteMaterial({
+    map: glowTex ?? null,
+    color: 0xffd86a,
+    transparent: true,
+    opacity: 0.56,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const halo = new THREE.Sprite(haloMat);
+  halo.position.y = 0.30;
+  halo.scale.set(1.25, 1.25, 1);
+  halo.userData.pickable = false;
+  group.add(halo, topCone, botCone);
   group.userData.pickable = false;
   group.visible = false;
-  return { group, mat };
+  return { group, mat, halo, haloMat };
+}
+
+function buildHitSparks() {
+  const vertexCount = HIT_SPARK_POOL_COUNT * 2;
+  const positions = new Float32Array(vertexCount * 3);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: 0xffe48a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lines = new THREE.LineSegments(geom, mat);
+  lines.userData.pickable = false;
+  lines.frustumCulled = false;
+  lines.visible = false;
+
+  const directions = [];
+  for (let i = 0; i < HIT_SPARK_POOL_COUNT; i++) {
+    const theta = i * 2.39996;
+    const phi = 0.25 + ((i * 7) % 11) * 0.11;
+    const speed = 2.1 + ((i * 5) % 9) * 0.34;
+    const sinPhi = Math.sin(phi);
+    directions.push({
+      dx: Math.cos(theta) * sinPhi,
+      dy: Math.cos(phi) + 0.18,
+      dz: Math.sin(theta) * sinPhi,
+      speed,
+    });
+  }
+
+  return {
+    lines,
+    geom,
+    mat,
+    directions,
+    update(originX, originY, originZ, effect, animate) {
+      if (!animate || !effect) {
+        lines.visible = false;
+        mat.opacity = 0;
+        return;
+      }
+      const duration = effect.weaponSkill ? 0.68 : 0.36;
+      if (!(effect.ageSeconds >= 0 && effect.ageSeconds < duration)) {
+        lines.visible = false;
+        mat.opacity = 0;
+        return;
+      }
+      const age = effect.ageSeconds;
+      const progress = age / duration;
+      const boost = effect.weaponSkill ? 1.55 : 1.0;
+      const tailLag = Math.max(0, age - (effect.weaponSkill ? 0.08 : 0.055));
+      const gravity = 4.6;
+      const posAttr = geom.attributes.position;
+      for (let i = 0; i < directions.length; i++) {
+        const d = directions[i];
+        const v = d.speed * boost;
+        const headX = originX + d.dx * v * age;
+        const headY = originY + d.dy * v * age - 0.5 * gravity * age * age;
+        const headZ = originZ + d.dz * v * age;
+        const tailX = originX + d.dx * v * tailLag;
+        const tailY = originY + d.dy * v * tailLag - 0.5 * gravity * tailLag * tailLag;
+        const tailZ = originZ + d.dz * v * tailLag;
+        posAttr.setXYZ(i * 2, tailX, tailY, tailZ);
+        posAttr.setXYZ(i * 2 + 1, headX, headY, headZ);
+      }
+      posAttr.needsUpdate = true;
+      mat.color.setHex(effect.weaponSkill ? 0x74eeff : 0xffe48a);
+      mat.opacity = Math.max(0, (1 - progress) * (effect.weaponSkill ? 0.96 : 0.88));
+      lines.visible = true;
+    },
+  };
 }
 
 function buildTargetRing() {
@@ -446,10 +533,11 @@ export function createThreeActors(documentRoot, glowTex) {
   const structureGroup = new THREE.Group();
   group.add(structureGroup);
 
-  const chevron = buildTargetChevron();
+  const chevron = buildTargetChevron(glowTex);
   const ring = buildTargetRing();
   const motes = buildAmbientMotes(glowTex);
-  group.add(chevron.group, ring.mesh, motes.points);
+  const hitSparks = buildHitSparks();
+  group.add(chevron.group, ring.mesh, motes.points, hitSparks.lines);
 
   const flashSprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex ?? null, color: 0xffe484, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -567,7 +655,9 @@ export function createThreeActors(documentRoot, glowTex) {
   return {
     group,
     pickables,
-    sync(position, yaw, state, others, seconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId) {
+    chevronHalo: chevron.halo,
+    sparkPool: { count: HIT_SPARK_POOL_COUNT, vertexCount: HIT_SPARK_POOL_COUNT * 2, object: hitSparks.lines },
+    sync(position, yaw, state, others, seconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId, weatherState = null) {
       pickables.length = 0;
       for (const entry of actorPool.values()) entry.root.visible = false;
 
@@ -715,8 +805,12 @@ export function createThreeActors(documentRoot, glowTex) {
       if (targetVisual) {
         const hex = targetChevronColorHex({ locked: Boolean(position.locked), engaged: targetVisual.engaged });
         const gy = groundHeight(targetVisual.x, targetVisual.z);
+        const pulse = animate ? 1.0 + Math.sin(seconds * 5.2) * 0.14 : 1.0;
         chevron.group.visible = true;
         chevron.mat.color.setHex(hex);
+        chevron.haloMat.color.setHex(hex);
+        chevron.halo.scale.set(1.25 * pulse, 1.25 * pulse, 1);
+        chevron.haloMat.opacity = animate ? 0.50 + Math.sin(seconds * 5.2) * 0.14 : 0.48;
         chevron.group.position.set(targetVisual.x, gy + targetVisual.h + (animate ? Math.sin(seconds * 3.8) * 0.14 : 0), targetVisual.z);
         chevron.group.rotation.y = animate ? seconds * 1.9 : 0;
 
@@ -730,29 +824,34 @@ export function createThreeActors(documentRoot, glowTex) {
       }
 
       const effect = position.combatEffect;
+      const sparkOriginY = enemy ? groundHeight(enemy.x, enemy.z) + (state.enemy === 'BEAR' ? 1.5 : state.enemy === 'RAIDER' ? 1.25 : 1.05) : 0;
       if (animate && effect && enemy && state.status === 'COMBAT') {
         const dur = effect.weaponSkill ? 0.65 : 0.32;
         if (effect.ageSeconds >= 0 && effect.ageSeconds < dur) {
           const prog = effect.ageSeconds / dur;
           const size = (effect.weaponSkill ? 2.6 : 1.35) * (0.45 + prog * 0.9);
           flashSprite.visible = true;
-          flashSprite.position.set(enemy.x, groundHeight(enemy.x, enemy.z) + (state.enemy === 'BEAR' ? 1.5 : 1.05), enemy.z);
+          flashSprite.position.set(enemy.x, sparkOriginY, enemy.z);
           flashSprite.scale.set(size, size, 1);
           flashSprite.material.color.setHex(effect.weaponSkill ? 0x6be8ff : 0xffe48a);
           flashSprite.material.opacity = Math.max(0, 1 - prog);
         } else {
           flashSprite.visible = false;
         }
+        hitSparks.update(enemy.x, sparkOriginY, enemy.z, effect, animate);
       } else {
         flashSprite.visible = false;
+        hitSparks.update(0, 0, 0, null, false);
       }
 
       const night = state.phase === 'NIGHT';
       const dusk = state.phase === 'DUSK';
+      const moteScale = Number.isFinite(weatherState?.moteOpacity) ? Math.max(0, Math.min(1, weatherState.moteOpacity)) : 1;
       motes.mat.color.setHex(night ? 0xbef570 : dusk ? 0xffc675 : 0xfff7b8);
       motes.mat.size = night ? 0.32 : 0.22;
-      motes.points.visible = animate;
-      if (animate) {
+      motes.mat.opacity = 0.72 * moteScale;
+      motes.points.visible = animate && moteScale > 0.05;
+      if (motes.points.visible) {
         const mPos = motes.geom.attributes.position;
         for (let i = 0; i < motes.seeds.length; i++) {
           const s = motes.seeds[i];
