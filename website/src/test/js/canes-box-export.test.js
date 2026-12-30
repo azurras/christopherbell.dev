@@ -317,10 +317,10 @@ test('buildCanesBoxBadgeMarkdown encodes metros, strips controls, escapes bracke
   );
   assert.equal(
     buildCanesBoxBadgeMarkdown({
-      metroName: 'Austin\r\n[test]\u0007',
+      metroName: 'Austin\r\n\\[test]\\\u0007',
       origin: 'https://preview.example.test///',
     }),
-    "[![Raising Cane's Box Index · Austin \\[test\\]](https://preview.example.test/canes-box-tracker/badge.svg?metro=Austin%20%5Btest%5D)](https://preview.example.test/canes-box-tracker?metro=Austin%20%5Btest%5D)",
+    "[![Raising Cane's Box Index · Austin \\\\\\[test\\]\\\\](https://preview.example.test/canes-box-tracker/badge.svg?metro=Austin%20%5C%5Btest%5D%5C)](https://preview.example.test/canes-box-tracker?metro=Austin%20%5C%5Btest%5D%5C)",
   );
   assert.equal(
     buildCanesBoxBadgeMarkdown({ metroName: '   ', origin: 'javascript:alert(1)' }),

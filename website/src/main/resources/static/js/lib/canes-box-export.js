@@ -532,13 +532,14 @@ function sanitizeBadgeMetroLabel(rawMetro) {
 
 function escapeMarkdownAltText(text) {
   return String(text ?? '')
+    .replace(/\\/g, '\\\\')
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]');
 }
 
 /**
  * Build linked Markdown for the embeddable Raising Cane's Box Index SVG badge.
- * Strips control characters, encodes `?metro=`, and escapes brackets in alt text.
+ * Strips control characters, encodes `?metro=`, and escapes backslashes and brackets in alt text.
  */
 export function buildCanesBoxBadgeMarkdown({
   metroName = '',
