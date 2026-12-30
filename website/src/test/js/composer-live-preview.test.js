@@ -315,14 +315,22 @@ test('initComposer caches hits and 200 misses, skips caching errors/429, and cle
     fixture.textarea.dispatch('input');
     composer.reset();
     await delay(40);
-    assert.equal(calls.includes('https://example.com/cancelled'), false);
+    assert.deepEqual(calls, [
+      'https://example.com/flaky',
+      'https://example.com/flaky',
+      'https://example.com/miss',
+    ]);
 
     // destroy() cancels pending timer before fetch fires.
     fixture.textarea.value = 'https://example.com/destroyed';
     fixture.textarea.dispatch('input');
     composer.destroy();
     await delay(40);
-    assert.equal(calls.includes('https://example.com/destroyed'), false);
+    assert.deepEqual(calls, [
+      'https://example.com/flaky',
+      'https://example.com/flaky',
+      'https://example.com/miss',
+    ]);
   });
 });
 
