@@ -16,6 +16,7 @@ import dev.christopherbell.configuration.security.browser.BrowserSessionAuthenti
 import dev.christopherbell.configuration.security.browser.BrowserSessionRepository;
 import dev.christopherbell.configuration.security.browser.InteractiveBrowserRequest;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import java.nio.charset.StandardCharsets;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -77,6 +78,18 @@ class AsyncDispatcherSecurityIntegrationTest {
   }
 
   @Test
+  @WithAnonymousUser
+  void includeDispatchIsPermittedStrictlyForErrorTarget() throws Exception {
+    assertTrue(passesAuthorization(DispatcherType.INCLUDE, "/error"));
+    assertThrows(AuthorizationDeniedException.class,
+        () -> passesAuthorization(DispatcherType.INCLUDE, "/api/test/protected"));
+    assertThrows(AuthorizationDeniedException.class,
+        () -> passesAuthorization(DispatcherType.INCLUDE, null));
+    assertThrows(AuthorizationDeniedException.class,
+        () -> passesAuthorization(DispatcherType.REQUEST, "/error"));
+  }
+
+  @Test
   void authenticatedStreamingRequestCompletesThroughAsyncRedispatch() throws Exception {
     var result = mockMvc.perform(get("/api/test/protected-stream")
             .with(org.springframework.security.test.web.servlet.request
@@ -94,9 +107,17 @@ class AsyncDispatcherSecurityIntegrationTest {
   }
 
   private boolean passesAuthorization(DispatcherType dispatcherType) throws Exception {
+    return passesAuthorization(dispatcherType, null);
+  }
+
+  private boolean passesAuthorization(DispatcherType dispatcherType, String includeRequestUri)
+      throws Exception {
     var request = new MockHttpServletRequest("GET", "/api/test/protected");
     request.setServletPath("/api/test/protected");
     request.setDispatcherType(dispatcherType);
+    if (includeRequestUri != null) {
+      request.setAttribute(RequestDispatcher.INCLUDE_REQUEST_URI, includeRequestUri);
+    }
     var continued = new AtomicBoolean();
     authorizationFilter().doFilter(
         request,

@@ -45,11 +45,6 @@
     line-height: 1.45;
 }
 
-.post-context-text {
-    font-size: 1.1rem;
-    line-height: 1.35;
-}
-
 .void-feed {
     display: grid;
     grid-template-columns: 32% minmax(0, 59.2%);
@@ -65,84 +60,10 @@
     letter-spacing: -0.032em;
 }
 
-.feed-rail:has(.void-rules) h1 {
-    font-size: 2.5rem;
-    margin-bottom: 1.5rem;
-}
-
 .feed-column {
     min-width: 0;
     overflow-wrap: anywhere;
     padding-top: 1.25rem;
-}
-
-.void-rules {
-    display: grid;
-    gap: 0.25rem;
-    max-width: 42rem;
-    margin: 0.9rem 0 0;
-    padding-left: 1.25rem;
-    color: var(--cb-ink-secondary);
-    font-size: 0.92rem;
-}
-
-.void-rules li::marker {
-    color: var(--cb-accent);
-    font-weight: 700;
-}
-
-.parent-context.card,
-.root-context.card {
-    background-color: var(--cb-surface-subtle); /* subtle gray */
-    border-color: var(--cb-border);     /* light border */
-    border-radius: .5rem;
-}
-
-.root-context.card {
-    border-left: 3px solid var(--cb-border-strong); /* lighter for root */
-}
-
-.parent-context.card {
-    border-left: 3px solid var(--cb-accent-border); /* accent for immediate parent */
-}
-
-.parent-context .card-body,
-.root-context .card-body {
-    padding: .5rem .75rem; /* tighter spacing */
-}
-
-.parent-context .small,
-.root-context .small {
-    line-height: 1.2;
-}
-
-.parent-context a.small,
-.root-context a.small {
-    color: var(--cb-ink-muted); /* muted link for context actions */
-}
-
-.parent-context.card { position: relative; }
-
-.root-context.card + .parent-context.card::before {
-    content: "";
-    position: absolute;
-    left: 0;            /* align with border-left */
-    top: -12px;         /* match adjusted gap */
-    width: 3px;         /* same as border-left width */
-    height: 12px;       /* fit entirely within the gap */
-    background-color: var(--cb-accent-border); /* same as parent-context border */
-    pointer-events: none;      /* avoid blocking clicks */
-}
-
-.root-context.card { margin-bottom: 0.75rem; }
-
-.post-item .post-link {
-    text-decoration: none;
-}
-
-.post-item:hover .post-link {
-    color: var(--cb-ink); /* dark body color */
-    text-decoration: none;
 }
 
 .post-item {
@@ -320,18 +241,6 @@
     background: var(--cb-accent);
 }
 
-.feed-sort-label {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    color: var(--cb-ink-muted);
-    font-size: 0.85rem;
-    font-weight: 800;
-    margin: 0;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-
 .feed-new-banner {
     position: sticky;
     top: 4.8rem;
@@ -471,17 +380,6 @@
     text-transform: uppercase;
 }
 
-.post-chip-kept-alive,
-.post-chip-expires {
-    background: var(--cb-danger-soft);
-    color: var(--cb-danger);
-}
-
-.post-chip-new {
-    background: var(--cb-success-soft);
-    color: var(--cb-success);
-}
-
 .post-menu-btn {
     width: 2rem;
     height: 2rem;
@@ -615,27 +513,6 @@
     display: grid;
     gap: 0.62rem;
     margin-top: 0.82rem;
-}
-
-.post-youtube-embeds {
-    display: grid;
-    gap: 0.72rem;
-    margin-top: 0.82rem;
-}
-
-.post-youtube-embed {
-    aspect-ratio: 16 / 9;
-    background: var(--cb-surface-subtle);
-    border: 1px solid var(--cb-border);
-    border-radius: 0.5rem;
-    overflow: hidden;
-}
-
-.post-youtube-embed iframe {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
 }
 
 .post-rich-embeds {
@@ -969,20 +846,8 @@
     padding: 1.4rem;
 }
 
-.void-shell-page .feed-sort-label .form-select {
-    background-color: var(--cb-surface);
-    border-color: var(--cb-border-strong);
-    color: var(--cb-ink);
-}
-
 .void-shell-page .post-item {
     border-left-color: var(--cb-border);
-    box-shadow: none;
-}
-
-.void-shell-page .post-item:hover,
-.void-shell-page .post-item:focus-within {
-    border-color: var(--cb-border-strong);
     box-shadow: none;
 }
 
@@ -1002,24 +867,10 @@
     color: var(--cb-accent-hover);
 }
 
-.void-shell-page .post-item:hover .post-link {
-    color: inherit;
-}
-
 .void-shell-page .post-author small,
 .void-shell-page .post-meta,
 .void-shell-page .inline-context .context-label {
     color: var(--cb-ink-muted);
-}
-
-.void-shell-page .post-chip {
-    background: var(--cb-accent-soft);
-    color: var(--cb-accent);
-}
-
-.void-shell-page .post-chip-new {
-    background: var(--cb-success-soft);
-    color: var(--cb-success);
 }
 
 .void-shell-page .post-menu-btn:hover,
@@ -1048,19 +899,6 @@
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
 }
 
-.void-shell-page .post-menu button {
-    color: var(--cb-ink);
-}
-
-.void-shell-page .post-menu button:hover,
-.void-shell-page .post-menu button:focus-visible {
-    background: var(--cb-surface-subtle);
-}
-
-.void-shell-page .post-text-wrap.is-collapsed::after {
-    background: linear-gradient(180deg, transparent, var(--cb-surface));
-}
-
 .void-shell-page .inline-context,
 .void-shell-page .reply-composer {
     background: var(--cb-surface-subtle);
@@ -1068,17 +906,8 @@
     color: var(--cb-ink);
 }
 
-.void-shell-page .inline-context p {
-    color: var(--cb-ink-secondary);
-}
-
 .void-shell-page .post-actions {
     border-color: var(--cb-border);
-}
-
-.void-shell-page .mention-link {
-    background: var(--cb-accent-soft);
-    color: var(--cb-accent);
 }
 
 .void-shell-page .mention-link:hover,
@@ -1093,18 +922,10 @@
     color: var(--cb-ink);
 }
 
-.void-shell-page .post-youtube-embed,
-.void-thread-page .post-youtube-embed,
 .void-shell-page .post-rich-embed,
 .void-thread-page .post-rich-embed {
     background: var(--cb-surface-subtle);
     border-color: var(--cb-border);
-}
-
-.void-shell-page .post-rich-card-github,
-.void-thread-page .post-rich-card-github {
-    background: var(--cb-surface-subtle);
-    color: var(--cb-ink);
 }
 
 .void-shell-page .post-rich-card-github:hover,
@@ -1594,12 +1415,6 @@
             align-items: flex-start;
             flex-wrap: nowrap;
             gap: 0.5rem;
-        }
-    .feed-sort-label {
-            width: 100%;
-        }
-    .feed-sort-label .form-select {
-            flex: 1;
         }
     .feed-list::before {
             display: none;
@@ -2322,4 +2137,127 @@
     .void-page .post-action {
         font-size: 0.875rem;
     }
+}
+
+/* Void-only reply, thread context, status pill, and motion rules relocated from main.css. */
+.replies {
+    border-left: 3px solid var(--cb-border);
+    margin-top: 0.9rem;
+    margin-left: 1rem;
+    padding-left: 1rem;
+}
+
+.inline-reply {
+    border-radius: 0.5rem;
+    background: var(--cb-surface-subtle);
+    border-color: var(--cb-border);
+    color: var(--cb-ink);
+    padding: 0.7rem;
+    margin-top: 0.55rem;
+}
+
+.inline-reply-meta {
+    color: var(--cb-ink-muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+    margin-bottom: 0.2rem;
+}
+
+.inline-reply-meta span {
+    color: var(--cb-ink-secondary);
+}
+
+.inline-reply-meta a {
+    color: var(--cb-accent);
+    font-weight: 900;
+    text-decoration: none;
+}
+
+.feed-list:has(.feed-empty-state)::before {
+    display: none;
+}
+
+.thread-status-pill {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    border-radius: 999px;
+    background: var(--cb-accent-soft);
+    color: var(--cb-accent);
+    font-size: 0.75rem;
+    font-weight: 900;
+    padding: 0.28rem 0.65rem;
+    text-transform: uppercase;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.thread-status-pill.is-live {
+    background: var(--cb-success-soft);
+    color: var(--cb-success);
+}
+
+.void-context-echo {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--cb-border);
+    color: inherit;
+    padding: 0.8rem 1rem;
+    text-decoration: none;
+}
+
+.void-context-echo:hover,
+.void-context-echo:focus-visible {
+    background: var(--cb-surface-subtle);
+    color: inherit;
+}
+
+.void-context-line {
+    justify-self: center;
+    width: 2px;
+    min-height: 3rem;
+    background: var(--cb-border);
+}
+
+.void-context-copy {
+    display: grid;
+    gap: 0.18rem;
+    min-width: 0;
+}
+
+.void-context-label,
+.void-context-handle {
+    color: var(--cb-ink-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.void-context-handle {
+    color: var(--cb-accent);
+    text-transform: none;
+}
+
+.void-context-text {
+    color: var(--cb-ink-secondary);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+@keyframes postInserted {
+    0% {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes likePulse {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.18); }
+    100% { transform: scale(1); }
 }
