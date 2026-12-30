@@ -141,6 +141,7 @@ export const API = {
       }
       return `/api/posts/2026-07-29/bookmarks?${params}`;
     },
+    linkPreview: '/api/posts/2026-07-29/link-preview',
     thread: (id) => `/api/posts/2025-09-14/${encodeURIComponent(id)}/thread`,
     byAccount: (accountId) => `/api/posts/2026-07-29/account/${encodeURIComponent(accountId)}`,
     stream: '/api/posts/2026-07-29/stream',

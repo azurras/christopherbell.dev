@@ -5,6 +5,11 @@ Owns link preview extraction and fetching for post text.
 ## What Lives Here
 
 - `PostLinkPreviewService` extracts distinct HTTP/HTTPS links from post text.
+- `PostLinkPreviewController` exposes authenticated `POST /api/posts/2026-07-29/link-preview`
+  for live Void composer previews, delegating to `PostLinkPreviewService.resolveForText`.
+- `PostLinkPreviewRequest` validates non-blank draft text up to 280 characters.
+- `PostLinkPreviewRateLimiter` enforces a bounded per-account fixed-window budget
+  (20 requests per 60 seconds, max 10,000 tracked accounts) and emits `Retry-After` on HTTP 429.
 - `PostLinkPreviewClient` defines the metadata fetch boundary.
 - `PostLinkPreviewDestinationPolicy` resolves each initial or redirect hop once,
   rejects the whole answer set when any address is non-public, and returns a
