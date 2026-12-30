@@ -19,8 +19,8 @@ Owns application-wide Spring and web infrastructure.
 - Browser tabs use `/images/icon.svg` with a color scheme that follows the browser.
   Keep its bell shape in sync with the navigation mask, the 16/32/48 px ICO fallback,
   both PNGs in the manifest, and the 180 px Apple touch icon.
-- Public static assets, including fingerprinted URLs and the pinned Bootstrap
-  WebJar, support both GET and HEAD. These reads skip account authentication;
+- Public static assets, including fingerprinted URLs, support both GET and HEAD.
+  These reads skip account authentication;
   private API namespaces and asset mutation methods remain protected.
 - `PublicMetadataController` serves `/robots.txt` and `/sitemap.xml` with
   explicit revalidation instead of the long-lived immutable browser-asset cache.

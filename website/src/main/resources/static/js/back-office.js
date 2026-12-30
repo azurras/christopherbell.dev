@@ -1323,9 +1323,31 @@ function wireEvents() {
   });
 
   drawerClose?.addEventListener('click', closeDrawer);
-  operationsTabButton?.addEventListener('shown.bs.tab', () => {
-    void refreshRuntimeTelemetry();
-  });
+  const tabButtons = [...document.querySelectorAll('#backOfficeTabs [role="tab"][data-tab-target]')];
+  const activateTab = (nextButton) => {
+    const targetSelector = nextButton.getAttribute('data-tab-target');
+    const targetPanel = targetSelector ? document.querySelector(targetSelector) : null;
+    if (!targetPanel) {
+      return;
+    }
+    for (const button of tabButtons) {
+      const isSelected = button === nextButton;
+      button.classList.toggle('active', isSelected);
+      button.setAttribute('aria-selected', String(isSelected));
+      const panelSelector = button.getAttribute('data-tab-target');
+      const panel = panelSelector ? document.querySelector(panelSelector) : null;
+      if (panel) {
+        panel.classList.toggle('active', isSelected);
+        panel.classList.toggle('show', isSelected);
+      }
+    }
+    if (nextButton === operationsTabButton) {
+      void refreshRuntimeTelemetry();
+    }
+  };
+  for (const button of tabButtons) {
+    button.addEventListener('click', () => activateTab(button));
+  }
 }
 
 async function gateBackOffice() {

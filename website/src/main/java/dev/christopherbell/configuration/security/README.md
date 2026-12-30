@@ -21,8 +21,7 @@ Owns Spring Security wiring and request authentication infrastructure.
   join; inactive or stale accounts delete and reject the session. Persistence failures fail
   closed at the filter without a separate account-repository fallback.
 - `StaticAssetRequestMatcher` bypasses credential handling only for the listed GET/HEAD favicon, CSS,
-  image, JavaScript, vendor, pinned Bootstrap WebJar, and release-versioned asset namespaces.
-- Exact Bootstrap 5.3.8 WebJar paths allow `GET` and `HEAD`. Mutations and other WebJar versions remain authenticated.
+  image, JavaScript, vendor, and release-versioned asset namespaces.
 
 ## Design Notes
 
