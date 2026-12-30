@@ -23,6 +23,7 @@ export const API = {
     party: '/api/survive/v1/party',
   },
   admin: {
+    telemetry: '/api/admin/telemetry/2026-07-29',
     activity: '/api/admin/activity/2026-05-09',
     activityPage: ({ page = 0, size = 25, action = '', targetType = '', actor = '',
       from = '', to = '' } = {}) => {

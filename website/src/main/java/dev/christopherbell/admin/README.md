@@ -6,6 +6,7 @@ Owns back-office administration views, database readiness probes, and cross-feat
 
 - Admin activity recording and reads live under `activity`.
 - Database connectivity and persistence identity readiness probes live under `health`.
+- Admin-only runtime telemetry (`AdminTelemetry`, `AdminTelemetryService`, `AdminTelemetryController` at `GET /api/admin/telemetry/2026-07-29`, `Cache-Control: no-store`) also lives under `health`. It aggregates JVM metrics, `cbell-lib` `CacheStatsSource` snapshots, storage headroom, and backend-neutral database probes.
 - Admin-facing DTOs under `model`.
 - Cross-feature moderation/admin summaries, such as reports and recent operational state.
 - Back Office work queues for reports and users.

@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -1778,6 +1779,84 @@ public class RestaurantServiceTest {
     restaurantService.getCachedTopLikedRestaurants(10);
     verify(dailyLunchPicksRepository, times(3)).findById(today);
     verify(restaurantVoteQueryRepository, times(3)).topLiked(10);
+  }
+
+  @Test
+  void reportsTodayAndTopLikedCacheStatsAcrossMissHitRolloverTtlAndInvalidation() throws Exception {
+    var baseTime = Instant.parse("2026-09-20T15:00:00Z");
+    var currentInstant = new AtomicReference<>(baseTime);
+    when(clock.instant()).thenAnswer(inv -> currentInstant.get());
+    when(permissionService.currentAccountIdOptional()).thenReturn(Optional.empty());
+    when(permissionService.currentAccountId()).thenReturn("user-a");
+
+    var r1 = RestaurantStub.getRestaurantStub("r1");
+    r1.setName("Alpha");
+    r1.getAddress().setCity("Austin");
+    r1.getAddress().setState("TX");
+    r1.getAddress().setCountry("US");
+    var today = LocalDate.ofInstant(baseTime, ZoneId.of("America/Chicago")).toString();
+    var tomorrow = LocalDate.ofInstant(baseTime.plus(Duration.ofDays(1)), ZoneId.of("America/Chicago")).toString();
+    when(dailyLunchPicksRepository.findById(today)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(today).pickDate(today).restaurantIds(List.of("r1")).build()));
+    when(dailyLunchPicksRepository.findById(tomorrow)).thenReturn(Optional.of(
+        DailyLunchPicks.builder().id(tomorrow).pickDate(tomorrow).restaurantIds(List.of("r1")).build()));
+    when(restaurantRepository.findAllById(List.of("r1"))).thenReturn(List.of(r1));
+    when(restaurantRepository.findAll()).thenReturn(List.of(r1));
+    when(restaurantRepository.findById("r1")).thenReturn(Optional.of(r1));
+    when(restaurantVoteQueryRepository.topLiked(10))
+        .thenReturn(List.of(new RestaurantVoteSummary("r1", 1, 0, 1)));
+    when(restaurantVoteRepository.findByRestaurantIdAndAccountId("r1", "user-a"))
+        .thenReturn(Optional.empty());
+    lenient().when(wflProperties.getRestaurantOfTheDay()).thenReturn(new WflProperties.RestaurantOfTheDay());
+    lenient().when(restaurantMapper.toRestaurantDetail(any(Restaurant.class)))
+        .thenAnswer(inv -> RestaurantStub.getRestaurantDetailStub(((Restaurant) inv.getArgument(0)).getId()));
+
+    // Initial state reports both caches empty.
+    var initial = restaurantService.cacheStats();
+    assertThat(initial).extracting("name").containsExactly("wflToday", "wflTopLiked");
+    assertEquals(0, restaurantService.getTodayPicksCacheStats().entries());
+    assertEquals(0, restaurantService.getTopLikedCacheStats().entries());
+
+    // Miss then hit for both caches.
+    restaurantService.getCachedTodaysLunchPicks();
+    restaurantService.getCachedTodaysLunchPicks();
+    restaurantService.getCachedTopLikedRestaurants(10);
+    restaurantService.getCachedTopLikedRestaurants(10);
+
+    var todayAfterHit = restaurantService.getTodayPicksCacheStats();
+    assertEquals(1, todayAfterHit.entries());
+    assertEquals(1L, todayAfterHit.hits());
+    assertEquals(1L, todayAfterHit.misses());
+    assertEquals(50.0, todayAfterHit.hitRatePercent());
+    assertEquals(baseTime, todayAfterHit.lastRefreshedAt());
+
+    var topLikedAfterHit = restaurantService.getTopLikedCacheStats();
+    assertEquals(1, topLikedAfterHit.entries());
+    assertEquals(1L, topLikedAfterHit.hits());
+    assertEquals(1L, topLikedAfterHit.misses());
+    assertEquals(50.0, topLikedAfterHit.hitRatePercent());
+    assertEquals(baseTime, topLikedAfterHit.lastRefreshedAt());
+
+    // TTL expiry on topLiked triggers a miss while today stays cached.
+    var afterTtl = baseTime.plus(Duration.ofSeconds(61));
+    currentInstant.set(afterTtl);
+    restaurantService.getCachedTopLikedRestaurants(10);
+    assertEquals(2L, restaurantService.getTopLikedCacheStats().misses());
+    assertEquals(afterTtl, restaurantService.getTopLikedCacheStats().lastRefreshedAt());
+
+    // Date rollover on today triggers a miss.
+    var nextDay = baseTime.plus(Duration.ofDays(1));
+    currentInstant.set(nextDay);
+    restaurantService.getCachedTodaysLunchPicks();
+    assertEquals(2L, restaurantService.getTodayPicksCacheStats().misses());
+    assertEquals(nextDay, restaurantService.getTodayPicksCacheStats().lastRefreshedAt());
+
+    // Mutation bumps generation and clears entries on both caches.
+    restaurantService.voteRestaurant("r1", new RestaurantVoteRequest("UP"));
+    assertEquals(0, restaurantService.getTodayPicksCacheStats().entries());
+    assertEquals(1L, restaurantService.getTodayPicksCacheStats().generation());
+    assertEquals(0, restaurantService.getTopLikedCacheStats().entries());
+    assertEquals(1L, restaurantService.getTopLikedCacheStats().generation());
   }
 
   private void stubCoordinateCandidates(List<Restaurant> restaurants) {

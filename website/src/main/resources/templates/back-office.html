@@ -157,6 +157,22 @@
               </div>
               <div class="tab-pane fade" id="panel-operations" role="tabpanel">
                 <div class="operations-grid" id="operationsPanel" aria-live="polite">
+                  <section class="operation-panel" aria-labelledby="runtimeTelemetryTitle">
+                    <div class="queue-panel-header">
+                      <div>
+                        <p class="home-kicker mb-1">Runtime</p>
+                        <h2 id="runtimeTelemetryTitle">Runtime Telemetry</h2>
+                      </div>
+                      <div class="telemetry-header-actions">
+                        <span id="runtimeTelemetryStatusPill" class="status-pill status-neutral">Idle</span>
+                        <button id="runtimeTelemetryRefreshBtn" type="button" class="btn btn-sm btn-outline-secondary" data-operation="runtime-telemetry-refresh">Refresh telemetry</button>
+                      </div>
+                    </div>
+                    <div id="runtimeTelemetrySummary" class="operation-result operation-neutral" aria-live="polite">
+                      Open Operations or click Refresh telemetry to load runtime metrics.
+                    </div>
+                  </section>
+
                   <section class="operation-panel" aria-labelledby="wflToolsTitle">
                     <div class="queue-panel-header">
                       <div>
