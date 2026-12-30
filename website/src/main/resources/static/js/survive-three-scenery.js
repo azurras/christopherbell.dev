@@ -6,6 +6,8 @@ import { resolveSurviveAssetBase } from './survive-world-materials.js';
 import { LANDMARKS } from './survive-world-model.js';
 
 const TAU = Math.PI * 2;
+export const EMBER_POOL_COUNT = 24;
+export const SMOKE_POOL_COUNT = 15;
 const clamp01 = value => Math.max(0, Math.min(1, value));
 const smoothstep = (edge0, edge1, x) => {
   const t = clamp01((x - edge0) / (edge1 - edge0));
@@ -156,6 +158,142 @@ function loadPaintedTextures(documentRoot, assetBase, ronfaureBase) {
   };
 }
 
+function makeSmokeTexture(documentRoot) {
+  if (!documentRoot?.createElement) return null;
+  const canvas = documentRoot.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(218, 214, 206, 0.55)');
+  grad.addColorStop(0.45, 'rgba(176, 178, 176, 0.28)');
+  grad.addColorStop(0.8, 'rgba(142, 148, 152, 0.08)');
+  grad.addColorStop(1, 'rgba(130, 136, 142, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildFireParticles(glowTex, smokeTex) {
+  const gateY = groundHeight(0, -18) + 2.68;
+  const emitters = [
+    { x: 4, y: 0.62, z: 0, spread: 0.42, rise: 3.1, scale: 1.0 },
+    { x: 4, y: 0.62, z: 0, spread: 0.48, rise: 3.5, scale: 1.1 },
+    { x: -3.25, y: gateY, z: -16.45, spread: 0.22, rise: 2.0, scale: 0.62 },
+    { x: 3.25, y: gateY, z: -16.45, spread: 0.22, rise: 2.0, scale: 0.62 },
+  ];
+
+  const emberPositions = new Float32Array(EMBER_POOL_COUNT * 3);
+  const emberSeeds = [];
+  for (let i = 0; i < EMBER_POOL_COUNT; i++) {
+    const emitter = emitters[i % emitters.length];
+    emberSeeds.push({
+      emitter,
+      phase: (i * 0.371) % 1,
+      speed: 0.34 + (i % 5) * 0.06,
+      angle: i * 2.39996,
+      drift: 0.16 + (i % 4) * 0.08,
+    });
+  }
+  const emberGeom = new THREE.BufferGeometry();
+  emberGeom.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+  const emberMat = new THREE.PointsMaterial({
+    map: glowTex ?? null,
+    color: 0xffb34f,
+    size: 0.21,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const embers = new THREE.Points(emberGeom, emberMat);
+  embers.userData.pickable = false;
+  embers.frustumCulled = false;
+
+  const smokeGroup = new THREE.Group();
+  smokeGroup.userData.pickable = false;
+  const smokeItems = [];
+  const smokeEmitters = [
+    { x: 4, y: 1.15, z: 0, spread: 0.45, rise: 4.4, baseScale: 1.35 },
+    { x: 4, y: 1.25, z: 0, spread: 0.52, rise: 4.8, baseScale: 1.55 },
+    { x: -3.25, y: gateY + 0.35, z: -16.45, spread: 0.26, rise: 2.7, baseScale: 0.82 },
+    { x: 3.25, y: gateY + 0.35, z: -16.45, spread: 0.26, rise: 2.7, baseScale: 0.82 },
+  ];
+  for (let i = 0; i < SMOKE_POOL_COUNT; i++) {
+    const emitter = smokeEmitters[i % smokeEmitters.length];
+    const spriteMat = new THREE.SpriteMaterial({
+      map: smokeTex ?? glowTex ?? null,
+      color: smokeTex ? 0xdad6ce : 0x9aa0a6,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.userData.pickable = false;
+    sprite.visible = false;
+    smokeGroup.add(sprite);
+    smokeItems.push({
+      sprite,
+      mat: spriteMat,
+      emitter,
+      phase: (i / SMOKE_POOL_COUNT),
+      speed: 0.14 + (i % 4) * 0.025,
+      angle: i * 1.97,
+    });
+  }
+
+  return {
+    embers,
+    emberGeom,
+    emberMat,
+    emberSeeds,
+    smokeGroup,
+    smokeItems,
+    update(seconds, animate, rainWeight) {
+      embers.visible = animate;
+      smokeGroup.visible = animate;
+      if (!animate) return;
+      const damp = 1 - clamp01(rainWeight) * 0.38;
+      emberMat.opacity = 0.88 * damp;
+      const ePos = emberGeom.attributes.position;
+      for (let i = 0; i < emberSeeds.length; i++) {
+        const s = emberSeeds[i];
+        const life = (seconds * s.speed + s.phase) % 1;
+        const swirl = s.angle + life * 4.2 + seconds * 0.85;
+        const rad = s.emitter.spread * (0.35 + life * 1.45);
+        ePos.setXYZ(
+          i,
+          s.emitter.x + Math.cos(swirl) * rad + Math.sin(seconds * 1.3 + s.angle) * s.drift * life,
+          s.emitter.y + life * s.emitter.rise,
+          s.emitter.z + Math.sin(swirl) * rad + Math.cos(seconds * 1.1 + s.angle) * s.drift * life,
+        );
+      }
+      ePos.needsUpdate = true;
+
+      for (let i = 0; i < smokeItems.length; i++) {
+        const item = smokeItems[i];
+        const life = (seconds * item.speed + item.phase) % 1;
+        const fade = Math.sin(life * Math.PI);
+        const swell = item.emitter.baseScale * (0.65 + life * 1.7);
+        item.sprite.visible = true;
+        item.sprite.position.set(
+          item.emitter.x + Math.sin(item.angle + life * 2.1) * item.emitter.spread + life * 0.72,
+          item.emitter.y + life * item.emitter.rise,
+          item.emitter.z + Math.cos(item.angle + life * 1.8) * item.emitter.spread - life * 0.35,
+        );
+        item.sprite.scale.set(swell, swell * 0.92, 1);
+        item.mat.opacity = fade * (0.32 + clamp01(rainWeight) * 0.14);
+      }
+    },
+  };
+}
+
 function buildSkyDome() {
   const uniforms = {
     uTopColor: { value: new THREE.Color(0x3b76bd) },
@@ -165,6 +303,7 @@ function buildSkyDome() {
     uCloudColor: { value: new THREE.Color(0xfdfbf4) },
     uStars: { value: 0.0 },
     uTime: { value: 0.0 },
+    uOvercast: { value: 0.0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -187,6 +326,7 @@ function buildSkyDome() {
       uniform vec3 uCloudColor;
       uniform float uStars;
       uniform float uTime;
+      uniform float uOvercast;
       varying vec3 vWorldDir;
       float hash21(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -209,16 +349,18 @@ function buildSkyDome() {
         float elev = clamp(dir.y, 0.0, 1.0);
         vec3 sky = mix(uHorizonColor, uTopColor, pow(elev, 0.54));
         float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
+        float sunVis = 1.0 - clamp(uOvercast * 0.78, 0.0, 0.85);
         float sunDisc = smoothstep(0.9965, 0.9988, sunCos);
         float sunHalo = pow(sunCos, 9.0) * 0.42 + pow(sunCos, 48.0) * 0.38;
-        sky += uSunColor * (sunDisc * 1.15 + sunHalo);
+        sky += uSunColor * (sunDisc * 1.15 + sunHalo) * sunVis;
         if (dir.y > 0.02) {
           vec2 cuv = dir.xz / (dir.y + 0.24) * 1.35 + vec2(uTime * 0.008, -uTime * 0.004);
           float c1 = fbm(cuv);
           float c2 = fbm(cuv * 1.7 + vec2(3.4, -1.8));
-          float cloud = smoothstep(0.46, 0.76, c1 * 0.72 + c2 * 0.28) * smoothstep(0.02, 0.22, dir.y);
-          vec3 cloudTint = mix(uHorizonColor * 0.92, uCloudColor, smoothstep(0.45, 0.78, c1));
-          sky = mix(sky, cloudTint, cloud * 0.78);
+          float cloudEdge = mix(0.46, 0.26, clamp(uOvercast, 0.0, 1.0));
+          float cloud = smoothstep(cloudEdge, 0.76, c1 * 0.72 + c2 * 0.28) * smoothstep(0.02, 0.22, dir.y);
+          vec3 cloudTint = mix(uHorizonColor * 0.92, uCloudColor, smoothstep(cloudEdge - 0.02, 0.78, c1));
+          sky = mix(sky, cloudTint, cloud * mix(0.78, 0.92, clamp(uOvercast, 0.0, 1.0)));
         }
         if (uStars > 0.01 && dir.y > 0.06) {
           vec2 starCell = floor(dir.xz / max(0.12, dir.y) * 95.0);
@@ -237,6 +379,7 @@ function buildSkyDome() {
 function buildWaterMaterial(isStream) {
   const uniforms = {
     uTime: { value: 0 },
+    uRain: { value: 0 },
     uDeepColor: { value: new THREE.Color(isStream ? 0x1e6060 : 0x1d526a) },
     uShallowColor: { value: new THREE.Color(isStream ? 0x5ea694 : 0x488899) },
     uSunColor: { value: new THREE.Color(0xfff4d4) },
@@ -263,6 +406,7 @@ function buildWaterMaterial(isStream) {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform float uRain;
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uSunColor;
@@ -284,6 +428,14 @@ function buildWaterMaterial(isStream) {
           f.y
         );
       }
+      float rainRings(vec2 p, float time) {
+        vec2 cell = floor(p * 1.15);
+        vec2 local = fract(p * 1.15) - 0.5;
+        float seed = hash21(cell);
+        float cycle = fract(time * 0.9 + seed);
+        float ringDist = abs(length(local) - cycle * 0.42);
+        return (1.0 - smoothstep(0.015, 0.055, ringDist)) * (1.0 - cycle);
+      }
       void main() {
         float dist = length(cameraPosition - vWorld);
         float detailFade = 1.0 - smoothstep(18.0, 95.0, dist);
@@ -291,7 +443,9 @@ function buildWaterMaterial(isStream) {
         float w1 = vnoise(p * 0.38 + vec2(uTime * 0.42, -uTime * 0.28));
         float w2 = vnoise(p * 0.85 + vec2(-uTime * 0.55, uTime * 0.36));
         float w3 = sin(p.x * 0.52 + p.y * 0.23 - uTime * 1.45) * 0.5 + 0.5;
-        float ripple = (w1 * 0.5 + w2 * 0.32 + w3 * 0.18);
+        float rainRipple = rainRings(p, uTime) * clamp(uRain, 0.0, 1.0) * detailFade;
+        float shimmer = ${isStream ? 'pow(max(0.0, sin(p.x * 2.4 - uTime * 3.1) * cos(p.y * 3.2 + uTime * 2.2)), 4.0) * 0.28 * detailFade' : '0.0'};
+        float ripple = (w1 * 0.5 + w2 * 0.32 + w3 * 0.18 + rainRipple * 0.45);
         vec3 water = mix(uDeepColor, uShallowColor, ${isStream ? '0.38 + 0.35 * ripple' : '0.24 + 0.32 * ripple * (0.4 + 0.6 * detailFade)'});
         vec3 viewDir = normalize(cameraPosition - vWorld);
         vec3 n = normalize(vec3((w1 - 0.5) * 0.22 * detailFade, 1.0, (w2 - 0.5) * 0.22 * detailFade));
@@ -299,9 +453,10 @@ function buildWaterMaterial(isStream) {
         float spec = pow(max(0.0, dot(n, halfVec)), 54.0) * (0.65 + 0.35 * detailFade);
         float fresnel = pow(1.0 - max(0.0, dot(n, viewDir)), 3.2);
         water = mix(water, uFogColor * 1.04, fresnel * 0.48);
-        water += uSunColor * spec;
+        water += uSunColor * (spec + shimmer * (1.0 - uRain * 0.5));
+        water += vec3(0.84, 0.92, 0.96) * rainRipple * 0.22;
         ${isStream
-          ? 'float alpha = 0.84;'
+          ? 'float edgeSoft = smoothstep(0.02, 0.18, vUv.y) * smoothstep(0.02, 0.18, 1.0 - vUv.y); float alpha = 0.84 * (0.55 + 0.45 * edgeSoft);'
           : `float shoreDist = abs(length(vWorld.xz) - 72.5);
              float foam = (1.0 - smoothstep(0.08, 1.85, shoreDist)) * (0.48 + 0.38 * w2);
              water = mix(water, vec3(0.88, 0.93, 0.92), foam * 0.76);
@@ -433,6 +588,8 @@ export function createThreeScenery(documentRoot) {
   const assetBase = resolveSurviveAssetBase(documentRoot);
   const ronfaureBase = `${assetBase}/ronfaure`;
   const textures = loadPaintedTextures(documentRoot, assetBase, ronfaureBase);
+  const smokeTex = makeSmokeTexture(documentRoot);
+  if (smokeTex) textures.disposables.push(smokeTex);
   const loadedGeometries = [];
   let disposed = false;
 
@@ -816,6 +973,8 @@ export function createThreeScenery(documentRoot) {
     flameCore.userData.pickable = false;
     group.add(flameCore);
   }
+  const fireParticles = buildFireParticles(textures.glow, smokeTex);
+  group.add(fireParticles.embers, fireParticles.smokeGroup);
 
   const wbY = groundHeight(-5, 3);
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), woodMat);
@@ -1218,6 +1377,15 @@ export function createThreeScenery(documentRoot) {
     });
   }
 
+  const wetRoughnessTargets = [
+    { mat: terrainMat, dry: 0.92, delta: 0.24 },
+    { mat: stoneMat, dry: 0.88, delta: 0.34 },
+    { mat: mossStoneMat, dry: 0.92, delta: 0.30 },
+    { mat: cliffRockMat, dry: 0.92, delta: 0.32 },
+    { mat: woodMat, dry: 0.86, delta: 0.30 },
+    { mat: roofMat, dry: 0.82, delta: 0.28 },
+  ];
+
   return {
     group,
     occluders,
@@ -1225,10 +1393,17 @@ export function createThreeScenery(documentRoot) {
     skyUniforms: sky.uniforms,
     oceanUniforms: oceanMat.uniforms,
     streamUniforms: streamMat.uniforms,
+    emberPool: { count: EMBER_POOL_COUNT, object: fireParticles.embers },
+    smokePool: { count: SMOKE_POOL_COUNT, object: fireParticles.smokeGroup },
     glowTexture: textures.glow,
-    update(timeSeconds, preset, animate) {
+    update(timeSeconds, preset, animate, weatherState = null) {
       const t = animate ? timeSeconds : 0;
+      const rainWeight = clamp01(weatherState?.weights?.rain ?? 0);
+      const overcast = clamp01(weatherState?.overcast ?? 0);
+      const wetSheen = clamp01(weatherState?.wetSheen ?? 0);
+
       sky.uniforms.uTime.value = t;
+      sky.uniforms.uOvercast.value = overcast;
       sky.uniforms.uTopColor.value.setHex(preset.skyTop);
       sky.uniforms.uHorizonColor.value.setHex(preset.skyHorizon);
       sky.uniforms.uSunColor.value.setHex(preset.sunColor);
@@ -1238,16 +1413,24 @@ export function createThreeScenery(documentRoot) {
 
       grassUniforms.uTime.value = t;
       oceanMat.uniforms.uTime.value = t;
+      oceanMat.uniforms.uRain.value = rainWeight;
       oceanMat.uniforms.uSunColor.value.setHex(preset.sunColor);
       oceanMat.uniforms.uSunDir.value.set(...preset.sunDir).normalize();
       oceanMat.uniforms.uFogColor.value.setHex(preset.fogColor);
       oceanMat.uniforms.uFogDensity.value = preset.fogDensity;
 
       streamMat.uniforms.uTime.value = t;
+      streamMat.uniforms.uRain.value = rainWeight;
       streamMat.uniforms.uSunColor.value.setHex(preset.sunColor);
       streamMat.uniforms.uSunDir.value.set(...preset.sunDir).normalize();
       streamMat.uniforms.uFogColor.value.setHex(preset.fogColor);
       streamMat.uniforms.uFogDensity.value = preset.fogDensity;
+
+      for (const target of wetRoughnessTargets) {
+        target.mat.roughness = target.dry - wetSheen * target.delta;
+      }
+
+      fireParticles.update(timeSeconds, animate, rainWeight);
 
       waystation.windowMat.emissiveIntensity = preset.lanternIntensity > 0 ? 1.55 : 0.25;
       waystation.lanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.2 : 0.4;

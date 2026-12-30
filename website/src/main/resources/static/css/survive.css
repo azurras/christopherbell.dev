@@ -118,7 +118,15 @@ body.survive-page {
 .survive-join input { border: 1px solid #52664c; border-radius: 9px; color: #eef4e8; background: #0f1712; padding: 13px; min-width: 0; max-width: 100%; }
 .survive-page .survive-primary { background: #d4a075; color: #1b211a; border-color: #d4a075; font-weight: 700; }
 .survive-enemy { display: flex; justify-content: space-between; padding: 16px; margin-bottom: 24px; border: 1px solid #9d6156; border-radius: 8px; color: #f1b29f; }
-.survive-clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; padding: .35rem .5rem; border: 2px ridge #c4c9d6; border-radius: .35rem; color: #f2f3ff; background: linear-gradient(150deg, #27396a, #111936 72%); font-size: .79rem; font-variant-numeric: tabular-nums; }
+.survive-clock { display: flex; flex-wrap: nowrap; align-items: center; gap: .42rem; padding: .35rem .55rem; border: 2px ridge #c4c9d6; border-radius: .35rem; color: #f2f3ff; background: linear-gradient(150deg, #27396a, #111936 72%); font-size: .79rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.survive-weather { display: inline-flex; align-items: center; gap: .25rem; padding: .08rem .38rem; border: 1px solid #8ea4c9; border-radius: .25rem; background: rgba(16, 26, 56, .62); color: #ffe8a6; font-size: .7rem; font-weight: 700; letter-spacing: .02em; line-height: 1.25; }
+.survive-weather[data-weather="MIST"] { border-color: #9bb4c8; color: #dbe9f2; background: rgba(42, 58, 76, .68); }
+.survive-weather[data-weather="RAIN"] { border-color: #79b8e6; color: #bce6ff; background: rgba(24, 48, 86, .74); }
+.survive-weather-icon { width: .86rem; height: .86rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.survive-weather-icon .is-mist-glyph, .survive-weather-icon .is-rain-glyph { display: none; }
+.survive-weather[data-weather="MIST"] .is-clear-glyph, .survive-weather[data-weather="RAIN"] .is-clear-glyph { display: none; }
+.survive-weather[data-weather="MIST"] .is-mist-glyph { display: inline; }
+.survive-weather[data-weather="RAIN"] .is-rain-glyph { display: inline; }
 .survive-world[data-active] .survive-clock { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none; }
 .survive-world:not([data-active]) .survive-clock { margin: .6rem; }
 .survive-island-map { display: block; width: calc(100% - 1.2rem); height: auto; max-height: min(37vh, 18rem); border: 1px solid #8496a5; border-radius: .25rem; }
@@ -494,8 +502,9 @@ body.survive-page {
 @media (min-width: 1050px) { .survive-page .survive-main { max-width: 1500px; } }
 @media (max-width: 600px) { #surviveWorldCanvas { height: 400px; } }
 @media (max-width: 600px) {
-  .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; }
+  .survive-world[data-active] .survive-clock { top: 3.35rem; left: auto; right: .6rem; transform: none; max-width: calc(100% - 8.8rem); font-size: .7rem; gap: .28rem; padding: .28rem .42rem; }
   .survive-clock .survive-badge { display: none; }
+  .survive-weather { font-size: .64rem; padding: .06rem .28rem; }
   .survive-minimap-body { width: 4.4rem; height: 4.4rem; }
   .survive-world-combat { top: 9.8rem; left: 50%; transform: translateX(-50%); width: min(300px, calc(100% - 1.2rem)); }
   .survive-world[data-active] .survive-game-log { width: calc(100% - 1.2rem); bottom: .6rem; }
