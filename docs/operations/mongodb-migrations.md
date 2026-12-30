@@ -82,25 +82,15 @@ startup. Correct the underlying failure first. Confirm no deployment is active
 and that the lease is absent or expired. If the operation was not safely
 idempotent, restore the pre-deployment backup instead of editing migration state.
 
-### Exact domain collection consolidation
+### Exact domain collection consolidation (historical Windows cutover)
 
-The 52 allowlisted domain kinds consolidate into exactly 14 physical
-collections. Start with the read-only metadata and checksum preview:
-
-```powershell
-.\prod.cmd mongo-consolidation-preview
-```
-
-The preview never creates a backup, stops a service, starts a process, mutates
-MongoDB, or prints document values. Stop if it is incomplete, reports an
-unexpected kind/collection, or does not use manifest digest
+The 52 allowlisted domain kinds are already consolidated into 14 physical
+collections with manifest digest
 `576fa007a848780ff8f1e21e4a492f3758ad92ed72d829a75819bdfaf41a9b24`.
-
-Run the mutating command only in an approved maintenance window:
-
-```powershell
-.\prod.cmd mongo-consolidate -ConfirmDomainCollectionCutover
-```
+Current Linux production deployments run through `ops/production/linux/release.sh`
+(see [Linux production runbook](linux-production.md)). The retired Windows
+cutover scripts have been removed; this section documents the
+state-machine invariants enforced by the live Java startup gates.
 
 The confirmation is exact; `deploy` and `auto-deploy` cannot supply it. One
 fixed `locks\deploy.lock` is held while the legacy writer is stopped with SCM
@@ -138,13 +128,8 @@ with zero cleanup or restore effects. A protected one-shot reconciliation
 authorization is written before the terminal commit and consumed after exact
 finalization; completed terminal rollback cannot be replayed arbitrarily.
 
-Use the guarded rollback command, never generic release rollback, for this
-schema boundary:
-
-```powershell
-.\prod.cmd mongo-consolidation-rollback -WhatIf
-.\prod.cmd mongo-consolidation-rollback -ConfirmDomainCollectionRollback
-```
+In the retired Windows cutover tooling, a guarded rollback command enforced
+this schema boundary before removing the scripts.
 
 After a successful rollback, `mongo-consolidation-preview` and a newly confirmed
 `mongo-consolidate` are available only while the terminal protected state, v2
@@ -205,7 +190,7 @@ protected bundle manifest before importing any guard code. If the domain marker
 is absent, the guard starts only a legacy domain-schema release. The retained
 Music v1 compatibility path still requires its migration-014 probe. Active or unknown migration state,
 malformed marker data, a mismatched release, and an expired or replayed authorization all block the
-writer. Manual `prod.cmd restart` remains blocked while reconciliation is required; guarded boot,
+writer. Manual restarts remained blocked while reconciliation was required; guarded boot,
 service recovery, and sensor restarts may restart only the exact marker-owned legacy release.
 
 Keep the service stopped if any gate, replacement, or readback check fails. Preserve the reported

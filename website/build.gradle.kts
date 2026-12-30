@@ -244,49 +244,17 @@ tasks.register<Exec>("jsTest") {
     }
 }
 
-val sharedFolderWorkerPesterFiles = rootProject.files(
-    "ops/production/windows/tests/Production.SharedFolderWorker.Tests.ps1")
-val sharedFolderOperationsPesterFiles = rootProject.files(
-    "ops/production/windows/tests/Production.Install.Tests.ps1",
-    "ops/production/windows/tests/Production.Operations.Tests.ps1")
-val sharedFolderPesterInputs = rootProject.files(
-    "ops/production/windows/modules",
-    "ops/production/windows/service",
-    "ops/production/windows/config")
 val automationPesterFiles = rootProject.files(
-    "ops/production/windows/tests/Production.AutoDeploy.Tests.ps1",
-    "ops/production/windows/tests/Production.OpsRequests.Tests.ps1",
     "ops/local/tests",
     ".github/scripts/tests")
 val automationPesterInputs = rootProject.files(
-    "ops/production/windows/modules",
     "ops/local",
-    "ops/requests",
     ".github/scripts")
 val requiredPesterVersion = "5.9.0"
-val pesterReportDirectory = layout.buildDirectory.dir("test-results/shared-folder-pester")
+val pesterReportDirectory = layout.buildDirectory.dir("test-results/automation-pester")
 val pwshExecutable = providers.environmentVariable("PWSH_EXE")
     .orElse("C:\\Program Files\\PowerShell\\7\\pwsh.exe")
-val windowsPowerShellExecutable = providers.environmentVariable("WINDOWS_POWERSHELL_EXE")
-    .orElse("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
 val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-val productionDeploymentGradleHome = "c:\\programdata\\christopherbell.dev\\gradle-home"
-
-fun isProductionDeploymentBuild(
-    marker: String?,
-    isWindows: Boolean,
-    gradleHome: String): Boolean {
-    if (marker != null && marker != "1") {
-        throw GradleException("CHRISTOPHERBELL_PRODUCTION_DEPLOYMENT must be exactly 1 when set.")
-    }
-    val normalizedGradleHome = gradleHome.replace('/', '\\').trimEnd('\\').lowercase()
-    return isWindows && normalizedGradleHome == productionDeploymentGradleHome
-}
-
-val productionDeploymentBuild = isProductionDeploymentBuild(
-    providers.environmentVariable("CHRISTOPHERBELL_PRODUCTION_DEPLOYMENT").orNull,
-    isWindowsHost,
-    gradle.gradleUserHomeDir.path)
 
 fun quotedPowerShellPath(path: String): String = "'${path.replace("'", "''")}'"
 
@@ -297,7 +265,7 @@ fun pesterPaths(files: FileCollection): String = files.files
 fun requireWindowsExecutable(executable: String, label: String): String {
     if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
         throw GradleException(
-            "Shared-folder Pester verification requires Windows; run it on the production-compatible Windows host.")
+            "Automation Pester verification requires Windows; run it on a Windows host with PowerShell 7.")
     }
     val candidate = file(executable)
     if (!candidate.isFile) {
@@ -306,35 +274,14 @@ fun requireWindowsExecutable(executable: String, label: String): String {
     return candidate.absolutePath
 }
 
-/** The PowerShell a Pester task runs under, and the preamble that proves and prepares it. */
-enum class PesterHost(val label: String, val preamble: String) {
-    POWERSHELL_7("PowerShell 7", """
-        ${'$'}ErrorActionPreference = 'Stop'
-        if (${'$'}PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 or newer is required.' }
-    """.trimIndent()),
-    // Windows PowerShell 5.1 gets a module path that also finds the PowerShell 7 user modules.
-    WINDOWS_POWERSHELL_51("Windows PowerShell 5.1", """
-        ${'$'}ErrorActionPreference = 'Stop'
-        if (${'$'}PSVersionTable.PSVersion.Major -ne 5 -or
-            ${'$'}PSVersionTable.PSVersion.Minor -lt 1) {
-            throw 'Windows PowerShell 5.1 is required.'
-        }
-        ${'$'}documents = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyDocuments)
-        ${'$'}coreModules = Join-Path ${'$'}documents 'PowerShell\Modules'
-        ${'$'}windowsUserModules = Join-Path ${'$'}documents 'WindowsPowerShell\Modules'
-        ${'$'}programModules = Join-Path ${'$'}env:ProgramFiles 'WindowsPowerShell\Modules'
-        ${'$'}builtInModules = Join-Path ${'$'}env:WINDIR 'System32\WindowsPowerShell\v1.0\Modules'
-        ${'$'}env:PSModulePath = @(
-            ${'$'}coreModules,
-            ${'$'}windowsUserModules,
-            ${'$'}programModules,
-            ${'$'}builtInModules) -join ';'
-    """.trimIndent())
-}
+val powerShell7Preamble = """
+    ${'$'}ErrorActionPreference = 'Stop'
+    if (${'$'}PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 or newer is required.' }
+""".trimIndent()
 
 /** The PowerShell command that loads the pinned Pester and runs testFiles into an NUnit report. */
-fun pesterScript(host: PesterHost, testFiles: FileCollection, reportFile: File): String =
-    host.preamble + "\n" + """
+fun pesterScript(testFiles: FileCollection, reportFile: File): String =
+    powerShell7Preamble + "\n" + """
         try {
             Import-Module Pester -RequiredVersion $requiredPesterVersion -ErrorAction Stop
         } catch {
@@ -353,90 +300,26 @@ fun pesterScript(host: PesterHost, testFiles: FileCollection, reportFile: File):
         Invoke-Pester -Configuration ${'$'}configuration
     """.trimIndent()
 
-fun registerPesterTask(
-    name: String,
-    summary: String,
-    host: PesterHost,
-    testFiles: FileCollection,
-    inputFiles: FileCollection,
-    reportName: String
-) = tasks.register<Exec>(name) {
+val automationPester = tasks.register<Exec>("automationPester") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = summary
+    description = "Runs local candidate and CI script Pester coverage under PowerShell 7."
     workingDir = rootProject.projectDir
-    inputs.files(testFiles, inputFiles)
-    val report = pesterReportDirectory.map { it.file(reportName) }
+    inputs.files(automationPesterFiles, automationPesterInputs)
+    val report = pesterReportDirectory.map { it.file("automation-pwsh7.xml") }
     outputs.file(report)
     outputs.upToDateWhen { false }
 
     doFirst {
-        val executableSetting = when (host) {
-            PesterHost.POWERSHELL_7 -> pwshExecutable
-            PesterHost.WINDOWS_POWERSHELL_51 -> windowsPowerShellExecutable
-        }
-        val executable = requireWindowsExecutable(executableSetting.get(), host.label)
+        val executable = requireWindowsExecutable(pwshExecutable.get(), "PowerShell 7")
         val reportFile = report.get().asFile
         reportFile.parentFile.mkdirs()
-        commandLine(executable, "-NoLogo", "-NoProfile", "-Command", pesterScript(host, testFiles, reportFile))
+        commandLine(executable, "-NoLogo", "-NoProfile", "-Command", pesterScript(automationPesterFiles, reportFile))
     }
-}
-
-val sharedFolderWorkerPester = registerPesterTask(
-    "sharedFolderWorkerPester",
-    "Runs shared-folder media-worker Pester coverage under PowerShell 7.",
-    PesterHost.POWERSHELL_7, sharedFolderWorkerPesterFiles, sharedFolderPesterInputs, "worker-pwsh7.xml")
-val sharedFolderOperationsPwshPester = registerPesterTask(
-    "sharedFolderOperationsPwshPester",
-    "Runs shared-folder installer and operations Pester coverage under PowerShell 7.",
-    PesterHost.POWERSHELL_7, sharedFolderOperationsPesterFiles, sharedFolderPesterInputs, "operations-pwsh7.xml")
-val automationPester = registerPesterTask(
-    "automationPester",
-    "Runs automatic-deployment, local candidate and CI script Pester coverage under PowerShell 7.",
-    PesterHost.POWERSHELL_7, automationPesterFiles, automationPesterInputs, "automation-pwsh7.xml")
-val sharedFolderOperationsWindowsPowerShellPester = registerPesterTask(
-    "sharedFolderOperationsWindowsPowerShellPester",
-    "Runs installer and operations compatibility coverage under Windows PowerShell 5.1.",
-    PesterHost.WINDOWS_POWERSHELL_51, sharedFolderOperationsPesterFiles, sharedFolderPesterInputs,
-    "operations-powershell51.xml")
-
-val windowsPesterVerification = listOf(
-    sharedFolderWorkerPester,
-    sharedFolderOperationsPwshPester,
-    sharedFolderOperationsWindowsPowerShellPester)
-
-tasks.register("sharedFolderVerification") {
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = "Runs shared-folder Java, browser, worker, and operations regression coverage."
-    dependsOn(tasks.named("test"), tasks.named("jsTest"))
-    dependsOn(windowsPesterVerification)
 }
 
 tasks.named("check") {
     dependsOn("jsTest")
-    if (isWindowsHost && !productionDeploymentBuild) {
-        dependsOn(windowsPesterVerification)
+    if (isWindowsHost) {
         dependsOn(automationPester)
     }
 }
-
-val verifyProductionDeploymentBuildContext = tasks.register("verifyProductionDeploymentBuildContext") {
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    description = "Verifies that only the protected Windows deployment context can omit Pester."
-    doLast {
-        val productionHome = "C:\\ProgramData\\christopherbell.dev\\gradle-home"
-        check(isProductionDeploymentBuild(null, true, productionHome))
-        check(isProductionDeploymentBuild("1", true, "$productionHome\\"))
-        check(!isProductionDeploymentBuild(null, false, productionHome))
-        check(!isProductionDeploymentBuild(null, true, "C:\\Gradle"))
-        check(!isProductionDeploymentBuild("1", false, productionHome))
-        check(!isProductionDeploymentBuild("1", true, "C:\\Gradle"))
-        check(!isProductionDeploymentBuild(
-            "1", true, "A:\\scratch\\christopherbell.dev\\gradle-home"))
-        val invalidMarker = runCatching {
-            isProductionDeploymentBuild("true", true, productionHome)
-        }.exceptionOrNull()
-        check(invalidMarker is GradleException)
-    }
-}
-
-tasks.named("check") { dependsOn(verifyProductionDeploymentBuildContext) }
