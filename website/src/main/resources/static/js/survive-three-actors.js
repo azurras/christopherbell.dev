@@ -5,10 +5,23 @@ import { actionPose, combatStance, hitRecoil } from './survive-action-pose.js';
 import { groundHeight } from './survive-world-art.js';
 import { resolveSurviveAssetBase } from './survive-world-materials.js';
 import { enemyFacing, fishingFloat, fishingHeading } from './survive-world-model.js';
+import { createWeaponFactory } from './survive-weapons.js';
+import { createCombatVfx } from './survive-combat-vfx.js';
+import { createAmbientLife } from './survive-ambient-life.js';
 
 const RAIDER_TINT = 0xd67e70;
 const KEEPER_TINT = 0xf4eed0;
 export const HIT_SPARK_POOL_COUNT = 28;
+export const ACTOR_FRESNEL_CACHE_KEY = 'ffxi-actor-fresnel-rim-v1';
+
+const RIM_EXCLUDED_MATERIALS = new Set(['mat_eye', 'mat_amber_eye', 'mat_timber', 'mat_bark', 'mat_sail']);
+const RIM_PRESETS = Object.freeze({
+  DAY: Object.freeze({ color: 0xfff1cf, strength: 0.26 }),
+  DUSK: Object.freeze({ color: 0xffbe82, strength: 0.42 }),
+  NIGHT: Object.freeze({ color: 0x9bc0ff, strength: 0.48 }),
+});
+const CONTACT_SHADOW_OPACITY = Object.freeze({ DAY: 0.42, DUSK: 0.34, NIGHT: 0.24 });
+const CONTACT_SHADOW_OFFSET_Y = 0.03;
 
 /** Return FFXI target chevron hex color for lock/combat state. */
 export function targetChevronColorHex({ locked = false, engaged = false } = {}) {
@@ -17,48 +30,116 @@ export function targetChevronColorHex({ locked = false, engaged = false } = {}) 
   return 0xffd86a;
 }
 
-function buildWeaponMesh(weaponKind) {
-  const group = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x725032, roughness: 0.84 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc8d2da, roughness: 0.30, metalness: 0.74 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd6b058, roughness: 0.40, metalness: 0.68 });
-  if (weaponKind === 'CLUB') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.036, 0.88, 8), wood);
-    shaft.position.y = 0.36;
-    shaft.castShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.066, 0.12, 8), steel);
-    band.position.y = 0.68;
-    group.add(shaft, band);
-  } else if (weaponKind === 'STONE_AXE' || weaponKind === 'AXE') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.98, 7), wood);
-    shaft.position.y = 0.38;
-    shaft.castShadow = true;
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), gold);
-    pommel.position.y = -0.12;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.055), steel);
-    blade.position.set(0.13, 0.74, 0);
-    blade.castShadow = true;
-    group.add(shaft, pommel, blade);
-  } else if (weaponKind === 'SPEAR') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1.88, 7), wood);
-    shaft.position.y = 0.62;
-    shaft.castShadow = true;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.09, 6), gold);
-    collar.position.y = 1.52;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 4), steel);
-    tip.position.y = 1.72;
-    tip.castShadow = true;
-    group.add(shaft, collar, tip);
-  } else {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.24, 6), wood);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.055), gold);
-    guard.position.y = 0.12;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.86, 0.025), steel);
-    blade.position.y = 0.56;
-    blade.castShadow = true;
-    group.add(grip, guard, blade);
+function createContactShadowResources() {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4);
+  const half = (size - 1) * 0.5;
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const dx = (col - half) / half;
+      const dy = (row - half) / half;
+      const dist = Math.hypot(dx, dy);
+      const normalized = Math.max(0, Math.min(1, 1 - dist));
+      const alpha = normalized * normalized * (3 - 2 * normalized);
+      const offset = (row * size + col) * 4;
+      pixels[offset] = 10;
+      pixels[offset + 1] = 14;
+      pixels[offset + 2] = 8;
+      pixels[offset + 3] = Math.round(alpha * 255);
+    }
   }
-  return group;
+  const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+
+  const geometry = new THREE.CircleGeometry(1, 20);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    color: 0xffffff,
+    transparent: true,
+    opacity: CONTACT_SHADOW_OPACITY.DAY,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  const group = new THREE.Group();
+  group.userData.pickable = false;
+  const discs = new Map();
+
+  return {
+    group,
+    discs,
+    geometry,
+    material,
+    texture,
+    hideAll() {
+      for (const disc of discs.values()) disc.visible = false;
+    },
+    placeFor(key, x, z, radius) {
+      let disc = discs.get(key);
+      if (!disc) {
+        disc = new THREE.Mesh(geometry, material);
+        disc.userData.pickable = false;
+        disc.renderOrder = 1;
+        group.add(disc);
+        discs.set(key, disc);
+      }
+      disc.position.set(x, groundHeight(x, z) + CONTACT_SHADOW_OFFSET_Y, z);
+      disc.rotation.set(0, 0, 0);
+      disc.scale.setScalar(radius);
+      disc.visible = true;
+      return disc;
+    },
+    setPhaseLighting(phase, rainStrength) {
+      const baseOpacity = CONTACT_SHADOW_OPACITY[phase] ?? CONTACT_SHADOW_OPACITY.DAY;
+      const wetFactor = 1 - Math.max(0, Math.min(1, rainStrength)) * 0.3;
+      material.opacity = baseOpacity * wetFactor;
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      texture.dispose();
+      discs.clear();
+    },
+  };
+}
+
+function contactShadowRadiusFor(kind, animalKind, scale = 1) {
+  if (kind === 'adventurer') return 0.72 * scale;
+  if (animalKind === 'BEAR') return 1.12 * scale;
+  if (animalKind === 'WOLF') return 0.85 * scale;
+  return 0.78 * scale;
+}
+
+function applyActorFresnelRim(material, rimUniforms) {
+  material.customProgramCacheKey = () => ACTOR_FRESNEL_CACHE_KEY;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uRimColor = rimUniforms.uRimColor;
+    shader.uniforms.uRimStrength = rimUniforms.uRimStrength;
+    shader.uniforms.uRimPower = rimUniforms.uRimPower;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uRimColor;
+uniform float uRimStrength;
+uniform float uRimPower;`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+float ffxiRimNdotV = clamp(abs(dot(normalize(geometryNormal), normalize(geometryViewDir))), 0.0, 1.0);
+float ffxiRimFactor = pow(1.0 - ffxiRimNdotV, uRimPower) * uRimStrength;
+totalEmissiveRadiance += uRimColor * ffxiRimFactor;`,
+      );
+  };
+  return material;
 }
 
 function buildFallbackHumanoid(tintHex, isKeeper = false) {
@@ -272,7 +353,18 @@ function buildAmbientMotes(glowTex) {
 function createSharedActorMaterials(documentRoot, ronfaureBase) {
   const textures = [];
   const materials = [];
-  const trackMat = mat => { materials.push(mat); return mat; };
+  const materialSet = new Set();
+  const rimUniforms = {
+    uRimColor: { value: new THREE.Color(RIM_PRESETS.DAY.color) },
+    uRimStrength: { value: RIM_PRESETS.DAY.strength },
+    uRimPower: { value: 2.8 },
+  };
+  const trackMat = (mat, applyRim = false) => {
+    if (applyRim) applyActorFresnelRim(mat, rimUniforms);
+    materials.push(mat);
+    materialSet.add(mat);
+    return mat;
+  };
   const loader = documentRoot?.defaultView ? new THREE.TextureLoader() : null;
   const loadTex = (url, srgb = true, clamp = false) => {
     if (!loader) return null;
@@ -355,31 +447,47 @@ function createSharedActorMaterials(documentRoot, ronfaureBase) {
     mat_sail: trackMat(new THREE.MeshStandardMaterial({ color: 0xe8dec6, roughness: 0.9, side: THREE.DoubleSide })),
   };
 
+  for (const [name, mat] of Object.entries(base)) {
+    if (!RIM_EXCLUDED_MATERIALS.has(name)) {
+      applyActorFresnelRim(mat, rimUniforms);
+    }
+  }
+
   // Role-specific tunic/armor accent overrides (shared per role so cloning never leaks materials)
   const roleOverrides = {
     ally: {
-      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6648, roughness: 0.84, emissive: 0x0a160c, emissiveIntensity: 0.2 })),
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6648, roughness: 0.84, emissive: 0x0a160c, emissiveIntensity: 0.2 }), true),
     },
     keeper: {
       mat_tunic: base.mat_keeper,
       mat_armor: trackMat(new THREE.MeshStandardMaterial({
         color: 0x9aa88c, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.62, metalness: 0.25,
-      })),
+      }), true),
     },
     raider: {
-      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x6e201c, roughness: 0.86, emissive: 0x180606, emissiveIntensity: 0.2 })),
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x6e201c, roughness: 0.86, emissive: 0x180606, emissiveIntensity: 0.2 }), true),
       mat_armor: trackMat(new THREE.MeshStandardMaterial({
         color: 0x6c6668, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.48, metalness: 0.68,
-      })),
+      }), true),
     },
   };
 
   return {
     base,
     roleOverrides,
+    rimUniforms,
+    updateRimForPhase(phase) {
+      const preset = RIM_PRESETS[phase] ?? RIM_PRESETS.DAY;
+      rimUniforms.uRimColor.value.setHex(preset.color);
+      rimUniforms.uRimStrength.value = preset.strength;
+    },
+    ownsMaterial(mat) {
+      return materialSet.has(mat);
+    },
     dispose() {
       materials.forEach(m => m.dispose());
       textures.forEach(t => t.dispose());
+      materialSet.clear();
     },
   };
 }
@@ -533,11 +641,16 @@ export function createThreeActors(documentRoot, glowTex) {
   const structureGroup = new THREE.Group();
   group.add(structureGroup);
 
+  const weaponFactory = createWeaponFactory();
+  const contactShadows = createContactShadowResources();
+  const combatVfx = createCombatVfx();
+  const ambientLife = createAmbientLife();
+
   const chevron = buildTargetChevron(glowTex);
   const ring = buildTargetRing();
   const motes = buildAmbientMotes(glowTex);
   const hitSparks = buildHitSparks();
-  group.add(chevron.group, ring.mesh, motes.points, hitSparks.lines);
+  group.add(contactShadows.group, combatVfx.group, ambientLife.group, chevron.group, ring.mesh, motes.points, hitSparks.lines);
 
   const flashSprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex ?? null, color: 0xffe484, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -564,7 +677,7 @@ export function createThreeActors(documentRoot, glowTex) {
       entry = {
         key, kind, role, root, fallback,
         rig: null, joints: null,
-        weaponMesh: null, weaponKind: null, tintHex,
+        weaponMesh: null, weaponKind: null, bucklerMesh: null, tintHex,
       };
       group.add(root);
       actorPool.set(key, entry);
@@ -593,16 +706,23 @@ export function createThreeActors(documentRoot, glowTex) {
         entry.weaponMesh.rotation.set(Math.PI * 0.42, 0, 0);
         joints.handR.add(entry.weaponMesh);
       }
+      if (entry.bucklerMesh && joints.armL) {
+        entry.bucklerMesh.parent?.remove(entry.bucklerMesh);
+        entry.bucklerMesh.position.set(-0.08, -0.32, 0.14);
+        entry.bucklerMesh.rotation.set(0, -Math.PI * 0.35, 0);
+        joints.armL.add(entry.bucklerMesh);
+      }
     }
     return entry;
   }
 
-  function updateEntry(entry, x, z, heading, status, stride, weapon, pose, seconds, animate, scale = 1, targetId = null) {
+  function updateEntry(entry, x, z, heading, status, stride, weapon, pose, seconds, animate, scale = 1, targetId = null, animalKind = null) {
     const y = groundHeight(x, z);
     entry.root.position.set(x, y, z);
     entry.root.rotation.set(0, heading, 0);
     entry.root.scale.setScalar(scale);
     entry.root.userData.targetId = targetId;
+    contactShadows.placeFor(entry.key, x, z, contactShadowRadiusFor(entry.kind, animalKind, scale));
     if (status === 'SLEEPING' || status === 'DEAD') {
       entry.root.rotation.x = -Math.PI / 2;
       entry.root.position.y = y + 0.28;
@@ -628,12 +748,11 @@ export function createThreeActors(documentRoot, glowTex) {
       if (wantWeapon !== entry.weaponKind) {
         if (entry.weaponMesh) {
           entry.weaponMesh.parent?.remove(entry.weaponMesh);
-          entry.weaponMesh.traverse(c => { c.geometry?.dispose(); c.material?.dispose(); });
           entry.weaponMesh = null;
         }
         entry.weaponKind = wantWeapon;
         if (wantWeapon) {
-          entry.weaponMesh = buildWeaponMesh(wantWeapon);
+          entry.weaponMesh = weaponFactory.buildWeapon(wantWeapon);
           if (entry.joints?.handR) {
             entry.weaponMesh.position.set(0, 0, 0);
             entry.weaponMesh.rotation.set(Math.PI * 0.42, 0, 0);
@@ -644,6 +763,25 @@ export function createThreeActors(documentRoot, glowTex) {
             entry.root.add(entry.weaponMesh);
           }
         }
+      }
+
+      const wantBuckler = (pose?.kind === 'brace' || pose?.kind === 'defend') && status !== 'SLEEPING' && status !== 'DEAD';
+      if (wantBuckler) {
+        if (!entry.bucklerMesh) {
+          entry.bucklerMesh = weaponFactory.buildBuckler();
+          if (entry.joints?.armL) {
+            entry.bucklerMesh.position.set(-0.08, -0.32, 0.14);
+            entry.bucklerMesh.rotation.set(0, -Math.PI * 0.35, 0);
+            entry.joints.armL.add(entry.bucklerMesh);
+          } else {
+            entry.bucklerMesh.position.set(-0.34, 1.18, 0.22);
+            entry.bucklerMesh.rotation.set(0, -Math.PI * 0.25, 0);
+            entry.root.add(entry.bucklerMesh);
+          }
+        }
+        entry.bucklerMesh.visible = true;
+      } else if (entry.bucklerMesh) {
+        entry.bucklerMesh.visible = false;
       }
     }
     if (targetId) {
@@ -657,12 +795,25 @@ export function createThreeActors(documentRoot, glowTex) {
     pickables,
     chevronHalo: chevron.halo,
     sparkPool: { count: HIT_SPARK_POOL_COUNT, vertexCount: HIT_SPARK_POOL_COUNT * 2, object: hitSparks.lines },
+    contactShadowGroup: contactShadows.group,
+    contactShadowPool: contactShadows.discs,
+    weaponFactory,
+    combatVfx,
+    ambientLife,
+    rimUniforms: matLib.rimUniforms,
+    materials: matLib,
     sync(position, yaw, state, others, seconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId, weatherState = null) {
       pickables.length = 0;
       for (const entry of actorPool.values()) entry.root.visible = false;
+      contactShadows.hideAll();
 
       const animate = Boolean(position.animate);
+      const rainStrength = Number.isFinite(weatherState?.rainStrength) ? weatherState.rainStrength : 0;
+      matLib.updateRimForPhase(state.phase);
+      contactShadows.setPhaseLighting(state.phase, rainStrength);
       const stride = avatar => avatar.moving && animate ? Math.sin(seconds * 11) : 0;
+      const slashRequests = [];
+      const walkers = [];
 
       // Rebuild shelters / boats when count changes or .glb templates finish loading (never dispose shared .glb geometries!)
       const shelters = Math.min(8, state.shelters ?? 0);
@@ -719,6 +870,17 @@ export function createThreeActors(documentRoot, glowTex) {
       updateEntry(selfEntry, position.x, position.z, heading, state.status,
         pose?.kind === 'run' ? (animate ? Math.sin(seconds * 19) : 0) : stride(position),
         state.weapon, playerPose, seconds, animate, 1, null);
+      walkers.push({ key: 'self', x: position.x, z: position.z, moving: Boolean(position.moving) });
+      if (animate && (gesture?.action === 'ATTACK' || gesture?.action === 'WEAPON_SKILL')) {
+        slashRequests.push({
+          x: position.x,
+          z: position.z,
+          heading,
+          weaponKind: state.weapon,
+          weaponSkill: gesture.action === 'WEAPON_SKILL',
+          ageSeconds: gesture.ageSeconds,
+        });
+      }
 
       if (position.fishing) {
         fishingGroup.visible = true;
@@ -750,13 +912,27 @@ export function createThreeActors(documentRoot, glowTex) {
         updateEntry(entry, other.x, other.z, other.heading, other.status,
           combatPose ? 0 : stride(other), strike ? other.strike.weapon : other.appearance?.weapon,
           combatPose, seconds, animate, 1, null);
+        const allyKey = `player:${other.survivorId}`;
+        if (Math.hypot(other.x - position.x, other.z - position.z) <= 26) {
+          walkers.push({ key: allyKey, x: other.x, z: other.z, moving: Boolean(other.moving) });
+        }
+        if (strike && other.strike) {
+          slashRequests.push({
+            x: other.x,
+            z: other.z,
+            heading: other.heading,
+            weaponKind: other.strike.weapon,
+            weaponSkill: Boolean(other.strike.weaponSkill),
+            ageSeconds: seconds - other.strike.receivedAtSeconds,
+          });
+        }
       }
 
       let targetVisual = null;
       const keeper = state.waystationKeeper;
       if (keeper && Math.hypot(keeper.x - position.x, keeper.z - position.z) <= 32) {
         const entry = ensureEntry(`keeper:${keeper.id}`, 'adventurer', KEEPER_TINT, keeper.id, 'keeper');
-        updateEntry(entry, keeper.x, keeper.z, 0, 'EXPLORING', 0, null, null, seconds, animate, 1, keeper.id);
+        updateEntry(entry, keeper.x, keeper.z, 0, 'EXPLORING', 0, 'KEEPER_STAFF', null, seconds, animate, 1, keeper.id);
         if (keeper.id === fieldTargetId) {
           targetVisual = { x: keeper.x, z: keeper.z, h: 2.75, r: 0.8, engaged: false };
         }
@@ -770,7 +946,10 @@ export function createThreeActors(documentRoot, glowTex) {
         const entry = ensureEntry(`animal:${animal.id}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, dist <= 32 ? animal.id : null, isRaider ? 'raider' : 'player');
         updateEntry(entry, animal.x, animal.z, animal.heading, 'EXPLORING', stride(animal),
           isRaider ? 'CLUB' : null, null, seconds, animate, animal.kind === 'BEAR' ? 1.25 : 1,
-          dist <= 32 ? animal.id : null);
+          dist <= 32 ? animal.id : null, animal.kind);
+        if (dist <= 26) {
+          walkers.push({ key: `animal:${animal.id}`, x: animal.x, z: animal.z, moving: Boolean(animal.moving) });
+        }
         if (animal.id === fieldTargetId) {
           targetVisual = { x: animal.x, z: animal.z, h: animal.kind === 'BEAR' ? 3.2 : 2.2, r: animal.kind === 'BEAR' ? 1.35 : 0.9, engaged: false };
         }
@@ -785,7 +964,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const tid = enemy.id ?? 'combat-enemy';
         const entry = ensureEntry(`combat:${tid}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, tid, isRaider ? 'raider' : 'player');
         updateEntry(entry, ex, ez, facing, 'COMBAT', stride(enemy), isRaider ? 'CLUB' : null,
-          counter, seconds, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid);
+          counter, seconds, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid, state.enemy);
         targetVisual = {
           x: ex, z: ez,
           h: state.enemy === 'BEAR' ? 3.25 : state.enemy === 'RAIDER' ? 2.9 : 2.25,
@@ -799,7 +978,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[defeatedEnemy.kind] ?? 'boar');
         const entry = ensureEntry('defeated', kindKey, isRaider ? RAIDER_TINT : 0xffffff, null, isRaider ? 'raider' : 'player');
         updateEntry(entry, defeatedEnemy.x, defeatedEnemy.z, defeatedEnemy.heading, 'COMBAT', 0, null,
-          defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.25 : 1, null);
+          defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.25 : 1, null, defeatedEnemy.kind);
       }
 
       if (targetVisual) {
@@ -863,19 +1042,44 @@ export function createThreeActors(documentRoot, glowTex) {
         }
         mPos.needsUpdate = true;
       }
+
+      combatVfx.update({ seconds, animate, slashRequests, walkers, weatherState });
+      ambientLife.update(seconds, state.phase, weatherState, animate);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       abortController.abort();
       const sharedSet = new Set(sharedGeometries);
-      group.traverse(child => {
-        if (child.geometry && !sharedSet.has(child.geometry)) child.geometry.dispose();
-        if (child.material && !Object.values(matLib.base).includes(child.material)) {
-          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
-          else child.material.dispose();
+      const ownedSubgroups = new Set([combatVfx.group, ambientLife.group, contactShadows.group]);
+      const disposedGeometries = new Set();
+      const disposedMaterials = new Set();
+
+      const walkDisposable = node => {
+        if (ownedSubgroups.has(node)) return;
+        if (node.geometry && !sharedSet.has(node.geometry) && !weaponFactory.ownsGeometry(node.geometry) && !disposedGeometries.has(node.geometry)) {
+          disposedGeometries.add(node.geometry);
+          node.geometry.dispose();
         }
-      });
+        if (node.material) {
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (const mat of mats) {
+            if (!matLib.ownsMaterial(mat) && !weaponFactory.ownsMaterial(mat) && !disposedMaterials.has(mat)) {
+              disposedMaterials.add(mat);
+              mat.dispose();
+            }
+          }
+        }
+        if (node.children) {
+          for (const child of node.children) walkDisposable(child);
+        }
+      };
+
+      walkDisposable(group);
+      combatVfx.dispose();
+      ambientLife.dispose();
+      weaponFactory.dispose();
+      contactShadows.dispose();
       sharedGeometries.forEach(g => g.dispose());
       matLib.dispose();
       actorPool.clear();
