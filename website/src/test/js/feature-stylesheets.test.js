@@ -45,6 +45,9 @@ test('feature-only selectors have one dedicated stylesheet owner', async () => {
     ['.feed-toolbar', voidStyles],
     ['.composer-autocomplete', voidStyles],
     ['.shortcuts-modal-overlay', voidStyles],
+    ['.inline-reply', voidStyles],
+    ['.void-context-echo', voidStyles],
+    ['.thread-status-pill', voidStyles],
     ['.profile-shell', profileStyles],
     ['.user-profile-shell', profileStyles],
   ];
@@ -123,10 +126,10 @@ test('stylesheet ownership documentation names every split feature file', async 
   }
 });
 
-test('main.css stays within the 45,000 byte LF budget and drops legacy light borders', async () => {
+test('main.css stays within the 40,000 byte LF budget and drops legacy light borders', async () => {
   const main = (await resource('static/css/main.css')).replace(/\r\n/g, '\n');
   const bytes = Buffer.byteLength(main, 'utf8');
-  assert.ok(bytes <= 45_000, `main.css is ${bytes} bytes LF (limit 45,000)`);
+  assert.ok(bytes <= 40_000, `main.css is ${bytes} bytes LF (limit 40,000)`);
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
 });
 
