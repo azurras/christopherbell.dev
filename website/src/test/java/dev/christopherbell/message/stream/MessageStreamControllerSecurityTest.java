@@ -2,6 +2,7 @@ package dev.christopherbell.message.stream;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -25,6 +26,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @WebMvcTest(MessageStreamController.class)
@@ -75,5 +77,24 @@ class MessageStreamControllerSecurityTest {
         .andExpect(status().isServiceUnavailable())
         .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
         .andExpect(header().string("X-Accel-Buffering", "no"));
+  }
+
+  @Test
+  void authenticatedDisconnectAsyncDispatchCompletesWithoutAuthorizationDenied() throws Exception {
+    var emitter = new SseEmitter(60_000L);
+    when(permissionService.hasAuthority("USER")).thenReturn(true);
+    when(messageStreamService.subscribe("acct-1")).thenReturn(Optional.of(emitter));
+
+    var started = mockMvc.perform(get("/api/messages/2026-07-29/stream")
+            .with(user("acct-1").roles("USER"))
+            .accept(MediaType.TEXT_EVENT_STREAM))
+        .andExpect(request().asyncStarted())
+        .andReturn();
+
+    emitter.completeWithError(new AsyncRequestNotUsableException("SSE client disconnected"));
+    started.getAsyncResult();
+
+    mockMvc.perform(asyncDispatch(started))
+        .andExpect(status().isOk());
   }
 }

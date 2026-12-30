@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -77,7 +78,11 @@ public class MessageStreamService {
 
     try {
       emitter.send(SseEmitter.event().comment("connected"));
-    } catch (IOException | IllegalStateException sendFailure) {
+    } catch (IOException sendFailure) {
+      remove(slot);
+      completeAfterSendFailure(emitter, sendFailure);
+      return Optional.empty();
+    } catch (IllegalStateException alreadyClosed) {
       remove(slot);
       completeSafely(emitter);
       return Optional.empty();
@@ -147,7 +152,10 @@ public class MessageStreamService {
     for (EmitterSlot slot : snapshotAll()) {
       try {
         slot.emitter().send(SseEmitter.event().comment("keepalive"));
-      } catch (IOException | IllegalStateException sendFailure) {
+      } catch (IOException sendFailure) {
+        remove(slot);
+        completeAfterSendFailure(slot.emitter(), sendFailure);
+      } catch (IllegalStateException alreadyClosed) {
         remove(slot);
         completeSafely(slot.emitter());
       }
@@ -191,7 +199,10 @@ public class MessageStreamService {
       try {
         slot.emitter().send(
             SseEmitter.event().name(event.type()).data(event, MediaType.APPLICATION_JSON));
-      } catch (IOException | IllegalStateException sendFailure) {
+      } catch (IOException sendFailure) {
+        remove(slot);
+        completeAfterSendFailure(slot.emitter(), sendFailure);
+      } catch (IllegalStateException alreadyClosed) {
         remove(slot);
         completeSafely(slot.emitter());
       }
@@ -227,6 +238,17 @@ public class MessageStreamService {
           slotsByAccount.remove(slot.accountId());
         }
       }
+    }
+  }
+
+  private static void completeAfterSendFailure(SseEmitter emitter, IOException sendFailure) {
+    Throwable disconnect = sendFailure instanceof AsyncRequestNotUsableException
+        ? sendFailure
+        : new AsyncRequestNotUsableException("SSE client disconnected", sendFailure);
+    try {
+      emitter.completeWithError(disconnect);
+    } catch (IllegalStateException ignored) {
+      // Emitter already completed or closed by the servlet container.
     }
   }
 

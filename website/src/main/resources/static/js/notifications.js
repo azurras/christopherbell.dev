@@ -6,11 +6,11 @@
  */
 import { API } from './lib/api.js';
 import { connectEventStream } from './lib/sse.js';
-import { authHeaders, fetchJson, formatWhen, getAuthToken, loginRedirectUrl, sanitize } from './lib/util.js';
+import { authHeaders, fetchJson, formatWhen, getAuthToken, loginRedirectUrl, safeRedirectTarget } from './lib/util.js';
 import {
+  notificationPreferenceEntries,
   notificationPreferencePayload,
   mergeNotificationPages,
-  notificationSettingsMarkup,
   notificationTargetUrl,
   notificationText,
   notificationTitle,
@@ -78,27 +78,87 @@ function setSettingsStatus(message) {
   settingsStatus.textContent = message || '';
 }
 
-function notificationItemHtml(notification) {
-  const unread = !notification.read;
-  return `
-    <button type="button" class="notification-center-item ${unread ? 'unread' : ''}" data-notification-id="${sanitize(notification.id || '')}" data-target-url="${sanitize(notificationTargetUrl(notification))}">
-      <span class="notification-center-state">${unread ? 'Unread' : 'Read'}</span>
-      <span class="notification-center-copy">
-        <strong>${sanitize(notificationTitle(notification))}</strong>
-        <span>${sanitize(notificationText(notification))}</span>
-      </span>
-      <time>${formatWhen(notification.createdOn)}</time>
-    </button>`;
+/** Resolve a notification click destination from in-memory data instead of DOM attributes. */
+export function safeNotificationTarget(notifications, notificationId) {
+  const matched = (Array.isArray(notifications) ? notifications : [])
+    .find(notification => notification?.id && notification.id === notificationId);
+  const rawTarget = matched ? notificationTargetUrl(matched) : '/notifications';
+  return safeRedirectTarget(rawTarget, '/notifications');
+}
+
+function validatedNotificationTarget(notification) {
+  return safeRedirectTarget(notificationTargetUrl(notification), '/notifications');
+}
+
+/** Build one notification row using safe DOM APIs with no HTML parsing. */
+export function buildNotificationItemElement(notification, onActivate) {
+  const unread = !notification?.read;
+  const notificationId = String(notification?.id ?? '');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = unread ? 'notification-center-item unread' : 'notification-center-item';
+  button.dataset.notificationId = notificationId;
+  button.dataset.targetUrl = validatedNotificationTarget(notification);
+
+  const stateSpan = document.createElement('span');
+  stateSpan.className = 'notification-center-state';
+  stateSpan.textContent = unread ? 'Unread' : 'Read';
+
+  const copySpan = document.createElement('span');
+  copySpan.className = 'notification-center-copy';
+  const titleElement = document.createElement('strong');
+  titleElement.textContent = notificationTitle(notification);
+  const bodyElement = document.createElement('span');
+  bodyElement.textContent = notificationText(notification);
+  copySpan.replaceChildren(titleElement, bodyElement);
+
+  const timestampElement = document.createElement('time');
+  timestampElement.textContent = formatWhen(notification?.createdOn);
+
+  button.replaceChildren(stateSpan, copySpan, timestampElement);
+  button.addEventListener('click', () => onActivate(notificationId));
+  return button;
+}
+
+function buildEmptyNotificationsElement() {
+  const container = document.createElement('div');
+  container.className = 'feed-empty-state notifications-empty-state';
+  const heading = document.createElement('h2');
+  heading.textContent = 'No notifications yet';
+  const message = document.createElement('p');
+  message.textContent = 'Likes, replies, mentions, messages, and lunch invites appear here.';
+  container.replaceChildren(heading, message);
+  return container;
+}
+
+/** Build category toggle controls using safe DOM APIs. */
+export function buildNotificationSettingsElements(preferences = {}, onChange = null) {
+  return notificationPreferenceEntries().map(([key, labelText]) => {
+    const label = document.createElement('label');
+    label.className = 'notification-setting-toggle';
+
+    const span = document.createElement('span');
+    span.textContent = labelText;
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.dataset.notificationSetting = key;
+    input.checked = preferences?.[key] !== false;
+    if (typeof onChange === 'function') {
+      input.addEventListener('change', onChange);
+    }
+
+    label.replaceChildren(span, input);
+    return label;
+  });
 }
 
 function renderNotificationSettings(preferences) {
   if (!settingsForm) {
     return;
   }
-  settingsForm.innerHTML = notificationSettingsMarkup(preferences);
-  settingsForm.querySelectorAll('[data-notification-setting]').forEach(input => {
-    input.addEventListener('change', saveNotificationSettings);
-  });
+  const elements = buildNotificationSettingsElements(preferences, saveNotificationSettings);
+  settingsForm.replaceChildren(...elements);
 }
 
 async function loadNotificationSettings() {
@@ -148,41 +208,37 @@ function updateNotificationControls() {
   }
 }
 
+async function openNotification(notificationId) {
+  const targetUrl = safeNotificationTarget(notificationState.items, notificationId);
+  if (notificationId) {
+    try {
+      await fetchJson(API.notifications.markRead(notificationId), {
+        method: 'POST',
+        headers: authHeaders(),
+        redirectOnUnauthorized: true,
+      });
+      notificationState.items = notificationState.items.map(notification =>
+        notification.id === notificationId ? { ...notification, read: true } : notification);
+      document.dispatchEvent(new CustomEvent('notifications:changed'));
+    } catch (_) {
+      // Navigation is still useful even if marking read fails.
+    }
+  }
+  window.location.href = targetUrl;
+}
+
 function renderNotifications(notifications) {
   if (!list) {
     return;
   }
   if (!Array.isArray(notifications) || notifications.length === 0) {
-    list.innerHTML = `
-      <div class="feed-empty-state notifications-empty-state">
-        <h2>No notifications yet</h2>
-        <p>Likes, replies, mentions, messages, and lunch invites appear here.</p>
-      </div>`;
+    list.replaceChildren(buildEmptyNotificationsElement());
     return;
   }
 
-  list.innerHTML = notifications.map(notificationItemHtml).join('');
-  list.querySelectorAll('.notification-center-item').forEach(item => {
-    item.addEventListener('click', async () => {
-      const notificationId = item.getAttribute('data-notification-id');
-      const targetUrl = item.getAttribute('data-target-url') || '/notifications';
-      if (notificationId) {
-        try {
-          await fetchJson(API.notifications.markRead(notificationId), {
-            method: 'POST',
-            headers: authHeaders(),
-            redirectOnUnauthorized: true,
-          });
-          notificationState.items = notificationState.items.map(notification =>
-            notification.id === notificationId ? { ...notification, read: true } : notification);
-          document.dispatchEvent(new CustomEvent('notifications:changed'));
-        } catch (_) {
-          // Navigation is still useful even if marking read fails.
-        }
-      }
-      window.location.href = targetUrl;
-    });
-  });
+  const items = notifications.map(notification =>
+    buildNotificationItemElement(notification, openNotification));
+  list.replaceChildren(...items);
   updateNotificationControls();
 }
 
