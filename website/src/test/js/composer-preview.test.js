@@ -3,7 +3,8 @@ import test from 'node:test';
 
 import {
   composerPreviewMarkup,
-  composerPreviewModel
+  composerPreviewModel,
+  extractComposerPreviewUrls,
 } from '../../main/resources/static/js/lib/composer-preview.js';
 
 const sanitize = value => String(value ?? '')
@@ -74,4 +75,50 @@ test('composerPreviewMarkup escapes URL attribute breakout attempts', () => {
 
   assert.match(markup, /href="https:\/\/example.com\/&quot;onmouseover=&quot;alert"/);
   assert.doesNotMatch(markup, /\sonmouseover=/);
+});
+
+test('extractComposerPreviewUrls deduplicates, skips rich embeds, trims punctuation, and caps count', () => {
+  const urls = extractComposerPreviewUrls([
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://example.com/photo.jpg',
+    'https://github.com/openai/codex',
+    'https://example.com/one.',
+    'https://example.com/one!',
+    'https://example.com/two,',
+    'https://example.com/three;',
+    'https://example.com/four',
+  ].join(' '));
+
+  assert.deepEqual(urls, [
+    'https://example.com/one',
+    'https://example.com/two',
+    'https://example.com/three',
+  ]);
+});
+
+test('composerPreviewMarkup renders sanitized live link preview cards and omits rich-embed duplicates', () => {
+  const markup = composerPreviewMarkup(
+    composerPreviewModel('check https://example.com/guide and https://github.com/openai/codex', 280),
+    sanitize,
+    [
+      {
+        url: 'https://example.com/guide',
+        domain: 'example.com',
+        title: '<Guide>',
+        description: 'Helpful summary',
+        imageUrl: 'https://example.com/thumb.png',
+      },
+      {
+        url: 'https://github.com/openai/codex',
+        domain: 'github.com',
+        title: 'openai/codex',
+      },
+    ]
+  );
+
+  assert.match(markup, /class="post-link-previews"/);
+  assert.match(markup, /&lt;Guide&gt;/);
+  assert.match(markup, /loading="lazy" decoding="async" referrerpolicy="no-referrer"/);
+  assert.doesNotMatch(markup, /\sonerror=/i);
+  assert.equal((markup.match(/<a class="post-link-preview(?:\s|")/g) || []).length, 1);
 });

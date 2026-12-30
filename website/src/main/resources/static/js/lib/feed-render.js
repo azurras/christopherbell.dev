@@ -33,7 +33,7 @@ export function linkPreviewCardMarkup(preview, sanitize) {
 
   const imageUrl = activeImageUrl(preview.imageUrl);
   const image = imageUrl
-    ? `<span class="post-link-preview-image"><img src="${sanitize(imageUrl)}" alt=""></span>`
+    ? `<span class="post-link-preview-image"><img src="${sanitize(imageUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
     : '';
   const description = preview.description
     ? `<span class="post-link-preview-description">${sanitize(preview.description)}</span>`
@@ -316,8 +316,26 @@ export function richEmbedMarkupForPost(post, sanitize) {
   return markup ? `<div class="post-rich-embeds">${markup}</div>` : '';
 }
 
-function hasRichEmbedForPreview(preview) {
+/** Returns true when a preview URL already renders as a rich provider or image embed. */
+export function hasRichEmbedForPreview(preview) {
   return !!richEmbedForUrl(preview?.url);
+}
+
+/** Attaches CSP-safe error listeners that hide broken preview thumbnails. */
+export function wireLinkPreviewImageFallbacks(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') {
+    return;
+  }
+  for (const image of root.querySelectorAll('.post-link-preview-image img')) {
+    image.addEventListener('error', () => {
+      const imageWrap = image.closest('.post-link-preview-image');
+      if (imageWrap) {
+        imageWrap.classList.add('d-none');
+        imageWrap.hidden = true;
+      }
+      image.closest('.post-link-preview')?.classList.add('post-link-preview-no-image');
+    }, { once: true });
+  }
 }
 
 function urlsFromText(text) {
@@ -548,6 +566,7 @@ export function createFeedItem(post, ctx) {
   if (body) {
     appendTextWithMentionLinks(body, post.text);
   }
+  wireLinkPreviewImageFallbacks(item);
   for (const image of item.querySelectorAll('.post-rich-image')) {
     image.addEventListener('error', () => {
       const src = image.getAttribute('src') || '';

@@ -111,6 +111,112 @@ test('link preview markup keeps rich metadata outside post text', () => {
   assert.match(markup, /&lt;Lunch Picks&gt;/);
   assert.match(markup, /Three places nearby/);
   assert.match(markup, /lunch\.jpg/);
+  assert.match(markup, /loading="lazy"/);
+  assert.match(markup, /decoding="async"/);
+  assert.match(markup, /referrerpolicy="no-referrer"/);
+  assert.doesNotMatch(markup, /\sonerror=/i);
+});
+
+test('createFeedItem hides broken preview thumbnails with CSP-safe error listener', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const makeClassList = (initial = []) => {
+    const classes = new Set(initial);
+    return {
+      add: name => classes.add(name),
+      remove: name => classes.delete(name),
+      toggle: name => {
+        if (classes.has(name)) {
+          classes.delete(name);
+          return false;
+        }
+        classes.add(name);
+        return true;
+      },
+      contains: name => classes.has(name),
+    };
+  };
+  const card = { classList: makeClassList(['post-link-preview']) };
+  const imageWrap = { classList: makeClassList(['post-link-preview-image']), hidden: false };
+  const errorListeners = [];
+  const previewImg = {
+    addEventListener(type, handler) {
+      if (type === 'error') {
+        errorListeners.push(handler);
+      }
+    },
+    closest(selector) {
+      if (selector === '.post-link-preview-image') {
+        return imageWrap;
+      }
+      if (selector === '.post-link-preview') {
+        return card;
+      }
+      return null;
+    },
+  };
+  const makeStub = () => ({
+    className: '',
+    dataset: {},
+    innerHTML: '',
+    isConnected: false,
+    classList: makeClassList(),
+    addEventListener() {},
+    querySelector: () => null,
+    querySelectorAll: selector => (selector === '.post-link-preview-image img' ? [previewImg] : []),
+  });
+  globalThis.document = {
+    createElement: () => makeStub(),
+    addEventListener() {},
+    querySelectorAll: () => [],
+  };
+  globalThis.window = {
+    location: { origin: 'https://christopherbell.dev', href: '' },
+    setInterval: () => 0,
+    clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+  };
+
+  try {
+    createFeedItem({
+      id: 'p2',
+      username: 'alice',
+      text: 'Read https://example.com/article',
+      linkPreviews: [{
+        url: 'https://example.com/article',
+        domain: 'example.com',
+        title: 'Example',
+        imageUrl: 'https://example.com/broken.jpg',
+      }],
+    }, {
+      sanitize: text => String(text ?? ''),
+      formatWhen: () => '1m',
+      isLoggedIn: () => true,
+      canEdit: () => false,
+      canDelete: () => false,
+      onLike: async () => ({ liked: true, likesCount: 1 }),
+      onBookmark: async () => {},
+      onDelete: async () => {},
+    });
+
+    assert.equal(errorListeners.length, 1);
+    errorListeners[0]();
+    assert.equal(imageWrap.hidden, true);
+    assert.equal(imageWrap.classList.contains('d-none'), true);
+    assert.equal(card.classList.contains('post-link-preview-no-image'), true);
+  } finally {
+    if (previousDocument === undefined) {
+      delete globalThis.document;
+    } else {
+      globalThis.document = previousDocument;
+    }
+    if (previousWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previousWindow;
+    }
+  }
 });
 
 test('link preview markup never activates non-HTTP image values', () => {
