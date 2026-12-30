@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class NotificationStreamServiceTest {
@@ -129,9 +130,60 @@ class NotificationStreamServiceTest {
     assertThat(service.activeEmitterCount()).isZero();
   }
 
+  @Test
+  void sendFailureCompletesWithAsyncRequestNotUsableInsteadOfFlushingComplete() {
+    var created = new ArrayList<ToggleFailingEmitter>();
+    var service = new NotificationStreamService(2, 2, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new ToggleFailingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
+      }
+    };
+
+    service.subscribe("alice").orElseThrow();
+    var emitter = created.get(0);
+    emitter.failNextSend();
+
+    service.publishReadAll("alice");
+
+    assertThat(service.activeEmitterCount()).isZero();
+    assertThat(emitter.completeCalls()).isZero();
+    assertThat(emitter.completedWithError()).isInstanceOf(AsyncRequestNotUsableException.class);
+  }
+
+  @Test
+  void evictionSendFailureCompletesWithAsyncRequestNotUsableInsteadOfFlushingComplete() {
+    var created = new ArrayList<ToggleFailingEmitter>();
+    var service = new NotificationStreamService(1, 5, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new ToggleFailingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
+      }
+    };
+
+    service.subscribe("alice").orElseThrow();
+    var first = created.get(0);
+    // Allow probe keepalive to succeed, then fail the eviction event write.
+    first.failOnCall(3);
+    service.subscribe("alice").orElseThrow();
+
+    assertThat(first.completeCalls()).isZero();
+    assertThat(first.completedWithError()).isInstanceOf(AsyncRequestNotUsableException.class);
+    assertThat(service.activeEmitterCountFor("alice")).isEqualTo(1);
+    service.shutdown();
+  }
+
   private static final class ToggleFailingEmitter extends SseEmitter {
     private final List<String> chunks = new ArrayList<>();
     private boolean failNext;
+    private int sendCount;
+    private int failAtCall = -1;
+    private int completeCalls;
+    private Throwable completedWithError;
 
     ToggleFailingEmitter(long timeoutMs) {
       super(timeoutMs);
@@ -141,9 +193,32 @@ class NotificationStreamServiceTest {
       this.failNext = true;
     }
 
+    void failOnCall(int callNumber) {
+      this.failAtCall = callNumber;
+    }
+
+    int completeCalls() {
+      return completeCalls;
+    }
+
+    Throwable completedWithError() {
+      return completedWithError;
+    }
+
+    @Override
+    public void complete() {
+      completeCalls += 1;
+    }
+
+    @Override
+    public void completeWithError(Throwable ex) {
+      completedWithError = ex;
+    }
+
     @Override
     public synchronized void send(SseEventBuilder builder) throws IOException {
-      if (failNext) {
+      sendCount += 1;
+      if (failNext || sendCount == failAtCall) {
         throw new IOException("client disconnected");
       }
       for (DataWithMediaType part : builder.build()) {

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class PostStreamServiceTest {
@@ -184,13 +185,61 @@ class PostStreamServiceTest {
     assertThat(event.post().liked()).isFalse();
   }
 
+  @Test
+  void sendFailureCompletesWithAsyncRequestNotUsableInsteadOfFlushingComplete() {
+    var assembler = mock(PostFeedItemAssembler.class);
+    var created = new ArrayList<RecordingEmitter>();
+    var service = new PostStreamService(assembler, 5, 60_000L) {
+      @Override
+      SseEmitter createEmitter(long timeoutMs) {
+        var emitter = new RecordingEmitter(timeoutMs);
+        created.add(emitter);
+        return emitter;
+      }
+    };
+    service.subscribe("198.51.100.9");
+    var emitter = created.getFirst();
+    emitter.failNextSend();
+
+    service.sendHeartbeats();
+
+    assertThat(service.activeEmitterCount()).isZero();
+    assertThat(emitter.completeCalls()).isZero();
+    assertThat(emitter.completedWithError()).isInstanceOf(AsyncRequestNotUsableException.class);
+  }
+
   private static final class RecordingEmitter extends SseEmitter {
     private final List<String> chunks = new ArrayList<>();
     private Runnable completionCallback;
     private Runnable timeoutCallback;
+    private boolean failNext;
+    private int completeCalls;
+    private Throwable completedWithError;
 
     RecordingEmitter(long timeoutMs) {
       super(timeoutMs);
+    }
+
+    void failNextSend() {
+      this.failNext = true;
+    }
+
+    int completeCalls() {
+      return completeCalls;
+    }
+
+    Throwable completedWithError() {
+      return completedWithError;
+    }
+
+    @Override
+    public void complete() {
+      completeCalls += 1;
+    }
+
+    @Override
+    public void completeWithError(Throwable ex) {
+      completedWithError = ex;
     }
 
     @Override
@@ -204,7 +253,10 @@ class PostStreamServiceTest {
     }
 
     @Override
-    public synchronized void send(SseEventBuilder builder) {
+    public synchronized void send(SseEventBuilder builder) throws IOException {
+      if (failNext) {
+        throw new IOException("Connection reset");
+      }
       for (DataWithMediaType part : builder.build()) {
         chunks.add(String.valueOf(part.getData()));
       }
