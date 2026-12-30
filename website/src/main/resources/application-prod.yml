@@ -30,7 +30,7 @@ app:
 # Structured ECS JSON for searching and correlating by requestId.
 logging:
   file:
-    name: C:/ProgramData/christopherbell.dev/logs/application.json.log
+    name: ${APP_LOG_FILE:/state/logs/application.json.log}
   structured:
     format:
       file: ecs

@@ -164,11 +164,12 @@ function Test-DeploymentTokenExpiry {
     if ($daysRemaining -lt 0) {
         return New-WatchCheck -Name 'Deployment token expiry' -Passed $false `
             -Detail ("The production deployment token expired on $expiryDate; deployment records stopped. " +
-                'Install a new one with prod.cmd github-token-install.')
+                'Linux releases do not use this token; see docs/operations/linux-production.md.')
     }
     if ($daysRemaining -le $WarningDays) {
         return New-WatchCheck -Name 'Deployment token expiry' -Passed $false `
-            -Detail "The production deployment token expires in $daysRemaining days ($expiryDate); renew it with prod.cmd github-token-install."
+            -Detail ("The production deployment token expires in $daysRemaining days ($expiryDate); renew it " +
+                'only if a legacy reporter still runs, or migrate to Linux host releases (docs/operations/linux-production.md).')
     }
     return New-WatchCheck -Name 'Deployment token expiry' -Passed $true `
         -Detail "The production deployment token expires in $daysRemaining days ($expiryDate)."

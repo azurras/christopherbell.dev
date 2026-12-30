@@ -85,7 +85,7 @@ class PublicDeliveryConfigurationTest {
     var configuration = YAML.readTree(RESOURCES.resolve("application-prod.yml").toFile());
 
     assertThat(configuration.at("/logging/file/name").asText())
-        .isEqualTo("C:/ProgramData/christopherbell.dev/logs/application.json.log");
+        .isEqualTo("${APP_LOG_FILE:/state/logs/application.json.log}");
     assertThat(configuration.at("/logging/structured/format/file").asText()).isEqualTo("ecs");
     assertThat(configuration.at("/logging/structured/format/console").isMissingNode()).isTrue();
     assertThat(configuration.at("/logging/logback/rollingpolicy/max-file-size").asText())
