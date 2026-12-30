@@ -6,6 +6,13 @@ Tracks weekly Raising Canes Box Combo pricing as a public Tool.
 
 - `CanesBoxTrackerController` exposes the public history API at
   `/api/canes-box-tracker/2026-06-04/history`.
+- `CanesBoxSyndicationController` and `CanesBoxSyndicationService` expose the
+  public Atom 1.0 feed at `/canes-box-tracker/feed.xml`, the flat dark SVG
+  badge at `/canes-box-tracker/badge.svg` (optional `?metro=`), and live
+  Open Graph preview metadata via the published `api` package
+  (`CanesBoxPagePreviewProvider` and `CanesBoxPagePreview`) for
+  `ToolsViewController`. Both read cached history strictly through
+  `CanesBoxTrackerService.getCachedHistory(...)`.
 - `CanesBoxTrackerService` runs the scheduled weekly collection job, averages
   verified metro prices, persists snapshots, and returns chart-ready history.
 - `OfficialCanesBoxPriceClient` talks to the official Raising Canes ordering

@@ -37,6 +37,7 @@ import {
 } from './lib/canes-box-chart.js';
 import {
   CANES_INDEX_SERIES_META,
+  buildCanesBoxBadgeMarkdown,
   buildCanesBoxCitationText,
   buildCanesBoxHistoricalCsv,
   buildCanesBoxHistoricalJson,
@@ -67,6 +68,7 @@ export {
   CANES_INDEX_SERIES_META,
   REGION_ORDER,
   US_CENSUS_REGION_BY_STATE,
+  buildCanesBoxBadgeMarkdown,
   buildCanesBoxCitationText,
   buildCanesBoxCsv,
   buildCanesBoxHistoricalCsv,
@@ -117,6 +119,7 @@ const DEFAULT_NATIONAL_READOUT = 'Hover or focus a point on the chart for weekly
 const DEFAULT_HISTOGRAM_READOUT = 'Hover or focus a bar for bucket details.';
 const SHARE_BUTTON_LABEL = 'Copy link';
 const SUMMARY_BUTTON_LABEL = 'Copy summary';
+const BADGE_MARKDOWN_BUTTON_LABEL = 'Copy badge Markdown';
 const CITATION_BUTTON_LABEL = 'Copy citation';
 const ALLOWED_VIEWS = Object.freeze(['overview', 'regions', 'markets', 'data']);
 const MAX_JSON_PREVIEW_BYTES = 100 * 1024;
@@ -173,6 +176,7 @@ const exportPngBtn = hasDocument ? document.getElementById('canesBoxExportPngBtn
 const exportSvgBtn = hasDocument ? document.getElementById('canesBoxExportSvgBtn') : null;
 const exportHistCsvBtn = hasDocument ? document.getElementById('canesBoxExportHistCsvBtn') : null;
 const exportHistJsonBtn = hasDocument ? document.getElementById('canesBoxExportHistJsonBtn') : null;
+const copyBadgeBtn = hasDocument ? document.getElementById('canesBoxCopyBadgeBtn') : null;
 const dataStatus = hasDocument ? document.getElementById('canesBoxDataStatus') : null;
 const dataLatestCsvBtn = hasDocument ? document.getElementById('canesBoxDataLatestCsvBtn') : null;
 const dataHistCsvBtn = hasDocument ? document.getElementById('canesBoxDataHistCsvBtn') : null;
@@ -1558,8 +1562,27 @@ if (hasDocument) {
     }
   });
 
+  const activeBadgeMetroName = () => {
+    if (selectedMetroName) {
+      return selectedMetroName;
+    }
+    return typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('metro') || ''
+      : '';
+  };
+
   bindCanesBoxShareControl({ button: shareBtn });
   bindCanesBoxSummaryControl({ button: summaryBtn });
+  bindClipboardCopyButton({
+    button: copyBadgeBtn,
+    getText: () => buildCanesBoxBadgeMarkdown({ metroName: activeBadgeMetroName() }),
+    errorMessage: 'Could not copy the badge Markdown.',
+    onCopied: () => {
+      const hasMetro = Boolean(activeBadgeMetroName().trim());
+      setExportFeedback(hasMetro ? 'Badge Markdown copied.' : 'National badge Markdown copied.');
+    },
+    baseLabel: BADGE_MARKDOWN_BUTTON_LABEL,
+  });
   bindClipboardCopyButton({
     button: copyCitationBtn,
     getText: () => buildCanesBoxCitationText(

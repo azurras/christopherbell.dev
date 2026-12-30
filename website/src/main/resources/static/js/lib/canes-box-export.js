@@ -512,3 +512,45 @@ export function buildCanesBoxCitationText(latest, url = '') {
   const averageLabel = formatUsd(latest.averagePrice);
   return `${CANES_INDEX_SERIES_META.title} (Week of ${weekDate}). Weekly ${CANES_INDEX_SERIES_META.taxBasis} ${CANES_INDEX_SERIES_META.itemName} price index (${verifiedCount} verified metros, avg ${averageLabel}). christopherbell.dev.${urlSuffix}`;
 }
+
+const DEFAULT_PUBLIC_ORIGIN = 'https://www.christopherbell.dev';
+
+function normalizePublicOrigin(rawOrigin) {
+  const trimmed = String(rawOrigin ?? '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s/]+$/i.test(trimmed)) {
+    return DEFAULT_PUBLIC_ORIGIN;
+  }
+  return trimmed;
+}
+
+function sanitizeBadgeMetroLabel(rawMetro) {
+  return String(rawMetro ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' ')
+    .trim()
+    .replace(/\s{2,}/g, ' ');
+}
+
+function escapeMarkdownAltText(text) {
+  return String(text ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');
+}
+
+/**
+ * Build linked Markdown for the embeddable Raising Cane's Box Index SVG badge.
+ * Strips control characters, encodes `?metro=`, and escapes backslashes and brackets in alt text.
+ */
+export function buildCanesBoxBadgeMarkdown({
+  metroName = '',
+  origin = DEFAULT_PUBLIC_ORIGIN,
+} = {}) {
+  const baseOrigin = normalizePublicOrigin(origin);
+  const cleanMetro = sanitizeBadgeMetroLabel(metroName);
+  if (!cleanMetro) {
+    return `[![${CANES_INDEX_SERIES_META.title}](${baseOrigin}/canes-box-tracker/badge.svg)](${baseOrigin}/canes-box-tracker)`;
+  }
+  const encodedMetro = encodeURIComponent(cleanMetro);
+  const escapedAlt = escapeMarkdownAltText(cleanMetro);
+  return `[![${CANES_INDEX_SERIES_META.title} · ${escapedAlt}](${baseOrigin}/canes-box-tracker/badge.svg?metro=${encodedMetro})](${baseOrigin}/canes-box-tracker?metro=${encodedMetro})`;
+}
