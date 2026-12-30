@@ -853,6 +853,12 @@ body:not(.survive-page) .text-warning {
     opacity: 0.55;
 }
 
+@keyframes lunch-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 @media (max-width: 768px) {
     .site-hero {
             padding-top: 3rem;

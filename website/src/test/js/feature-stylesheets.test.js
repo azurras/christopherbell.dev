@@ -131,6 +131,7 @@ test('main.css stays within the 40,000 byte LF budget and drops legacy light bor
   const bytes = Buffer.byteLength(main, 'utf8');
   assert.ok(bytes <= 40_000, `main.css is ${bytes} bytes LF (limit 40,000)`);
   assert.doesNotMatch(main, /rgba\(23,\s*32,\s*42/);
+  assert.match(main, /@keyframes\s+lunch-spin\b/);
 });
 
 test('all 16 extended templates load quiet.css after main.css with quiet-page and survive stays isolated', async () => {
