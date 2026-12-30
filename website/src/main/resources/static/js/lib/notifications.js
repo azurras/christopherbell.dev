@@ -104,6 +104,11 @@ export function browserNotificationsToShow(notifications, seenIds, preferences =
           && notificationTypeEnabled(notification.notificationType, preferences));
 }
 
+/** Returns notification category key/label pairs for settings forms. */
+export function notificationPreferenceEntries() {
+  return NOTIFICATION_PREFERENCE_LABELS.map(([key, label]) => [key, label]);
+}
+
 /** Markup for the notification category settings form. */
 export function notificationSettingsMarkup(preferences = {}) {
   return NOTIFICATION_PREFERENCE_LABELS.map(([key, label]) => {
