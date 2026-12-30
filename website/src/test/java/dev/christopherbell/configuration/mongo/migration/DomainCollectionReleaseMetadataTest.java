@@ -30,7 +30,7 @@ class DomainCollectionReleaseMetadataTest {
     var metadata = directory.resolve("release.json");
     Files.writeString(metadata, """
         {"sha":"%s","source":"origin/main","builtAt":"2026-08-11T00:00:00Z",\
-        "musicSchema":"TARGET","domainSchema":"TARGET"}
+        "domainSchema":"TARGET"}
         """.formatted(RELEASE));
 
     assertThat(new DomainCollectionReleaseMetadata(
@@ -38,7 +38,8 @@ class DomainCollectionReleaseMetadataTest {
   }
 
   @Test
-  void managedReleaseRejectsMissingOrMismatchedMetadata(@TempDir Path directory) throws Exception {
+  void managedReleaseRejectsMissingMismatchedOrLegacyMusicSchemaMetadata(@TempDir Path directory)
+      throws Exception {
     var missing = directory.resolve("missing.json");
     assertThatThrownBy(() -> new DomainCollectionReleaseMetadata(
         new ObjectMapper(), RELEASE, missing).requiresTarget())
@@ -48,13 +49,23 @@ class DomainCollectionReleaseMetadataTest {
     var mismatch = directory.resolve("release.json");
     Files.writeString(mismatch, """
         {"sha":"%s","source":"origin/main","builtAt":"2026-08-11T00:00:00Z",\
-        "musicSchema":"TARGET","domainSchema":"TARGET"}
+        "domainSchema":"TARGET"}
         """.formatted("b".repeat(40)));
     assertThatThrownBy(() -> new DomainCollectionReleaseMetadata(
         new ObjectMapper(), RELEASE, mismatch).requiresTarget())
         .isInstanceOf(IllegalStateException.class)
         .hasMessageNotContaining(RELEASE)
         .hasMessageNotContaining("b".repeat(40));
+
+    var legacyMusicSchema = directory.resolve("legacy-music.json");
+    Files.writeString(legacyMusicSchema, """
+        {"sha":"%s","source":"origin/main","builtAt":"2026-08-11T00:00:00Z",\
+        "musicSchema":"TARGET","domainSchema":"TARGET"}
+        """.formatted(RELEASE));
+    assertThatThrownBy(() -> new DomainCollectionReleaseMetadata(
+        new ObjectMapper(), RELEASE, legacyMusicSchema).requiresTarget())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageNotContaining(RELEASE);
   }
 
   @Test

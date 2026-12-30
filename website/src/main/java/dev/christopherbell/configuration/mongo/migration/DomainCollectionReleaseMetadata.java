@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 public final class DomainCollectionReleaseMetadata {
   private static final Pattern RELEASE = Pattern.compile("[0-9a-f]{40}");
   private static final Set<String> FIELDS = Set.of(
-      "sha", "source", "builtAt", "musicSchema", "domainSchema");
+      "sha", "source", "builtAt", "domainSchema");
   private static final String INVALID = "Active release domain metadata is invalid.";
 
   private final ObjectMapper mapper;

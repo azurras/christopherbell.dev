@@ -1072,6 +1072,82 @@ class CanesBoxTrackerServiceTest {
     return target;
   }
 
+  @Test
+  void reportsHistoryCacheStatsAcrossMissHitAndInvalidation() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-09-21T12:00:00Z");
+    var snap = completeSnapshot("2026-09-21", collectedOn, dallas);
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenReturn(List.of(snap));
+    when(repository.findById("2026-09-21")).thenReturn(Optional.of(snap));
+    when(repository.save(any(CanesBoxPriceSnapshot.class))).thenAnswer(inv -> inv.getArgument(0));
+    var service = service(
+        repository, mock(CanesBoxPriceClient.class), properties(dallas), collectedOn, coordinatorThatRunsWork());
+
+    var initial = service.cacheStats();
+    assertEquals(1, initial.size());
+    assertEquals("canesHistory", initial.getFirst().name());
+    assertEquals(0, initial.getFirst().entries());
+    assertEquals(0L, initial.getFirst().hits());
+    assertEquals(0L, initial.getFirst().misses());
+    assertEquals(0L, initial.getFirst().generation());
+    assertNull(initial.getFirst().lastRefreshedAt());
+
+    service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+    var afterFirstMiss = service.getHistoryCacheStats();
+    assertEquals(2, afterFirstMiss.entries());
+    assertEquals(0L, afterFirstMiss.hits());
+    assertEquals(1L, afterFirstMiss.misses());
+    assertEquals(0.0, afterFirstMiss.hitRatePercent());
+    assertEquals(collectedOn, afterFirstMiss.lastRefreshedAt());
+
+    service.getCachedHistory(CanesBoxTrackerService.HistoryView.SUMMARY);
+    var afterHit = service.getHistoryCacheStats();
+    assertEquals(2, afterHit.entries());
+    assertEquals(1L, afterHit.hits());
+    assertEquals(1L, afterHit.misses());
+    assertEquals(50.0, afterHit.hitRatePercent());
+
+    service.approveMetroPrice("2026-09-21", "Dallas-Fort Worth", "ok");
+    var afterInvalidate = service.getHistoryCacheStats();
+    assertEquals(0, afterInvalidate.entries());
+    assertEquals(1L, afterInvalidate.generation());
+    assertEquals(1L, afterInvalidate.hits());
+    assertEquals(1L, afterInvalidate.misses());
+
+    service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+    var afterRebuild = service.getHistoryCacheStats();
+    assertEquals(2, afterRebuild.entries());
+    assertEquals(1L, afterRebuild.hits());
+    assertEquals(2L, afterRebuild.misses());
+    assertEquals(33.3, afterRebuild.hitRatePercent());
+    assertEquals(1L, afterRebuild.generation());
+  }
+
+  @Test
+  void doesNotAdvanceLastRefreshedAtWhenStaleBuildIsInvalidatedConcurrently() {
+    var repository = mock(CanesBoxPriceSnapshotRepository.class);
+    var dallas = target("Dallas-Fort Worth", "101");
+    var collectedOn = Instant.parse("2026-09-21T12:00:00Z");
+    var snap = completeSnapshot("2026-09-21", collectedOn, dallas);
+    var service = service(
+        repository, mock(CanesBoxPriceClient.class), properties(dallas), collectedOn, coordinatorThatRunsWork());
+    when(repository.findById("2026-09-21")).thenReturn(Optional.of(snap));
+    when(repository.save(any(CanesBoxPriceSnapshot.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(repository.findAllByOrderByWeekStartDateDesc()).thenAnswer(inv -> {
+      service.approveMetroPrice("2026-09-21", "Dallas-Fort Worth", "concurrent update");
+      return List.of(snap);
+    });
+
+    service.getCachedHistory(CanesBoxTrackerService.HistoryView.FULL);
+
+    var stats = service.getHistoryCacheStats();
+    assertEquals(0, stats.entries());
+    assertEquals(1L, stats.generation());
+    assertEquals(1L, stats.misses());
+    assertNull(stats.lastRefreshedAt());
+  }
+
   private CanesBoxPriceSnapshot snapshot(String weekStartDate, String averagePrice) {
     var snapshot = new CanesBoxPriceSnapshot();
     snapshot.setId(weekStartDate);

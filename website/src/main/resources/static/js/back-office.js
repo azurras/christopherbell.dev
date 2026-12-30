@@ -4,6 +4,7 @@
 import { API } from './lib/api.js';
 import { confirmDialog, promptDialog } from './lib/ui-feedback.js';
 import { canesBoxIndexResultMarkup } from './lib/back-office-canes-box-index.js';
+import { telemetryMarkup, telemetryOverallBadge } from './lib/back-office-telemetry.js';
 import { renderAlert } from './lib/status-message.js';
 import {
   accountPageNavigation,
@@ -57,6 +58,9 @@ const canesBoxHealthCard = document.getElementById('canesBoxHealthCard');
 const canesBoxHealthStatusPill = document.getElementById('canesBoxHealthStatusPill');
 const canesBoxHealthSummary = document.getElementById('canesBoxHealthSummary');
 const locationOperationStatus = document.getElementById('locationOperationStatus');
+const operationsTabButton = document.getElementById('tab-operations');
+const runtimeTelemetryStatusPill = document.getElementById('runtimeTelemetryStatusPill');
+const runtimeTelemetrySummary = document.getElementById('runtimeTelemetrySummary');
 
 let accounts = [];
 let accountQuery = {
@@ -104,6 +108,7 @@ let restaurantInventoryQuery = { name: '', city: '', state: '', cursor: '', size
 let restaurantInventoryNextCursor = '';
 let restaurantInventoryTotal = 0;
 let duplicatePreviewCursor = '';
+let telemetryRequestSequence = 0;
 
 function showAlert(message) {
   renderAlert(alertBox, message);
@@ -847,6 +852,49 @@ async function refreshCanesBoxHealth(button = null) {
   }
 }
 
+function renderRuntimeTelemetryError(message) {
+  if (!runtimeTelemetrySummary || !runtimeTelemetryStatusPill) {
+    return;
+  }
+  runtimeTelemetryStatusPill.className = 'status-pill status-neutral';
+  runtimeTelemetryStatusPill.textContent = 'Unavailable';
+  runtimeTelemetrySummary.className = 'operation-result operation-neutral';
+  runtimeTelemetrySummary.innerHTML =
+    `<p class="mb-0">${sanitize(message || 'Runtime telemetry could not be loaded.')}</p>`;
+}
+
+async function refreshRuntimeTelemetry(button = null) {
+  if (!runtimeTelemetrySummary || !runtimeTelemetryStatusPill) {
+    return;
+  }
+  const requestId = ++telemetryRequestSequence;
+  if (button) {
+    button.disabled = true;
+  }
+  runtimeTelemetryStatusPill.className = 'status-pill status-neutral';
+  runtimeTelemetryStatusPill.textContent = 'Loading';
+  try {
+    const snapshot = await fetchJson(API.admin.telemetry, { headers: authHeaders() });
+    if (requestId !== telemetryRequestSequence) {
+      return;
+    }
+    const badge = telemetryOverallBadge(snapshot);
+    runtimeTelemetryStatusPill.className = `status-pill ${badge.pillClass}`;
+    runtimeTelemetryStatusPill.textContent = badge.label;
+    runtimeTelemetrySummary.className = `operation-result operation-${badge.tone}`;
+    runtimeTelemetrySummary.innerHTML = telemetryMarkup(snapshot);
+  } catch (error) {
+    if (requestId !== telemetryRequestSequence) {
+      return;
+    }
+    renderRuntimeTelemetryError(error?.message || 'Runtime telemetry could not be loaded.');
+  } finally {
+    if (button && requestId === telemetryRequestSequence) {
+      button.disabled = false;
+    }
+  }
+}
+
 async function collectCanesBoxIndex(button) {
   button.disabled = true;
   const originalLabel = button.textContent;
@@ -1058,6 +1106,8 @@ async function handleOperation(button) {
       await loadWflCounts();
     } else if (operation === 'canes-box-health-refresh') {
       await refreshCanesBoxHealth(button);
+    } else if (operation === 'runtime-telemetry-refresh') {
+      await refreshRuntimeTelemetry(button);
     } else if (operation === 'canes-box-index-collect') {
       await collectCanesBoxIndex(button);
     } else if (operation === 'location-zip-import') {
@@ -1273,6 +1323,9 @@ function wireEvents() {
   });
 
   drawerClose?.addEventListener('click', closeDrawer);
+  operationsTabButton?.addEventListener('shown.bs.tab', () => {
+    void refreshRuntimeTelemetry();
+  });
 }
 
 async function gateBackOffice() {

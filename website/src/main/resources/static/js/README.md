@@ -128,7 +128,8 @@ Owns browser-side behavior for server-rendered pages.
   with repeat-report context, supports user status changes and role
   promotion, and exposes practical admin operations such as Location Census ZIP
   coordinate import, paged/searchable WFL inventory and duplicate previews,
-  WFL import, and Raising Canes Box Index collection and datapoint review.
+  WFL import, Raising Canes Box Index collection and datapoint review, and the
+  Runtime Telemetry panel rendered via `lib/back-office-telemetry.js`.
 
 ## Design Notes
 

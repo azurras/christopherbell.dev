@@ -11,7 +11,8 @@ The authoritative manifest digest is
 Every target collection has MongoDB's global `_id_` index. The table's index
 count is the number of additional exact-kind indexes; all 112 such indexes are
 defined by the same manifest. `runtime inventory` means the document count must
-come from `prod.cmd mongo-inventory`, not from a stale documentation snapshot.
+come from `ops/production/linux/inventory.js`, not from a stale documentation
+snapshot.
 
 | Physical collection | Owning module | Kind | Legacy source | Schema version | Count | Index contract | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -70,15 +71,15 @@ come from `prod.cmd mongo-inventory`, not from a stale documentation snapshot.
 
 ## Operational contract
 
-- Before cutover, `prod.cmd mongo-consolidation-preview` must report the exact
+- Before cutover, the retired Windows preview workflow required the exact
   manifest digest, zero unexpected sources/targets, and zero collisions.
-- The guarded `prod.cmd mongo-consolidate -ConfirmDomainCollectionCutover`
-  workflow owns the deployment lock, fresh checksummed backup, dry restore,
-  isolated candidate database/port, stopped-writer publication, verification,
-  and exact allowlisted deletion. No other result authorizes a drop.
-- After cutover, `prod.cmd mongo-inventory` must report exactly the 14 physical
-  target names, 52 exact kinds, 126 total indexes, matching counts/checksums,
-  all compliance flags true, and no superseded or temporary collection.
+- The retired Windows cutover workflow owned the deployment lock, fresh
+  checksummed backup, dry restore, isolated candidate database/port,
+  stopped-writer publication, verification, and exact allowlisted deletion.
+- Current live verification uses `ops/production/linux/inventory.js` and expects
+  exactly the 14 physical target names, 52 exact kinds, 126 total indexes,
+  matching counts/checksums, all compliance flags true, and no superseded or
+  temporary collection.
 - `music_queue_state` and `music_radio_state` are V014 rollback artifacts only.
   They are never migration inputs and are deleted only by the verified
   allowlisted cutover.

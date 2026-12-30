@@ -17,8 +17,8 @@ Owns site styling for server-rendered pages and frontend components.
   rich embed, thread, skeleton, and keyboard shortcut modal styles using `--cb-*` tokens.
 - `profile.css` owns `/profile` and `/u/{username}` shell, card, chip, stat, detail grid,
   and trust styles using `--cb-*` tokens.
-- `back-office.css` owns the Back Office workspace, queues, metrics, activity audit, and
-  detail drawer styles.
+- `back-office.css` owns the Back Office workspace, queues, metrics, activity audit,
+  detail drawer, and Runtime Telemetry panel styles.
 - `messages.css` owns the Messages Signal Bridge and Notifications center views.
 - `tools.css` owns the public Raising Canes Box Index styles.
 - `void-discovery.css` owns the public Void topic page using `--cb-*` tokens.
