@@ -4,6 +4,13 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_LANTERN, WAYSTATION_X, WAYSTATION_Z } from './survive-world-art.js';
 import { resolveSurviveAssetBase } from './survive-world-materials.js';
 import { LANDMARKS } from './survive-world-model.js';
+import { createRonfaureHorizon } from './survive-horizon.js';
+import {
+  applyFoliageWindAndTranslucency,
+  computeWindStrength,
+  createBannerMaterial,
+  createRonfaureAtmosphere,
+} from './survive-atmosphere.js';
 
 const TAU = Math.PI * 2;
 export const EMBER_POOL_COUNT = 24;
@@ -517,7 +524,7 @@ function buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, b
   const windowMat = new THREE.MeshStandardMaterial({
     color: 0x4c4234, emissive: 0xffa64d, emissiveIntensity: 0.25, roughness: 0.35,
   });
-  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.24), bannerMat);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.24, 4, 8), bannerMat);
   banner.position.set(x - 1.15, base + 1.82, front + 0.96);
   banner.castShadow = true;
   group.add(banner);
@@ -531,23 +538,30 @@ function buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, b
   const lanternGlassMat = new THREE.MeshStandardMaterial({
     color: 0xffd27a, emissive: 0xff9a36, emissiveIntensity: 0.6, roughness: 0.25,
   });
+  const lanternPivot = new THREE.Group();
+  lanternPivot.name = 'WaystationLanternPivot';
+  lanternPivot.position.set(lx, ly + 0.24, lz);
+  lanternPivot.userData.pickable = false;
   const glass = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lanternGlassMat);
-  glass.position.set(lx, ly, lz);
-  group.add(glass);
+  glass.position.set(0, -0.24, 0);
+  glass.userData.pickable = false;
+  lanternPivot.add(glass);
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.16, 4), ironMat);
-  cap.position.set(lx, ly + 0.2, lz);
+  cap.position.set(0, -0.04, 0);
   cap.rotation.y = Math.PI / 4;
-  group.add(cap);
+  cap.userData.pickable = false;
+  lanternPivot.add(cap);
   const lanternHalo = glowTex ? new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color: 0xffa64d, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false,
   })) : null;
   if (lanternHalo) {
-    lanternHalo.position.set(lx, ly, lz);
+    lanternHalo.position.set(0, -0.24, 0);
     lanternHalo.scale.set(1.9, 1.9, 1);
     lanternHalo.userData.pickable = false;
-    group.add(lanternHalo);
+    lanternPivot.add(lanternHalo);
   }
-  return { wsGroup, meshes, windowMat, lanternGlassMat, lanternHalo, banner };
+  group.add(lanternPivot);
+  return { wsGroup, meshes, windowMat, lanternGlassMat, lanternHalo, lanternPivot, banner };
 }
 
 function buildFallbackBridge(group, occluders, woodMat) {
@@ -637,19 +651,35 @@ export function createThreeScenery(documentRoot) {
   terrainGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeom.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
 
+  const terrainUniforms = {
+    uGrassMap: { value: textures.grass ?? null },
+    uDirtMap: { value: textures.dirt ?? null },
+    uCliffMap: { value: textures.cliff ?? null },
+    uGrassNormalMap: { value: textures.grassNormal ?? null },
+    uCliffNormalMap: { value: textures.cliffNormal ?? null },
+    uStoneNormalMap: { value: textures.stoneNormal ?? null },
+    uTime: { value: 0.0 },
+    uOvercast: { value: 0.0 },
+    uWetSheen: { value: 0.0 },
+    uRain: { value: 0.0 },
+    uCloudPhase: { value: new THREE.Vector2(0, 0) },
+  };
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     normalMap: textures.grassNormal ?? null,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 0.92,
     metalness: 0.0,
   });
+  terrainMat.customProgramCacheKey = () => 'ronfaure-terrain-splat-v2';
   if (textures.hasPainted) {
     terrainMat.onBeforeCompile = shader => {
-      shader.uniforms.uGrassMap = { value: textures.grass };
-      shader.uniforms.uDirtMap = { value: textures.dirt };
-      shader.uniforms.uCliffMap = { value: textures.cliff };
-      shader.vertexShader = `attribute vec4 aSplat;\nvarying vec4 vSplat;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNorm;\n${shader.vertexShader}`
+      Object.assign(shader.uniforms, terrainUniforms);
+      shader.vertexShader = `attribute vec4 aSplat;
+varying vec4 vSplat;
+varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
+${shader.vertexShader}`
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -657,7 +687,48 @@ export function createThreeScenery(documentRoot) {
            vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
            vWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`,
         );
-      shader.fragmentShader = `uniform sampler2D uGrassMap;\nuniform sampler2D uDirtMap;\nuniform sampler2D uCliffMap;\nvarying vec4 vSplat;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNorm;\n${shader.fragmentShader}`
+      shader.fragmentShader = `uniform sampler2D uGrassMap;
+uniform sampler2D uDirtMap;
+uniform sampler2D uCliffMap;
+uniform sampler2D uGrassNormalMap;
+uniform sampler2D uCliffNormalMap;
+uniform sampler2D uStoneNormalMap;
+uniform float uTime;
+uniform float uOvercast;
+uniform float uWetSheen;
+uniform float uRain;
+uniform vec2 uCloudPhase;
+varying vec4 vSplat;
+varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
+float terrainHash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float terrainValueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(terrainHash21(i), terrainHash21(i + vec2(1.0, 0.0)), f.x),
+    mix(terrainHash21(i + vec2(0.0, 1.0)), terrainHash21(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float terrainMacroFbm(vec2 p) {
+  return terrainValueNoise(p) * 0.56
+    + terrainValueNoise(p * 2.12 + vec2(1.7, -3.2)) * 0.28
+    + terrainValueNoise(p * 4.35 - vec2(2.4, 1.9)) * 0.16;
+}
+float terrainPuddleMask(vec2 worldXZ, vec4 splat, float wetAmount, float rainAmount) {
+  float wetness = clamp(max(wetAmount, rainAmount * 0.9), 0.0, 1.0);
+  if (wetness < 0.04) return 0.0;
+  float flatMask = 1.0 - smoothstep(0.18, 0.55, splat.y);
+  float hollow = terrainMacroFbm(worldXZ * 0.14 + vec2(4.2, -2.6));
+  float roadBias = clamp(splat.x, 0.0, 1.0) * 0.12;
+  float puddleEdge = mix(0.76, 0.52, wetness);
+  return smoothstep(puddleEdge, puddleEdge + 0.16, hollow + roadBias) * flatMask * smoothstep(0.04, 0.55, wetness);
+}
+${shader.fragmentShader}`
         .replace(
           '#include <map_fragment>',
           `vec2 groundUv = vWorldPos.xz * 0.17;
@@ -665,14 +736,48 @@ export function createThreeScenery(documentRoot) {
            vec3 dirtCol = texture2D(uDirtMap, groundUv * 1.15).rgb;
            vec3 sandCol = dirtCol * vec3(1.18, 1.12, 0.94);
            vec3 wn = abs(normalize(vWorldNorm));
+           float cliffBlend = wn.z / max(0.001, wn.x + wn.z);
            vec3 cliffX = texture2D(uCliffMap, vWorldPos.zy * 0.16).rgb;
            vec3 cliffZ = texture2D(uCliffMap, vWorldPos.xy * 0.16).rgb;
-           vec3 cliffCol = mix(cliffX, cliffZ, wn.z / max(0.001, wn.x + wn.z));
+           vec3 cliffCol = mix(cliffX, cliffZ, cliffBlend);
            vec3 splatCol = mix(grassCol, dirtCol, clamp(vSplat.x, 0.0, 1.0));
            splatCol = mix(splatCol, sandCol, clamp(vSplat.z, 0.0, 1.0));
            splatCol = mix(splatCol, cliffCol, clamp(vSplat.y, 0.0, 1.0));
-           splatCol *= (1.0 - clamp(vSplat.w, 0.0, 1.0) * 0.30);
+           float macroBreakup = terrainMacroFbm(vWorldPos.xz * 0.055);
+           float meadowTone = mix(0.88, 1.11, macroBreakup);
+           vec2 cloudUv = vWorldPos.xz * 0.022 + uCloudPhase;
+           float cloudPatch = terrainMacroFbm(cloudUv);
+           float cloudShade = smoothstep(0.42, 0.78, cloudPatch) * mix(0.22, 0.09, clamp(uOvercast, 0.0, 1.0));
+           float rainPuddle = terrainPuddleMask(vWorldPos.xz, vSplat, uWetSheen, uRain);
+           splatCol *= meadowTone * (1.0 - cloudShade) * (1.0 - clamp(vSplat.w, 0.0, 1.0) * 0.30);
+           splatCol *= mix(1.0, 0.70, rainPuddle);
            diffuseColor.rgb *= splatCol;`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           float puddleRoughMask = terrainPuddleMask(vWorldPos.xz, vSplat, uWetSheen, uRain);
+           roughnessFactor = mix(roughnessFactor, 0.16, puddleRoughMask);`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#if defined( USE_NORMALMAP_TANGENTSPACE )
+             vec2 normGroundUv = vWorldPos.xz * 0.17;
+             vec3 normGrass = texture2D(uGrassNormalMap, normGroundUv).xyz * 2.0 - 1.0;
+             vec3 normTrail = mix(normGrass, vec3(0.0, 0.0, 1.0), 0.35);
+             vec3 normW = abs(normalize(vWorldNorm));
+             float normCliffMix = normW.z / max(0.001, normW.x + normW.z);
+             vec3 normCliffX = texture2D(uCliffNormalMap, vWorldPos.zy * 0.16).xyz * 2.0 - 1.0;
+             vec3 normCliffZ = texture2D(uCliffNormalMap, vWorldPos.xy * 0.16).xyz * 2.0 - 1.0;
+             vec3 normStoneX = texture2D(uStoneNormalMap, vWorldPos.zy * 0.22 + vec2(0.17, 0.31)).xyz * 2.0 - 1.0;
+             vec3 normStoneZ = texture2D(uStoneNormalMap, vWorldPos.xy * 0.22 + vec2(0.17, 0.31)).xyz * 2.0 - 1.0;
+             vec3 normCliff = mix(mix(normCliffX, normCliffZ, normCliffMix), mix(normStoneX, normStoneZ, normCliffMix), 0.14);
+             vec3 mapN = mix(normGrass, normTrail, clamp(max(vSplat.x * 0.9, vSplat.z * 0.85), 0.0, 1.0));
+             mapN = mix(mapN, normCliff, clamp(vSplat.y, 0.0, 1.0));
+             float puddleFlat = terrainPuddleMask(vWorldPos.xz, vSplat, uWetSheen, uRain);
+             mapN.xy *= normalScale * (1.0 - puddleFlat * 0.82);
+             normal = normalize(tbn * mapN);
+           #endif`,
         );
     };
   }
@@ -681,28 +786,24 @@ export function createThreeScenery(documentRoot) {
   group.add(terrain);
   occluders.push(terrain);
 
-  // 3. Multi-layered Distant West Ronfaure Mountain & Forest Ridge Rings
-  const makeRidgeRing = (radius, height, colorHex, freqA, freqB, yPos) => {
-    const geom = new THREE.CylinderGeometry(radius, radius + 12, height, 80, 4, true);
-    const rPos = geom.attributes.position;
-    for (let i = 0; i < rPos.count; i++) {
-      const y = rPos.getY(i);
-      if (y > -height * 0.25) {
-        const a = Math.atan2(rPos.getZ(i), rPos.getX(i));
-        const peak = 12 * Math.sin(a * freqA + 0.4) + 7.5 * Math.cos(a * freqB - 0.8) + 4 * Math.sin(a * 17);
-        rPos.setY(i, y + peak * clamp01((y + height * 0.5) / (height * 0.85)));
-      }
-    }
-    geom.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.98, metalness: 0.0, side: THREE.BackSide });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.position.y = yPos;
-    mesh.userData.pickable = false;
-    group.add(mesh);
-    return mesh;
+  // 3. Distant West Ronfaure Ridge Rings & Misty San d'Oria Skyline
+  const horizon = createRonfaureHorizon();
+  group.add(horizon.group);
+  const atmosphere = createRonfaureAtmosphere();
+  group.add(atmosphere.group);
+
+  // Shared wind, foliage translucency, and cloth banner uniforms
+  const foliageUniforms = {
+    uTime: { value: 0.0 },
+    uWind: { value: 0.35 },
+    uSunDir: { value: new THREE.Vector3(0.58, 0.62, 0.52).normalize() },
+    uSunColor: { value: new THREE.Color(0xfff4d4) },
+    uTranslucency: { value: 1.0 },
   };
-  makeRidgeRing(152, 34, 0x4b634a, 6, 11, 5);
-  makeRidgeRing(194, 58, 0x677d88, 5, 9, 14);
+  const bannerUniforms = {
+    uTime: { value: 0.0 },
+    uWind: { value: 0.35 },
+  };
 
   // Shared painted PBR materials (bound to both fallback meshes and Blender .glb exports)
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -748,28 +849,60 @@ export function createThreeScenery(documentRoot) {
     roughness: 0.82,
   });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x2d2b28, roughness: 0.52, metalness: 0.72 });
-  const bannerMat = new THREE.MeshStandardMaterial({
-    color: textures.hasPainted ? 0xffffff : 0x9b3124,
-    map: textures.banner ?? null,
-    roughness: 0.86,
-    side: THREE.DoubleSide,
-  });
-  const pineFoliageMat = new THREE.MeshStandardMaterial({
-    color: 0xe6f0d8,
-    map: textures.foliageAtlas ?? null,
-    alphaTest: textures.foliageAtlas ? 0.38 : 0,
-    roughness: 0.86,
-    side: THREE.DoubleSide,
-  });
-  const oakFoliageMat = new THREE.MeshStandardMaterial({
-    color: 0xecf2d8,
-    map: textures.foliageAtlas ?? null,
-    alphaTest: textures.foliageAtlas ? 0.38 : 0,
-    roughness: 0.86,
-    side: THREE.DoubleSide,
-  });
-  const fallbackPineMat = new THREE.MeshStandardMaterial({ color: 0x3b5e32, roughness: 0.88, flatShading: true });
-  const fallbackOakMat = new THREE.MeshStandardMaterial({ color: 0x567536, roughness: 0.88, flatShading: true });
+  const gateBannerMat = createBannerMaterial(
+    {
+      color: textures.hasPainted ? 0xffffff : 0x9b3124,
+      map: textures.banner ?? null,
+      roughness: 0.86,
+      side: THREE.DoubleSide,
+    },
+    bannerUniforms,
+    'ronfaure-gate-banner-v1',
+    false,
+  );
+  const waystationBannerMat = createBannerMaterial(
+    {
+      color: textures.hasPainted ? 0xffffff : 0x9b3124,
+      map: textures.banner ?? null,
+      roughness: 0.86,
+      side: THREE.DoubleSide,
+    },
+    bannerUniforms,
+    'ronfaure-waystation-banner-v1',
+    true,
+  );
+  const pineFoliageMat = applyFoliageWindAndTranslucency(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6f0d8,
+      map: textures.foliageAtlas ?? null,
+      alphaTest: textures.foliageAtlas ? 0.38 : 0,
+      roughness: 0.86,
+      side: THREE.DoubleSide,
+    }),
+    foliageUniforms,
+    'ronfaure-pine-foliage-v1',
+  );
+  const oakFoliageMat = applyFoliageWindAndTranslucency(
+    new THREE.MeshStandardMaterial({
+      color: 0xecf2d8,
+      map: textures.foliageAtlas ?? null,
+      alphaTest: textures.foliageAtlas ? 0.38 : 0,
+      roughness: 0.86,
+      side: THREE.DoubleSide,
+    }),
+    foliageUniforms,
+    'ronfaure-oak-foliage-v1',
+  );
+  const fallbackPineMat = applyFoliageWindAndTranslucency(
+    new THREE.MeshStandardMaterial({ color: 0x3b5e32, roughness: 0.88, flatShading: true }),
+    foliageUniforms,
+    'ronfaure-fallback-pine-v1',
+  );
+  const fallbackOakMat = applyFoliageWindAndTranslucency(
+    new THREE.MeshStandardMaterial({ color: 0x567536, roughness: 0.88, flatShading: true }),
+    foliageUniforms,
+    'ronfaure-fallback-oak-v1',
+  );
 
   // 4. Instanced Ronfaure Pines & Oaks (fallback meshes stay active until Blender .glb foliage cards finish loading)
   const pines = trees.filter(t => !t.broadleaf);
@@ -844,6 +977,7 @@ export function createThreeScenery(documentRoot) {
     roughness: 0.94,
     side: THREE.DoubleSide,
   });
+  tuftMat.customProgramCacheKey = () => 'ronfaure-grass-tuft-v1';
   tuftMat.onBeforeCompile = shader => {
     shader.uniforms.uTime = grassUniforms.uTime;
     shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
@@ -894,7 +1028,7 @@ export function createThreeScenery(documentRoot) {
 
   // 6. Fallback Hero Structures (replaced asynchronously by Blender .glb models)
   const fallbackGate = buildFallbackGate(group, occluders, stoneMat, mossStoneMat);
-  const waystation = buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, bannerMat, textures.glow);
+  const waystation = buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, waystationBannerMat, textures.glow);
   const fallbackBridge = buildFallbackBridge(group, occluders, woodMat);
 
   // North Gate Wrought-Iron Brazier Fire Sprites
@@ -1080,7 +1214,8 @@ export function createThreeScenery(documentRoot) {
   driftBranch.castShadow = true;
   group.add(driftBranch);
 
-  const applyReedSway = mat => {
+  const applyReedSway = (mat, cacheKey) => {
+    mat.customProgramCacheKey = () => cacheKey;
     mat.onBeforeCompile = shader => {
       shader.uniforms.uTime = grassUniforms.uTime;
       shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
@@ -1098,8 +1233,8 @@ export function createThreeScenery(documentRoot) {
     };
     return mat;
   };
-  const reedMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 }));
-  const cattailMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 }));
+  const reedMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x5c7232, roughness: 0.9 }), 'ronfaure-reed-v1');
+  const cattailMat = applyReedSway(new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.92 }), 'ronfaure-cattail-v1');
   const reedClusterSpots = [
     [-16.0, 69.8], [-15.6, 70.8], [-15.8, 71.6], [-10.2, 70.2], [-10.0, 71.2], [-9.8, 69.4],
     [-3.4, 68.8], [3.4, 69.2], [-3.8, 71.2], [3.9, 71.4],
@@ -1133,25 +1268,33 @@ export function createThreeScenery(documentRoot) {
   catInst.userData.pickable = false;
   group.add(reedInst, catInst);
 
-  // Coastal harbor lantern bulbs & bloom halos on Boat Shore pier & Fishing Bank dock
+  // Coastal harbor lantern bulbs, pendulum pivots & bloom halos on Boat Shore pier & Fishing Bank dock
   const harborLanternGlassMat = new THREE.MeshStandardMaterial({
     color: 0xffd27a, emissive: 0xff9a36, emissiveIntensity: 0.5, roughness: 0.25,
   });
   const harborLanternHalos = [];
+  const hangingLanternPivots = [waystation.lanternPivot];
   for (const [lx, ly, lz] of [[-0.72, 2.98, 79.6], [-12.58, 2.48, 77.1]]) {
+    const pivot = new THREE.Group();
+    pivot.name = 'HarborLanternPivot';
+    pivot.position.set(lx, ly + 0.24, lz);
+    pivot.userData.pickable = false;
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), harborLanternGlassMat);
-    bulb.position.set(lx, ly, lz);
-    group.add(bulb);
+    bulb.position.set(0, -0.24, 0);
+    bulb.userData.pickable = false;
+    pivot.add(bulb);
     if (textures.glow) {
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({
         map: textures.glow, color: 0xffa84d, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false,
       }));
-      halo.position.set(lx, ly, lz);
+      halo.position.set(0, -0.24, 0);
       halo.scale.set(2.1, 2.1, 1);
       halo.userData.pickable = false;
-      group.add(halo);
+      pivot.add(halo);
       harborLanternHalos.push(halo);
     }
+    group.add(pivot);
+    hangingLanternPivots.push(pivot);
   }
 
   // 9. Async Abortable Blender .glb Asset Loader (swaps in real branching foliage cards & carved San d'Orian ruins)
@@ -1166,7 +1309,7 @@ export function createThreeScenery(documentRoot) {
       mat_timber: woodMat,
       mat_roof: roofMat,
       mat_iron: ironMat,
-      mat_banner: bannerMat,
+      mat_banner: gateBannerMat,
       mat_window: waystation.windowMat,
       mat_cliff: cliffRockMat,
       mat_gold: new THREE.MeshStandardMaterial({ color: 0xc8b27c, roughness: 0.88 }),
@@ -1368,7 +1511,7 @@ export function createThreeScenery(documentRoot) {
       ];
       for (const [px, pz, rotY, sc] of placements) {
         const clone = sceneObj.clone(true);
-        clone.position.set(px, terrainHeight(px, pz) - 0.1, pz);
+        clone.position.set(px, terrainHeight(px, pz) - 0.55, pz);
         clone.rotation.y = rotY;
         clone.scale.setScalar(sc);
         group.add(clone);
@@ -1390,6 +1533,26 @@ export function createThreeScenery(documentRoot) {
     group,
     occluders,
     waystationBanner: waystation.banner,
+    horizon,
+    atmosphere,
+    foliageUniforms,
+    bannerUniforms,
+    terrainUniforms,
+    terrainMaterial: terrainMat,
+    foliageMaterials: {
+      pine: pineFoliageMat,
+      oak: oakFoliageMat,
+      fallbackPine: fallbackPineMat,
+      fallbackOak: fallbackOakMat,
+    },
+    bannerMaterials: {
+      northGate: gateBannerMat,
+      waystation: waystationBannerMat,
+    },
+    sunbeamPool: atmosphere.sunbeamPool,
+    fireflyPool: atmosphere.fireflyPool,
+    hangingLanterns: hangingLanternPivots,
+    cloudShadowOffset: atmosphere.cloudShadowOffset,
     skyUniforms: sky.uniforms,
     oceanUniforms: oceanMat.uniforms,
     streamUniforms: streamMat.uniforms,
@@ -1401,6 +1564,7 @@ export function createThreeScenery(documentRoot) {
       const rainWeight = clamp01(weatherState?.weights?.rain ?? 0);
       const overcast = clamp01(weatherState?.overcast ?? 0);
       const wetSheen = clamp01(weatherState?.wetSheen ?? 0);
+      const windStrength = animate ? computeWindStrength(rainWeight, overcast) : 0;
 
       sky.uniforms.uTime.value = t;
       sky.uniforms.uOvercast.value = overcast;
@@ -1410,6 +1574,24 @@ export function createThreeScenery(documentRoot) {
       sky.uniforms.uSunDir.value.set(...preset.sunDir).normalize();
       sky.uniforms.uCloudColor.value.setHex(preset.cloudColor);
       sky.uniforms.uStars.value = preset.stars;
+
+      horizon.update(preset);
+      atmosphere.update(timeSeconds, preset, animate, weatherState);
+
+      foliageUniforms.uTime.value = t;
+      foliageUniforms.uWind.value = windStrength;
+      foliageUniforms.uSunColor.value.setHex(preset.sunColor);
+      foliageUniforms.uSunDir.value.set(...preset.sunDir).normalize();
+      foliageUniforms.uTranslucency.value = (1 - overcast * 0.65) * (1 - clamp01(preset.stars) * 0.72);
+
+      bannerUniforms.uTime.value = t;
+      bannerUniforms.uWind.value = windStrength;
+
+      terrainUniforms.uTime.value = t;
+      terrainUniforms.uOvercast.value = overcast;
+      terrainUniforms.uWetSheen.value = wetSheen;
+      terrainUniforms.uRain.value = rainWeight;
+      terrainUniforms.uCloudPhase.value.set(atmosphere.cloudShadowOffset.x, atmosphere.cloudShadowOffset.y);
 
       grassUniforms.uTime.value = t;
       oceanMat.uniforms.uTime.value = t;
@@ -1435,11 +1617,22 @@ export function createThreeScenery(documentRoot) {
       waystation.windowMat.emissiveIntensity = preset.lanternIntensity > 0 ? 1.55 : 0.25;
       waystation.lanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.2 : 0.4;
       harborLanternGlassMat.emissiveIntensity = preset.lanternIntensity > 0 ? 2.3 : 0.4;
+      const lanternPulse = animate ? 0.92 + 0.08 * Math.sin(timeSeconds * 5.8) : 1;
       if (waystation.lanternHalo) {
-        waystation.lanternHalo.material.opacity = preset.lanternIntensity > 0 ? 0.72 : 0.08;
+        waystation.lanternHalo.material.opacity = preset.lanternIntensity > 0 ? 0.72 * lanternPulse : 0.08;
       }
-      harborLanternHalos.forEach(halo => {
-        halo.material.opacity = preset.lanternIntensity > 0 ? 0.76 : 0.08;
+      harborLanternHalos.forEach((halo, idx) => {
+        const pulse = animate ? 0.92 + 0.08 * Math.sin(timeSeconds * 5.3 + idx * 1.4) : 1;
+        halo.material.opacity = preset.lanternIntensity > 0 ? 0.76 * pulse : 0.08;
+      });
+      hangingLanternPivots.forEach((pivot, idx) => {
+        if (!animate) {
+          pivot.rotation.set(0, 0, 0);
+          return;
+        }
+        const swayAmp = 0.055 * (1 + rainWeight * 0.9);
+        pivot.rotation.z = Math.sin(timeSeconds * 1.65 + idx * 1.3) * swayAmp;
+        pivot.rotation.x = Math.cos(timeSeconds * 1.25 + idx * 0.9) * swayAmp * 0.55;
       });
       waystation.banner.rotation.x = animate ? Math.sin(timeSeconds * 2.2) * 0.08 : 0;
 
@@ -1458,14 +1651,32 @@ export function createThreeScenery(documentRoot) {
       if (disposed) return;
       disposed = true;
       abortController.abort();
+      group.remove(horizon.group, atmosphere.group);
+      horizon.dispose();
+      atmosphere.dispose();
+      const disposedGeoms = new Set();
+      const disposedMats = new Set();
       group.traverse(child => {
-        if (child.geometry) child.geometry.dispose();
+        if (child.geometry && !disposedGeoms.has(child.geometry)) {
+          disposedGeoms.add(child.geometry);
+          child.geometry.dispose();
+        }
         if (child.material) {
-          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
-          else child.material.dispose();
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          for (const mat of mats) {
+            if (mat && !disposedMats.has(mat)) {
+              disposedMats.add(mat);
+              mat.dispose();
+            }
+          }
         }
       });
-      loadedGeometries.forEach(g => g.dispose());
+      loadedGeometries.forEach(g => {
+        if (!disposedGeoms.has(g)) {
+          disposedGeoms.add(g);
+          g.dispose();
+        }
+      });
       textures.disposables.forEach(tex => tex.dispose());
       occluders.length = 0;
     },
