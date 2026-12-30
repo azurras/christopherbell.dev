@@ -6,6 +6,7 @@
   <meta name="author" content="Christopher Bell" />
   <th:block th:replace="~{fragments/social-preview :: socialPreview(${previewTitle != null ? previewTitle : 'CB | Raising Canes Box Index'}, ${previewDescription != null ? previewDescription : 'Weekly average Box Combo prices across major Raising Canes metros.'}, ${previewUrl != null ? previewUrl : 'https://www.christopherbell.dev/canes-box-tracker'}, 'https://www.christopherbell.dev/images/previews/christopherbell-dev.png', 'Raising Canes Box Index preview')}"></th:block>
   <title th:text="${pageTitle != null ? pageTitle : 'Raising Canes Box Index'}">Raising Cane's Box Index</title>
+  <link rel="alternate" type="application/atom+xml" title="Raising Cane's Box Index" href="https://www.christopherbell.dev/canes-box-tracker/feed.xml" />
   <link rel="stylesheet" type="text/css" href="/css/main.css" th:href="@{/css/main.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/quiet.css" th:href="@{/css/quiet.css}"/>
   <link rel="stylesheet" type="text/css" href="/css/tools.css" th:href="@{/css/tools.css}"/>
@@ -41,6 +42,9 @@
                   <hr class="canes-box-export-sep" />
                   <button id="canesBoxExportHistCsvBtn" type="button" class="canes-box-export-item" role="menuitem">Historical CSV (all weeks)</button>
                   <button id="canesBoxExportHistJsonBtn" type="button" class="canes-box-export-item" role="menuitem">Historical JSON</button>
+                  <hr class="canes-box-export-sep" />
+                  <a id="canesBoxFeedLink" href="/canes-box-tracker/feed.xml" class="canes-box-export-item" role="menuitem">Atom feed (XML)</a>
+                  <button id="canesBoxCopyBadgeBtn" type="button" class="canes-box-export-item" role="menuitem">Copy badge Markdown</button>
                   <p id="canesBoxExportStatus" class="canes-box-export-status" aria-live="polite"></p>
                 </div>
               </div>

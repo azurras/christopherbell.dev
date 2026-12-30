@@ -957,7 +957,9 @@ test('canes-box-tracker template and CSS lock Quiet regression fixes and remove 
   const css = fs.readFileSync('website/src/main/resources/static/css/tools.css', 'utf8');
 
   assert.match(html, /data-index-series="raising-canes-box-combo"/);
-  assert.match(html, /id="canesBoxExportPopover"[\s\S]*?id="canesBoxShareBtn"[\s\S]*?<\/div>/);
+  assert.match(html, /<link rel="alternate" type="application\/atom\+xml" title="Raising Cane's Box Index" href="https:\/\/www\.christopherbell\.dev\/canes-box-tracker\/feed\.xml" \/>/);
+  assert.match(html, /id="canesBoxExportPopover"[\s\S]*?id="canesBoxShareBtn"[\s\S]*?id="canesBoxFeedLink"[^>]*href="\/canes-box-tracker\/feed\.xml"[^>]*>Atom feed \(XML\)<\/a>[\s\S]*?id="canesBoxCopyBadgeBtn"[^>]*>Copy badge Markdown<\/button>[\s\S]*?<\/div>/);
+  assert.match(css, /\.canes-box-export-item\s*\{[^}]*display:\s*block;[^}]*text-decoration:\s*none;/s);
   assert.match(html, /role="tablist"[\s\S]*?data-view="overview"[\s\S]*?data-view="regions"[\s\S]*?data-view="markets"[\s\S]*?data-view="data"/);
   assert.match(html, /id="canesMetroDrawer"[^>]*role="dialog"[^>]*aria-modal="true"/);
   assert.match(html, /id="canesZipModal"[^>]*role="dialog"[^>]*aria-modal="true"/);

@@ -1,18 +1,23 @@
 package dev.christopherbell.view.tools;
 
+import dev.christopherbell.canesboxtracker.api.CanesBoxPagePreview;
+import dev.christopherbell.canesboxtracker.api.CanesBoxPagePreviewProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Serves standalone tool pages.
  */
 @Controller
 public class ToolsViewController {
-  private static final int MAX_METRO_QUERY_LENGTH = 80;
-  private static final String CANES_CANONICAL_URL = "https://www.christopherbell.dev/canes-box-tracker";
+  private final CanesBoxPagePreviewProvider canesBoxPagePreviewProvider;
+
+  /** Creates the controller backed by the published Box Index preview provider API. */
+  public ToolsViewController(CanesBoxPagePreviewProvider canesBoxPagePreviewProvider) {
+    this.canesBoxPagePreviewProvider = canesBoxPagePreviewProvider;
+  }
 
   /** Serves the public browser interface for the shared Java survival world. */
   @GetMapping({"/survive", "/survive/"})
@@ -21,7 +26,7 @@ public class ToolsViewController {
   }
 
   /**
-   * Serves the Cane's Box Tracker tool with optional metro-specific Open Graph preview tags.
+   * Serves the Cane's Box Tracker tool with live optional metro-specific Open Graph preview tags.
    *
    * @param metro optional metro name for share previews
    * @param model view model for dynamic preview metadata
@@ -32,35 +37,11 @@ public class ToolsViewController {
       @RequestParam(name = "metro", required = false) String metro,
       Model model
   ) {
-    String cleanMetro = sanitizeMetroParam(metro);
-    if (cleanMetro.isEmpty()) {
-      model.addAttribute("pageTitle", "Raising Canes Box Index");
-      model.addAttribute("previewTitle", "CB | Raising Canes Box Index");
-      model.addAttribute("previewDescription",
-          "Weekly average Box Combo prices across major Raising Canes metros.");
-      model.addAttribute("previewUrl", CANES_CANONICAL_URL);
-    } else {
-      model.addAttribute("pageTitle", cleanMetro + " | Raising Canes Box Index");
-      model.addAttribute("previewTitle", "CB | " + cleanMetro + " Box Combo Index");
-      model.addAttribute("previewDescription",
-          "Weekly verified Raising Canes Box Combo price trend for " + cleanMetro + ".");
-      model.addAttribute("previewUrl", UriComponentsBuilder.fromUriString(CANES_CANONICAL_URL)
-          .queryParam("metro", cleanMetro)
-          .build()
-          .encode()
-          .toUriString());
-    }
+    CanesBoxPagePreview preview = canesBoxPagePreviewProvider.buildPagePreviewMetadata(metro);
+    model.addAttribute("pageTitle", preview.pageTitle());
+    model.addAttribute("previewTitle", preview.previewTitle());
+    model.addAttribute("previewDescription", preview.previewDescription());
+    model.addAttribute("previewUrl", preview.previewUrl());
     return "canes-box-tracker.html";
-  }
-
-  private static String sanitizeMetroParam(String rawMetro) {
-    if (rawMetro == null) {
-      return "";
-    }
-    String withoutControls = rawMetro.replaceAll("[\\p{Cntrl}]+", " ").trim().replaceAll("\\s{2,}", " ");
-    if (withoutControls.length() > MAX_METRO_QUERY_LENGTH) {
-      return withoutControls.substring(0, MAX_METRO_QUERY_LENGTH).trim();
-    }
-    return withoutControls;
   }
 }

@@ -8,6 +8,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.christopherbell.canesboxtracker.CanesBoxSyndicationService;
+import dev.christopherbell.canesboxtracker.CanesBoxTrackerService;
+import dev.christopherbell.canesboxtracker.CanesBoxTrackerService.CachedHistoryView;
+import dev.christopherbell.canesboxtracker.CanesBoxTrackerService.HistoryView;
+import dev.christopherbell.canesboxtracker.model.CanesBoxMetroPrice;
+import dev.christopherbell.canesboxtracker.model.CanesBoxPriceConfidence;
+import dev.christopherbell.canesboxtracker.model.CanesBoxPriceQuality;
+import dev.christopherbell.canesboxtracker.model.CanesBoxPriceSource;
+import dev.christopherbell.canesboxtracker.model.CanesBoxPriceStatus;
+import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
+import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
 import dev.christopherbell.view.account.AccountViewController;
 import dev.christopherbell.view.content.ContentViewController;
 import dev.christopherbell.view.tools.ToolsViewController;
@@ -20,6 +31,9 @@ import dev.christopherbell.view.wfl.RestaurantProfilePage;
 import dev.christopherbell.view.wfl.RestaurantProfilePageService;
 import dev.christopherbell.view.wfl.WhatsForLunchViewController;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -38,11 +53,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     WhatsForLunchViewController.class
 })
 @AutoConfigureMockMvc(addFilters = false)
+@Import(CanesBoxSyndicationService.class)
 public class ViewControllerTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean private VoidPostSocialPreviewService postPreviews;
   @MockitoBean private VoidUserSocialPreviewService userPreviews;
   @MockitoBean private RestaurantProfilePageService restaurantProfiles;
+  @MockitoBean private CanesBoxTrackerService canesBoxTrackerService;
 
   @Test
   void surviveIsAnInteractiveJavaGameWithInstructionsAndAttribution() throws Exception {
@@ -373,10 +390,75 @@ public class ViewControllerTest {
         .perform(get("/canes-box-tracker"))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("CB | Raising Canes Box Index")))
+        .andExpect(content().string(containsString(
+            "rel=\"alternate\" type=\"application/atom+xml\" title=\"Raising Cane's Box Index\" href=\"https://www.christopherbell.dev/canes-box-tracker/feed.xml\"")))
         .andExpect(content().string(containsString("Metro Trend")))
         .andExpect(content().string(not(containsString("Chicken signal"))))
         .andExpect(content().string(not(containsString("One Metro Signal"))))
         .andExpect(content().string(containsString("id=\"canesBoxChart\"")));
+  }
+
+  @Test
+  @DisplayName("Raising Canes Box Index renders live verified Open Graph metadata for national and ?metro=")
+  public void getCanesBoxTrackerPage_rendersLiveVerifiedOpenGraphMetadata() throws Exception {
+    CanesBoxMetroPrice austinPrev = new CanesBoxMetroPrice(
+        "Austin", "Austin", "TX", "ref-1", "Austin #1", "100 Main St", "https://example.test",
+        new BigDecimal("10.00"), new BigDecimal("10.00"), new BigDecimal("10.00"), 2, List.of(),
+        "USD", CanesBoxPriceStatus.SUCCESS.name(), CanesBoxPriceSource.OFFICIAL_API.name(),
+        CanesBoxPriceQuality.VERIFIED.name(), CanesBoxPriceConfidence.HIGH.name(),
+        "h1", "The Box Combo", null, null,
+        Instant.parse("2025-12-08T12:00:00Z"), Instant.parse("2025-12-08T12:00:00Z"), null);
+    CanesBoxMetroPrice austinNow = new CanesBoxMetroPrice(
+        "Austin", "Austin", "TX", "ref-1", "Austin #1", "100 Main St", "https://example.test",
+        new BigDecimal("11.00"), new BigDecimal("11.00"), new BigDecimal("11.00"), 3, List.of(),
+        "USD", CanesBoxPriceStatus.SUCCESS.name(), CanesBoxPriceSource.OFFICIAL_API.name(),
+        CanesBoxPriceQuality.VERIFIED.name(), CanesBoxPriceConfidence.HIGH.name(),
+        "h2", "The Box Combo", null, null,
+        Instant.parse("2026-12-14T12:00:00Z"), Instant.parse("2026-12-14T12:00:00Z"), null);
+    CanesBoxWeeklyPriceDetail priorWeek = new CanesBoxWeeklyPriceDetail(
+        "2025-12-08", Instant.parse("2025-12-08T12:00:00Z"), new BigDecimal("11.00"),
+        "USD", 1, 1, 1, 0, 0, List.of(austinPrev));
+    CanesBoxWeeklyPriceDetail latestWeek = new CanesBoxWeeklyPriceDetail(
+        "2026-12-14", Instant.parse("2026-12-14T12:00:00Z"), new BigDecimal("11.55"),
+        "USD", 1, 1, 1, 0, 0, List.of(austinNow));
+    when(canesBoxTrackerService.getCachedHistory(HistoryView.SUMMARY)).thenReturn(
+        new CachedHistoryView(
+            new CanesBoxTrackerHistory(latestWeek, List.of(priorWeek, latestWeek)),
+            "W/\"live\""));
+
+    mockMvc.perform(get("/canes-box-tracker"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString(
+            "property=\"og:title\" content=\"CB | Raising Canes Box Index — $11.55\"")))
+        .andExpect(content().string(containsString(
+            "name=\"description\" content=\"Latest Box Combo avg $11.55 (+5.0% YoY) across 1 verified metro (3 stores). Week of 2026-12-14.\"")))
+        .andExpect(content().string(containsString(
+            "property=\"og:description\" content=\"Latest Box Combo avg $11.55 (+5.0% YoY) across 1 verified metro (3 stores). Week of 2026-12-14.\"")));
+
+    mockMvc.perform(get("/canes-box-tracker").param("metro", "austin"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString(
+            "<title>Austin | Raising Canes Box Index</title>")))
+        .andExpect(content().string(containsString(
+            "property=\"og:title\" content=\"CB | Austin Box Combo — $11.00\"")))
+        .andExpect(content().string(containsString(
+            "property=\"og:description\" content=\"Austin Box Combo avg $11.00 (+10.0% YoY) from 3 stores. Week of 2026-12-14.\"")))
+        .andExpect(content().string(containsString(
+            "property=\"og:url\" content=\"https://www.christopherbell.dev/canes-box-tracker?metro=Austin\"")));
+
+    mockMvc.perform(get("/canes-box-tracker").param("metro", "Unknown"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString(
+            "property=\"og:title\" content=\"CB | Unknown Box Combo Index\"")))
+        .andExpect(content().string(containsString(
+            "property=\"og:description\" content=\"Weekly verified Raising Canes Box Combo price trend for Unknown.\"")));
+
+    mockMvc.perform(get("/canes-box-tracker").param("metro", "!!!"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString(
+            "property=\"og:title\" content=\"CB | !!! Box Combo Index\"")))
+        .andExpect(content().string(containsString(
+            "property=\"og:description\" content=\"Weekly verified Raising Canes Box Combo price trend for !!!.\"")));
   }
 
   @Test

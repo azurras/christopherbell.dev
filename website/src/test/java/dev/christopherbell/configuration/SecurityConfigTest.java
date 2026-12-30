@@ -160,6 +160,16 @@ class SecurityConfigTest {
   }
 
   @Test
+  void publicMatchers_allowGetCanesFeedAndBadgeAndRejectMutations() throws Exception {
+    var matchers = publicMatchers();
+    for (var path : List.of("/canes-box-tracker/feed.xml", "/canes-box-tracker/badge.svg")) {
+      assertTrue(matchers.stream().anyMatch(matcher -> matcher.matches(request("GET", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("POST", path))), path);
+      assertFalse(matchers.stream().anyMatch(matcher -> matcher.matches(request("DELETE", path))), path);
+    }
+  }
+
+  @Test
   void publicMatchers_allowGetCanesZipLookupAndRejectPost() throws Exception {
     var matchers = publicMatchers();
     var path = "/api/canes-box-tracker/2026-06-04/nearby/zip/78701";

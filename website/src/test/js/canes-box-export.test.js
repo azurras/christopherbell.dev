@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   CANES_INDEX_SERIES_META,
+  buildCanesBoxBadgeMarkdown,
   buildCanesBoxCitationText,
   buildCanesBoxHistoricalCsv,
   buildCanesBoxHistoricalJson,
@@ -303,6 +304,28 @@ test('buildCanesBoxHistoricalJson outputs structured schema with deterministic t
   assert.equal(parsed.latest.metroPrices.length, 1);
   assert.equal(parsed.latest.metroPrices[0].metroName, 'Austin');
   assert.equal(parsed.weeks.every(week => week.metroPrices.length === 1), true);
+});
+
+test('buildCanesBoxBadgeMarkdown encodes metros, strips controls, escapes brackets, and guards origin', () => {
+  assert.equal(
+    buildCanesBoxBadgeMarkdown(),
+    "[![Raising Cane's Box Index](https://www.christopherbell.dev/canes-box-tracker/badge.svg)](https://www.christopherbell.dev/canes-box-tracker)",
+  );
+  assert.equal(
+    buildCanesBoxBadgeMarkdown({ metroName: 'Dallas-Fort Worth & More' }),
+    "[![Raising Cane's Box Index · Dallas-Fort Worth & More](https://www.christopherbell.dev/canes-box-tracker/badge.svg?metro=Dallas-Fort%20Worth%20%26%20More)](https://www.christopherbell.dev/canes-box-tracker?metro=Dallas-Fort%20Worth%20%26%20More)",
+  );
+  assert.equal(
+    buildCanesBoxBadgeMarkdown({
+      metroName: 'Austin\r\n[test]\u0007',
+      origin: 'https://preview.example.test///',
+    }),
+    "[![Raising Cane's Box Index · Austin \\[test\\]](https://preview.example.test/canes-box-tracker/badge.svg?metro=Austin%20%5Btest%5D)](https://preview.example.test/canes-box-tracker?metro=Austin%20%5Btest%5D)",
+  );
+  assert.equal(
+    buildCanesBoxBadgeMarkdown({ metroName: '   ', origin: 'javascript:alert(1)' }),
+    "[![Raising Cane's Box Index](https://www.christopherbell.dev/canes-box-tracker/badge.svg)](https://www.christopherbell.dev/canes-box-tracker)",
+  );
 });
 
 test('buildCanesBoxCitationText formats populated and empty citations cleanly', () => {

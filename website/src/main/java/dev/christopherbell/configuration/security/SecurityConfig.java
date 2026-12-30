@@ -109,6 +109,8 @@ public class SecurityConfig {
       "GET:/manifest.webmanifest",
       "GET:/profile",
       "GET:/canes-box-tracker",
+      "GET:/canes-box-tracker/feed.xml",
+      "GET:/canes-box-tracker/badge.svg",
       "GET:/canes-box-tracker/**",
       // Public read-only post APIs (method-scoped)
       "GET:/api/canes-box-tracker" + APIVersion.V20260604 + "/history",
