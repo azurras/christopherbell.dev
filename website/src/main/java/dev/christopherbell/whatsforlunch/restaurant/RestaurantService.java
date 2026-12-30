@@ -4,6 +4,8 @@ import dev.christopherbell.libs.api.exception.InvalidRequestException;
 import dev.christopherbell.libs.api.exception.ResourceExistsException;
 import dev.christopherbell.libs.api.exception.ResourceNotFoundException;
 import dev.christopherbell.libs.api.exception.ServiceUnavailableException;
+import dev.christopherbell.libs.cache.CacheStats;
+import dev.christopherbell.libs.cache.CacheStatsSource;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
 import dev.christopherbell.location.model.ZipCoordinateDetail;
@@ -61,6 +63,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -85,7 +88,9 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Service
 @Slf4j
-public class RestaurantService {
+public class RestaurantService implements CacheStatsSource {
+  private static final String TODAY_PICKS_CACHE_NAME = "wflToday";
+  private static final String TOP_LIKED_CACHE_NAME = "wflTopLiked";
   private static final double EARTH_RADIUS_MILES = 3958.7613;
   private static final int ADMIN_LIST_PAGE_SIZE = 100;
   private static final int DUPLICATE_CLEANUP_PAGE_SIZE = 100;
@@ -125,9 +130,15 @@ public class RestaurantService {
   private final Object todayPicksCacheLock = new Object();
   private volatile CachedTodayPicks cachedTodayPicks;
   private long todayPicksCacheGeneration;
+  private final AtomicLong todayPicksCacheHits = new AtomicLong();
+  private final AtomicLong todayPicksCacheMisses = new AtomicLong();
+  private Instant todayPicksCacheLastRefreshedAt;
 
   private final Object topLikedCacheLock = new Object();
   private long topLikedCacheGeneration;
+  private final AtomicLong topLikedCacheHits = new AtomicLong();
+  private final AtomicLong topLikedCacheMisses = new AtomicLong();
+  private Instant topLikedCacheLastRefreshedAt;
   private final Map<Integer, CachedTopLiked> topLikedCache =
       new LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -275,16 +286,62 @@ public class RestaurantService {
         permissionService.currentAccountIdOptional());
   }
 
+  @Override
+  public List<CacheStats> cacheStats() {
+    return List.of(getTodayPicksCacheStats(), getTopLikedCacheStats());
+  }
+
+  /** Returns a read-only telemetry snapshot for today's lunch picks cache. */
+  public CacheStats getTodayPicksCacheStats() {
+    int entries;
+    long generation;
+    Instant lastRefreshedAt;
+    synchronized (todayPicksCacheLock) {
+      entries = cachedTodayPicks == null ? 0 : 1;
+      generation = todayPicksCacheGeneration;
+      lastRefreshedAt = todayPicksCacheLastRefreshedAt;
+    }
+    return CacheStats.of(
+        TODAY_PICKS_CACHE_NAME,
+        entries,
+        todayPicksCacheHits.get(),
+        todayPicksCacheMisses.get(),
+        generation,
+        lastRefreshedAt);
+  }
+
+  /** Returns a read-only telemetry snapshot for the top-liked restaurants cache. */
+  public CacheStats getTopLikedCacheStats() {
+    int entries;
+    long generation;
+    Instant lastRefreshedAt;
+    synchronized (topLikedCacheLock) {
+      entries = topLikedCache.size();
+      generation = topLikedCacheGeneration;
+      lastRefreshedAt = topLikedCacheLastRefreshedAt;
+    }
+    return CacheStats.of(
+        TOP_LIKED_CACHE_NAME,
+        entries,
+        topLikedCacheHits.get(),
+        topLikedCacheMisses.get(),
+        generation,
+        lastRefreshedAt);
+  }
+
   private CachedTodayPicks loadOrBuildTodayPicks(LocalDate today) {
     var existing = cachedTodayPicks;
     if (existing != null && today.equals(existing.pickDate())) {
+      todayPicksCacheHits.incrementAndGet();
       return existing;
     }
     long observedGeneration;
     synchronized (todayPicksCacheLock) {
       if (cachedTodayPicks != null && today.equals(cachedTodayPicks.pickDate())) {
+        todayPicksCacheHits.incrementAndGet();
         return cachedTodayPicks;
       }
+      todayPicksCacheMisses.incrementAndGet();
       observedGeneration = todayPicksCacheGeneration;
     }
 
@@ -306,9 +363,11 @@ public class RestaurantService {
 
     var publicDetails = toPublicVoteDetails(picks);
     var built = new CachedTodayPicks(today, publicDetails, weakEtagFor(publicDetails));
+    var refreshedAt = clock.instant();
     synchronized (todayPicksCacheLock) {
       if (todayPicksCacheGeneration == observedGeneration) {
         cachedTodayPicks = built;
+        todayPicksCacheLastRefreshedAt = refreshedAt;
       }
     }
     return built;
@@ -600,11 +659,13 @@ public class RestaurantService {
     synchronized (topLikedCacheLock) {
       var existing = topLikedCache.get(pageSize);
       if (existing != null && existing.expiresAt().isAfter(now)) {
+        topLikedCacheHits.incrementAndGet();
         return existing;
       }
       if (existing != null) {
         topLikedCache.remove(pageSize);
       }
+      topLikedCacheMisses.incrementAndGet();
       observedGeneration = topLikedCacheGeneration;
     }
 
@@ -617,6 +678,7 @@ public class RestaurantService {
     synchronized (topLikedCacheLock) {
       if (topLikedCacheGeneration == observedGeneration) {
         topLikedCache.put(pageSize, built);
+        topLikedCacheLastRefreshedAt = now;
       }
     }
     return built;

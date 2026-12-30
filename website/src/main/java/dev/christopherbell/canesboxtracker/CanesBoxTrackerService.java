@@ -11,6 +11,8 @@ import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerHistory;
 import dev.christopherbell.canesboxtracker.model.CanesBoxTrackerProperties;
 import dev.christopherbell.canesboxtracker.model.CanesBoxWeeklyPriceDetail;
 import dev.christopherbell.libs.api.exception.InvalidRequestException;
+import dev.christopherbell.libs.cache.CacheStats;
+import dev.christopherbell.libs.cache.CacheStatsSource;
 import dev.christopherbell.libs.lease.CollectorLeaseGuard;
 import dev.christopherbell.libs.lease.LeaseOwnershipLostException;
 import dev.christopherbell.libs.lease.ScheduledCollectorCoordinator;
@@ -37,6 +39,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -54,8 +57,10 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 @Slf4j
-public class CanesBoxTrackerService {
+public class CanesBoxTrackerService implements CacheStatsSource {
   public static final String LEASE_NAME = "canes-box-price-collection";
+  private static final String HISTORY_CACHE_NAME = "canesHistory";
+  private static final int HISTORY_CACHE_VIEW_COUNT = 2;
   private static final int AVERAGE_PRICE_SCALE = 2;
   private static final int YIELD_PERCENT_SCALE = 1;
   private static final int MAX_ISSUE_REASON_LENGTH = 240;
@@ -83,6 +88,9 @@ public class CanesBoxTrackerService {
   private final Object historyCacheLock = new Object();
   private volatile HistoryCacheSnapshot cachedHistory;
   private long historyCacheGeneration;
+  private final AtomicLong historyCacheHits = new AtomicLong();
+  private final AtomicLong historyCacheMisses = new AtomicLong();
+  private Instant historyCacheLastRefreshedAt;
 
   /**
    * Selects whether {@code /history} includes historical per-store samples.
@@ -298,6 +306,30 @@ public class CanesBoxTrackerService {
     };
   }
 
+  @Override
+  public List<CacheStats> cacheStats() {
+    return List.of(getHistoryCacheStats());
+  }
+
+  /** Returns a read-only telemetry snapshot for the Raising Canes history cache. */
+  public CacheStats getHistoryCacheStats() {
+    int entries;
+    long generation;
+    Instant lastRefreshedAt;
+    synchronized (historyCacheLock) {
+      entries = cachedHistory == null ? 0 : HISTORY_CACHE_VIEW_COUNT;
+      generation = historyCacheGeneration;
+      lastRefreshedAt = historyCacheLastRefreshedAt;
+    }
+    return CacheStats.of(
+        HISTORY_CACHE_NAME,
+        entries,
+        historyCacheHits.get(),
+        historyCacheMisses.get(),
+        generation,
+        lastRefreshedAt);
+  }
+
   private void invalidateHistoryCache() {
     synchronized (historyCacheLock) {
       historyCacheGeneration++;
@@ -308,19 +340,24 @@ public class CanesBoxTrackerService {
   private HistoryCacheSnapshot loadOrBuildHistoryCache() {
     HistoryCacheSnapshot existing = cachedHistory;
     if (existing != null) {
+      historyCacheHits.incrementAndGet();
       return existing;
     }
     long observedGeneration;
     synchronized (historyCacheLock) {
       if (cachedHistory != null) {
+        historyCacheHits.incrementAndGet();
         return cachedHistory;
       }
+      historyCacheMisses.incrementAndGet();
       observedGeneration = historyCacheGeneration;
     }
     HistoryCacheSnapshot built = buildHistoryCacheSnapshot();
+    Instant refreshedAt = clock.instant();
     synchronized (historyCacheLock) {
       if (historyCacheGeneration == observedGeneration) {
         cachedHistory = built;
+        historyCacheLastRefreshedAt = refreshedAt;
       }
     }
     return built;
