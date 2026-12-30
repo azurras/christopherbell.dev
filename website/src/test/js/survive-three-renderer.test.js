@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../../main/resources/static/js/vendor/three.module.min.js';
 import { GLTFLoader } from '../../main/resources/static/js/vendor/GLTFLoader.js';
-import { PHASE_LIGHTING, supportsHalfFloatBloom } from '../../main/resources/static/js/survive-three-renderer.js';
-import { createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
-import { createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
+import { PHASE_LIGHTING, RAIN_STREAK_POOL_COUNT, createRainPool, supportsHalfFloatBloom } from '../../main/resources/static/js/survive-three-renderer.js';
+import { EMBER_POOL_COUNT, SMOKE_POOL_COUNT, createThreeScenery, terrainSplatWeights, terrainVertexColor } from '../../main/resources/static/js/survive-three-scenery.js';
+import { HIT_SPARK_POOL_COUNT, createThreeActors, targetChevronColorHex } from '../../main/resources/static/js/survive-three-actors.js';
 import { groundHeight, streamCenter, terrainHeight, trailDistance, WAYSTATION_X, WAYSTATION_Z } from '../../main/resources/static/js/survive-world-art.js';
 import { paintAdventurerFace, paintAdventurerGear, resolveSurviveAssetBase } from '../../main/resources/static/js/survive-world-materials.js';
 
@@ -257,6 +257,95 @@ test('createThreeActors and createThreeScenery route texture and GLB requests th
     assert.ok(loadedTextureUrls.every(url => url.startsWith(`/${version}/images/survive/`)));
     assert.ok(fetchedUrls.every(url => url.startsWith(`/${version}/images/survive/`)));
   } finally {
+    actors.dispose();
+    scenery.dispose();
+  }
+});
+
+test('chevron halo, hit sparks, embers, smoke wisps, and rain streaks stay bounded, non-pickable, and respect reduced motion', t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = () => new Promise(() => {});
+
+  const actors = createThreeActors(null, null);
+  const scenery = createThreeScenery(null);
+  const rainPool = createRainPool();
+  try {
+    assert.equal(actors.chevronHalo.userData.pickable, false);
+    assert.equal(actors.sparkPool.count, HIT_SPARK_POOL_COUNT);
+    assert.equal(actors.sparkPool.vertexCount, 56);
+    assert.equal(actors.sparkPool.object.geometry.attributes.position.count, 56);
+    assert.equal(actors.sparkPool.object.userData.pickable, false);
+
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, locked: false, combatEffect: { weaponSkill: true, ageSeconds: 0.12 } },
+      0,
+      { status: 'COMBAT', phase: 'DAY', shelters: 0, boats: 0, enemy: 'WOLF', nextStrikeAt: null },
+      [],
+      1.0,
+      [],
+      { id: 'wolf-1', x: 2, z: -2, heading: 0 },
+      null,
+      null,
+      null,
+      'wolf-1',
+      { active: 'RAIN', weights: { clear: 0, mist: 0, rain: 1 }, overcast: 0.82, wetSheen: 0.88, rainStrength: 1, moteOpacity: 0.22 },
+    );
+    assert.equal(actors.sparkPool.object.visible, true, 'weapon skill hit sparks render while animated');
+    assert.equal(actors.sparkPool.object.geometry.attributes.position.count, 56, 'spark buffer stays strictly bounded');
+
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: false, locked: false, combatEffect: { weaponSkill: true, ageSeconds: 0.12 } },
+      0,
+      { status: 'COMBAT', phase: 'DAY', shelters: 0, boats: 0, enemy: 'WOLF', nextStrikeAt: null },
+      [],
+      1.0,
+      [],
+      { id: 'wolf-1', x: 2, z: -2, heading: 0 },
+      null,
+      null,
+      null,
+      'wolf-1',
+      { active: 'RAIN', weights: { clear: 0, mist: 0, rain: 1 }, overcast: 0.82, wetSheen: 0.88, rainStrength: 1, moteOpacity: 0.22 },
+    );
+    assert.equal(actors.sparkPool.object.visible, false, 'hit sparks hide under reduced motion');
+
+    assert.equal(scenery.emberPool.count, EMBER_POOL_COUNT);
+    assert.equal(scenery.emberPool.object.geometry.attributes.position.count, 24);
+    assert.equal(scenery.emberPool.object.userData.pickable, false);
+    assert.equal(scenery.smokePool.count, SMOKE_POOL_COUNT);
+    assert.equal(scenery.smokePool.object.children.length, 15);
+    assert.equal(scenery.smokePool.object.userData.pickable, false);
+
+    scenery.update(2.0, PHASE_LIGHTING.DAY, true, {
+      active: 'RAIN', weights: { clear: 0, mist: 0, rain: 1 }, overcast: 0.82, wetSheen: 0.88, rainStrength: 1, moteOpacity: 0.22,
+    });
+    assert.equal(scenery.streamUniforms.uRain.value, 1);
+    assert.equal(scenery.oceanUniforms.uRain.value, 1);
+    assert.equal(scenery.skyUniforms.uOvercast.value, 0.82);
+    assert.equal(scenery.emberPool.object.visible, true);
+    assert.equal(scenery.smokePool.object.visible, true);
+
+    scenery.update(2.5, PHASE_LIGHTING.DAY, false, {
+      active: 'CLEAR', weights: { clear: 1, mist: 0, rain: 0 }, overcast: 0, wetSheen: 0, rainStrength: 0, moteOpacity: 1,
+    });
+    assert.equal(scenery.streamUniforms.uRain.value, 0);
+    assert.equal(scenery.skyUniforms.uOvercast.value, 0);
+    assert.equal(scenery.emberPool.object.visible, false, 'embers hide under reduced motion');
+    assert.equal(scenery.smokePool.object.visible, false, 'smoke wisps hide under reduced motion');
+
+    assert.equal(rainPool.count, RAIN_STREAK_POOL_COUNT);
+    assert.equal(rainPool.vertexCount, 440);
+    assert.equal(rainPool.object.geometry.attributes.position.count, 440);
+    assert.equal(rainPool.object.userData.pickable, false);
+    rainPool.update(0, 0, 0, 1.0, 0, true);
+    assert.equal(rainPool.object.visible, false, 'rain hides during clear weather');
+    rainPool.update(0, 0, 0, 1.0, 0.9, true);
+    assert.equal(rainPool.object.visible, true, 'rain renders during wet weather');
+    rainPool.update(0, 0, 0, 1.0, 0.9, false);
+    assert.equal(rainPool.object.visible, false, 'rain hides under reduced motion');
+  } finally {
+    rainPool.dispose();
     actors.dispose();
     scenery.dispose();
   }

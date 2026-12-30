@@ -8,6 +8,7 @@ import { createThreeWorldRenderer } from './survive-three-renderer.js';
 import { createWorldFeedback } from './survive-world-feedback.js';
 import { createSurviveMinimap } from './survive-minimap.js';
 import { createSurviveAudio } from './survive-audio.js';
+import { sampleWeatherState, worldClockSeconds } from './survive-weather.js';
 import { acceptRemoteStrike, enemyCountered, enemyCounterPose, enemyDefeated, enemyFallPose, receivedCombatDamage } from './survive-action-pose.js';
 
 /** Shortest-arc angular step toward a target heading in radians. */
@@ -34,8 +35,23 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
   const locationLabel = documentRoot.getElementById('surviveWorldLocation');
   const target = documentRoot.getElementById('surviveWorldEnemyMarker');
   const fishingCue = documentRoot.getElementById('surviveFishingCue');
+  const weatherBadge = documentRoot.getElementById('surviveWeather');
+  const weatherLabel = documentRoot.getElementById('surviveWeatherLabel');
   const audioToggle = documentRoot.getElementById('surviveAudioToggle');
   const audio = createSurviveAudio(documentRoot);
+  const currentWeather = sampleWeatherState(0);
+  let weatherClockBaseSeconds = 0;
+  let weatherClockSyncedAtMs = Date.now();
+  let lastWeatherToken = '';
+  function syncWeatherHud(sample) {
+    if (sample.active === lastWeatherToken) return;
+    lastWeatherToken = sample.active;
+    if (weatherBadge?.dataset) weatherBadge.dataset.weather = sample.active;
+    weatherBadge?.setAttribute?.('aria-label', `Weather: ${sample.label}`);
+    if (weatherLabel) weatherLabel.textContent = sample.label;
+    audio.setWeather(sample.active);
+  }
+  syncWeatherHud(currentWeather);
   function syncAudioToggle() {
     if (!audioToggle?.setAttribute) return;
     const enabled = !audio.isMuted();
@@ -606,8 +622,11 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
       drawHeading = motionPreference?.matches ? position.heading : stepHeading(drawHeading, position.heading, Math.min(1, seconds * 14));
       const combatEffect = pose && (pose.action === 'ATTACK' || pose.action === 'WEAPON_SKILL')
         ? { weaponSkill: pose.action === 'WEAPON_SKILL', ageSeconds: pose.ageSeconds } : null;
+      const elapsedSeconds = Math.max(0, (Date.now() - weatherClockSyncedAtMs) / 1000);
+      sampleWeatherState(weatherClockBaseSeconds + elapsedSeconds, currentWeather);
+      syncWeatherHud(currentWeather);
       const rendered = renderer.draw({ ...position, heading: drawHeading, moving, fishing,
-        locked: Boolean(lockedTargetId), combatEffect, animate: !motionPreference?.matches }, yaw, state,
+        locked: Boolean(lockedTargetId), combatEffect, weather: currentWeather, animate: !motionPreference?.matches }, yaw, state,
         others.map(other => ({ ...other, x: other.drawX, z: other.drawZ })), timestamp / 1000,
         wildlife.map(animal => ({ ...animal, x: animal.drawX, z: animal.drawZ })), enemy, pose, cameraZoom, counter,
         fall ? { ...defeatedEnemy, fall } : null, fieldTargetId);
@@ -760,7 +779,13 @@ export function mountSurviveWorld(documentRoot, requestJson, onAction, rendererF
         } : null;
       }
       state = nextState;
-      if (nextState?.phase) audio.setPhase(nextState.phase);
+      if (nextState?.phase) {
+        audio.setPhase(nextState.phase);
+        weatherClockBaseSeconds = worldClockSeconds(nextState);
+        weatherClockSyncedAtMs = Date.now();
+        sampleWeatherState(weatherClockBaseSeconds, currentWeather);
+        syncWeatherHud(currentWeather);
+      }
       busy = isBusy;
       if (busy || state?.status !== 'EXPLORING') stopWalking();
     },

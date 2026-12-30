@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSurviveAudio } from '../../main/resources/static/js/survive-audio.js';
+import { createSurviveAudio, motifNotesForPhase, rainAmbienceTargetGain } from '../../main/resources/static/js/survive-audio.js';
 
 function storageFixture(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -89,5 +89,75 @@ test('createSurviveAudio unlocks, plays all SFX, pauses when hidden, persists mu
   assert.equal(created.started.length, beforeHidden);
   audio.dispose();
   assert.equal(created.closed, true);
+  assert.equal(listeners.size, 0);
+});
+
+test('createSurviveAudio validates weather, orders rain gains, pauses motifs while muted/hidden, and cleans timers', t => {
+  let scheduledCallback = null;
+  let clearedTimer = 0;
+  const originalSetInterval = globalThis.setInterval;
+  const originalClearInterval = globalThis.clearInterval;
+  t.after(() => {
+    globalThis.setInterval = originalSetInterval;
+    globalThis.clearInterval = originalClearInterval;
+  });
+  globalThis.setInterval = (fn) => {
+    scheduledCallback = fn;
+    return 42;
+  };
+  globalThis.clearInterval = (id) => {
+    if (id === 42) {
+      clearedTimer++;
+      scheduledCallback = null;
+    }
+  };
+
+  let created = null;
+  const listeners = new Map();
+  const documentRoot = {
+    hidden: false,
+    defaultView: { AudioContext: class { constructor() { created = fakeAudioContext(); return created; } } },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type) { listeners.delete(type); },
+  };
+
+  assert.ok(rainAmbienceTargetGain('CLEAR') < rainAmbienceTargetGain('MIST'));
+  assert.ok(rainAmbienceTargetGain('MIST') < rainAmbienceTargetGain('RAIN'));
+  assert.equal(rainAmbienceTargetGain('RAIN', true, false, false), 0);
+  assert.equal(rainAmbienceTargetGain('RAIN', false, true, false), 0);
+  assert.notDeepEqual(motifNotesForPhase('DAY').harpHz, motifNotesForPhase('NIGHT').harpHz);
+
+  const audio = createSurviveAudio(documentRoot, storageFixture());
+  assert.equal(audio.getWeather(), 'CLEAR');
+  audio.setWeather('HURRICANE');
+  assert.equal(audio.getWeather(), 'CLEAR');
+  audio.setWeather('MIST');
+  assert.equal(audio.getWeather(), 'MIST');
+
+  audio.unlock();
+  assert.ok(created);
+  assert.equal(typeof scheduledCallback, 'function', 'motif scheduler must start after unlock');
+  created.state = 'running';
+
+  const beforeMotif = created.started.length;
+  scheduledCallback();
+  assert.ok(created.started.length > beforeMotif, 'motif tick schedules harp/flute tones while active');
+
+  audio.setWeather('RAIN');
+  assert.equal(audio.getWeather(), 'RAIN');
+  const beforeHidden = created.started.length;
+  documentRoot.hidden = true;
+  listeners.get('visibilitychange')();
+  scheduledCallback();
+  assert.equal(created.started.length, beforeHidden, 'motif tick must pause while hidden');
+
+  documentRoot.hidden = false;
+  audio.setMuted(true);
+  scheduledCallback();
+  assert.equal(created.started.length, beforeHidden, 'motif tick must pause while muted');
+
+  audio.dispose();
+  assert.equal(clearedTimer, 1, 'dispose must clear motif interval timer');
+  assert.equal(scheduledCallback, null);
   assert.equal(listeners.size, 0);
 });

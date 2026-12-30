@@ -44,6 +44,14 @@
             <canvas id="surviveWorldCanvas" tabindex="0" aria-label="Third-person island. WASD or arrows to walk. Drag or press Q and R to turn the camera. Page Up and Page Down zoom. Enter opens Commands. Minus opens the Main Menu." aria-describedby="surviveWorldHelp"></canvas>
             <div id="surviveClock" class="survive-clock" data-phase="DAY" role="group" aria-label="World date and time">
               <time id="surviveCalendar"></time>
+              <span id="surviveWeather" class="survive-weather" data-weather="CLEAR" role="status" aria-label="Weather: Clear">
+                <svg class="survive-weather-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <g class="is-clear-glyph"><circle cx="8" cy="8" r="3.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" /></g>
+                  <g class="is-mist-glyph"><path d="M2.5 6h9.5M4 9h9.5M2 12h8" /></g>
+                  <g class="is-rain-glyph"><path d="M4.5 9.5a2.6 2.6 0 0 1 .4-5.1A3.4 3.4 0 0 1 11.5 5a2.3 2.3 0 0 1 .5 4.5H4.5Z" /><path d="M5.5 11.5l-.8 2.2M8.5 11.5l-.8 2.2M11.5 11.5l-.8 2.2" /></g>
+                </svg>
+                <span id="surviveWeatherLabel">Clear</span>
+              </span>
               <span id="surviveStatus" class="survive-badge"></span>
             </div>
             <section id="surviveMinimap" class="survive-minimap" aria-label="Area radar" data-collapsed="false">

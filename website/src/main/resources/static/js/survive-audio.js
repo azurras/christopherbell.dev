@@ -1,5 +1,32 @@
-/** Zero-install procedural Web Audio SFX and phase ambience for Survive. */
+/** Zero-install procedural Web Audio SFX, weather ambience, and West Ronfaure motifs for Survive. */
 const AUDIO_STORAGE_KEY = 'survive.audio.muted';
+const VALID_WEATHERS = new Set(['CLEAR', 'MIST', 'RAIN']);
+
+const MOTIF_SCALES = Object.freeze({
+  DAY: Object.freeze({
+    harpHz: Object.freeze([392.0, 493.88, 587.33, 739.99, 659.25, 587.33, 493.88, 392.0]),
+    fluteHz: Object.freeze([783.99, 739.99, 659.25, 587.33]),
+  }),
+  DUSK: Object.freeze({
+    harpHz: Object.freeze([329.63, 392.0, 493.88, 587.33, 659.25, 493.88, 440.0, 392.0]),
+    fluteHz: Object.freeze([659.25, 587.33, 523.25, 493.88]),
+  }),
+  NIGHT: Object.freeze({
+    harpHz: Object.freeze([220.0, 261.63, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66]),
+    fluteHz: Object.freeze([523.25, 493.88, 440.0, 392.0]),
+  }),
+});
+
+export function rainAmbienceTargetGain(weather, muted = false, hidden = false, disposed = false) {
+  if (muted || hidden || disposed) return 0;
+  if (weather === 'RAIN') return 0.032;
+  if (weather === 'MIST') return 0.008;
+  return 0;
+}
+
+export function motifNotesForPhase(phase) {
+  return MOTIF_SCALES[phase] ?? MOTIF_SCALES.DAY;
+}
 
 const SFX_RECIPES = {
   cursor: (playTone) => {
@@ -79,6 +106,7 @@ function audioContextConstructor(documentRoot) {
 export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
   let muted = readMuted(storage);
   let phase = 'DAY';
+  let weather = 'CLEAR';
   let disposed = false;
   let context = null;
   let masterGain = null;
@@ -86,21 +114,39 @@ export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
   let ambienceSource = null;
   let ambienceFilter = null;
   let ambienceGain = null;
+  let rainSource = null;
+  let rainFilter = null;
+  let rainGain = null;
+  let motifTimer = null;
+  let motifStep = 0;
 
   function ambienceTargetGain() {
     if (muted || disposed || documentRoot?.hidden) return 0;
-    return phase === 'NIGHT' ? 0.018 : phase === 'DUSK' ? 0.024 : 0.032;
+    const base = phase === 'NIGHT' ? 0.018 : phase === 'DUSK' ? 0.024 : 0.032;
+    return weather === 'MIST' ? base * 0.85 : weather === 'RAIN' ? base * 0.72 : base;
   }
 
   function ambienceTargetFrequency() {
-    return phase === 'NIGHT' ? 290 : phase === 'DUSK' ? 380 : 520;
+    const base = phase === 'NIGHT' ? 290 : phase === 'DUSK' ? 380 : 520;
+    return weather === 'RAIN' ? base * 0.82 : weather === 'MIST' ? base * 0.92 : base;
+  }
+
+  function currentRainTargetGain() {
+    return rainAmbienceTargetGain(weather, muted, Boolean(documentRoot?.hidden), disposed);
   }
 
   function syncAmbience() {
-    if (!context || !ambienceGain || !ambienceFilter || disposed) return;
+    if (!context || disposed) return;
     const now = context.currentTime;
-    ambienceFilter.frequency.setTargetAtTime(ambienceTargetFrequency(), now, 0.35);
-    ambienceGain.gain.setTargetAtTime(ambienceTargetGain(), now, 0.25);
+    if (ambienceGain && ambienceFilter) {
+      ambienceFilter.frequency.setTargetAtTime(ambienceTargetFrequency(), now, 0.35);
+      ambienceGain.gain.setTargetAtTime(ambienceTargetGain(), now, 0.25);
+    }
+    if (rainGain && rainFilter) {
+      const freq = weather === 'RAIN' ? 1280 : weather === 'MIST' ? 920 : 760;
+      rainFilter.frequency.setTargetAtTime(freq, now, 0.45);
+      rainGain.gain.setTargetAtTime(currentRainTargetGain(), now, 0.35);
+    }
   }
 
   function ensureNoiseBuffer() {
@@ -117,6 +163,34 @@ export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
     }
     noiseBuffer = buffer;
     return buffer;
+  }
+
+  function playMotifStep() {
+    if (muted || disposed || documentRoot?.hidden || !context || !masterGain) return;
+    if (context.state && context.state !== 'running') return;
+    const scale = motifNotesForPhase(phase);
+    const noteHz = scale.harpHz[motifStep % scale.harpHz.length];
+    const rainSoftener = weather === 'RAIN' ? 0.68 : weather === 'MIST' ? 0.85 : 1.0;
+    const harpGain = (phase === 'NIGHT' ? 0.018 : 0.024) * rainSoftener;
+    playTone({ type: 'triangle', startHz: noteHz, endHz: noteHz, duration: 0.95, gain: harpGain });
+    playTone({ type: 'sine', startHz: noteHz * 2, endHz: noteHz * 2, duration: 0.52, gain: harpGain * 0.28 });
+    if (motifStep % 4 === 0) {
+      const fluteHz = scale.fluteHz[Math.floor(motifStep / 4) % scale.fluteHz.length];
+      playTone({ type: 'sine', startHz: fluteHz, endHz: fluteHz, duration: 1.85, delay: 0.12, gain: harpGain * 0.72 });
+    }
+    motifStep = (motifStep + 1) % 32;
+  }
+
+  function startMotifScheduler() {
+    if (motifTimer !== null || disposed) return;
+    motifTimer = setInterval(playMotifStep, 2200);
+  }
+
+  function stopMotifScheduler() {
+    if (motifTimer !== null) {
+      clearInterval(motifTimer);
+      motifTimer = null;
+    }
   }
 
   function startAmbience() {
@@ -138,7 +212,26 @@ export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
     ambienceSource = source;
     ambienceFilter = filter;
     ambienceGain = gain;
+
+    const rSource = context.createBufferSource();
+    rSource.buffer = buffer;
+    rSource.loop = true;
+    const rFilter = context.createBiquadFilter();
+    rFilter.type = 'bandpass';
+    rFilter.frequency.value = 1100;
+    rFilter.Q.value = 0.7;
+    const rGain = context.createGain();
+    rGain.gain.value = 0;
+    rSource.connect(rFilter);
+    rFilter.connect(rGain);
+    rGain.connect(masterGain);
+    rSource.start();
+    rainSource = rSource;
+    rainFilter = rFilter;
+    rainGain = rGain;
+
     syncAmbience();
+    startMotifScheduler();
   }
 
   function ensureContext() {
@@ -233,6 +326,15 @@ export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
       phase = nextPhase;
       syncAmbience();
     },
+    setWeather(nextWeather) {
+      if (!VALID_WEATHERS.has(nextWeather)) return;
+      if (weather === nextWeather) return;
+      weather = nextWeather;
+      syncAmbience();
+    },
+    getWeather() {
+      return weather;
+    },
     setMuted(nextMuted) {
       muted = Boolean(nextMuted);
       writeMuted(storage, muted);
@@ -247,15 +349,23 @@ export function createSurviveAudio(documentRoot, storage = defaultStorage()) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopMotifScheduler();
       documentRoot?.removeEventListener?.('visibilitychange', onVisibilityChange);
       try { ambienceSource?.stop?.(); } catch { /* Already stopped. */ }
       try { ambienceSource?.disconnect?.(); } catch { /* Already disconnected. */ }
       try { ambienceFilter?.disconnect?.(); } catch { /* Already disconnected. */ }
       try { ambienceGain?.disconnect?.(); } catch { /* Already disconnected. */ }
+      try { rainSource?.stop?.(); } catch { /* Already stopped. */ }
+      try { rainSource?.disconnect?.(); } catch { /* Already disconnected. */ }
+      try { rainFilter?.disconnect?.(); } catch { /* Already disconnected. */ }
+      try { rainGain?.disconnect?.(); } catch { /* Already disconnected. */ }
       try { masterGain?.disconnect?.(); } catch { /* Already disconnected. */ }
       ambienceSource = null;
       ambienceFilter = null;
       ambienceGain = null;
+      rainSource = null;
+      rainFilter = null;
+      rainGain = null;
       masterGain = null;
       noiseBuffer = null;
       const closing = context;
