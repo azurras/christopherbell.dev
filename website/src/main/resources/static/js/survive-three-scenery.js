@@ -1464,6 +1464,8 @@ ${shader.vertexShader}`.replace(
   };
   group.add(contactAoGroup);
 
+  const fallbackCampfireGroup = new THREE.Group();
+  fallbackCampfireGroup.name = 'FallbackCampfireRing';
   const emberBedMat = new THREE.MeshStandardMaterial({
     color: 0x3b2416,
     map: emberBedTex ?? null,
@@ -1476,7 +1478,7 @@ ${shader.vertexShader}`.replace(
   campfireEmberBed.name = 'CampfireEmberBed';
   campfireEmberBed.position.set(4, 0.045, 0);
   campfireEmberBed.receiveShadow = true;
-  group.add(campfireEmberBed);
+  fallbackCampfireGroup.add(campfireEmberBed);
   addContactAoDisc(4, 0, 1.65, 1.65);
 
   for (let i = 0; i < 12; i++) {
@@ -1487,7 +1489,7 @@ ${shader.vertexShader}`.replace(
     stone.scale.set(1.08, 0.64, 0.96);
     stone.castShadow = true;
     stone.receiveShadow = true;
-    group.add(stone);
+    fallbackCampfireGroup.add(stone);
   }
   const charredLogMat = new THREE.MeshStandardMaterial({
     color: 0x38281e,
@@ -1503,8 +1505,9 @@ ${shader.vertexShader}`.replace(
     log.rotation.set(Math.PI / 2 + tiltZ, 0, angY);
     log.castShadow = true;
     log.receiveShadow = true;
-    group.add(log);
+    fallbackCampfireGroup.add(log);
   }
+  group.add(fallbackCampfireGroup);
 
   // Layered sculpted campfire flame cards (outer tongues + bright inner core tongues).
   const campfireFlames = [];
@@ -1557,22 +1560,25 @@ ${shader.vertexShader}`.replace(
   group.add(fireParticles.embers, fireParticles.smokeGroup);
 
   const wbY = groundHeight(-5, 3);
+  const fallbackWorkbenchGroup = new THREE.Group();
+  fallbackWorkbenchGroup.name = 'FallbackCampWorkbench';
   const bench = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.2, 1.05), woodMat);
   bench.position.set(-5, wbY + 0.95, 3);
   bench.castShadow = true;
   bench.receiveShadow = true;
-  group.add(bench);
+  fallbackWorkbenchGroup.add(bench);
   addContactAoDisc(-5, 3, 1.55, 1.05);
   for (const sx of [-0.82, 0.82]) {
     for (const sz of [-0.36, 0.36]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.92, 6), barkMat);
       leg.position.set(-5 + sx, wbY + 0.45, 3 + sz);
       leg.castShadow = true;
-      group.add(leg);
+      fallbackWorkbenchGroup.add(leg);
     }
   }
+  group.add(fallbackWorkbenchGroup);
 
-  // Banded wooden barrels (bulged stave silhouette, recessed lid, dark iron hoops).
+  // Banded wooden barrels (fallback procedural meshes replaced asynchronously by supply-barrel.glb).
   const barrelWoodMat = new THREE.MeshStandardMaterial({
     color: textures.hasPainted ? 0xb99672 : 0x7d5d3f,
     map: textures.timber ?? null,
@@ -1585,8 +1591,9 @@ ${shader.vertexShader}`.replace(
     map: textures.timber ?? null,
     roughness: 0.94,
   });
+  const barrelPlacements = [[-4.45, 3.95], [2.62, -2.55], [-14.5, 69.8]];
   const campBarrels = [];
-  for (const [bx, bz] of [[-4.45, 3.95], [2.62, -2.55], [-14.5, 69.8]]) {
+  for (const [bx, bz] of barrelPlacements) {
     const by = groundHeight(bx, bz);
     const barrel = buildBandedBarrel(barrelWoodMat, barrelLidMat, ironMat);
     barrel.position.set(bx, by, bz);
@@ -1819,7 +1826,19 @@ ${shader.vertexShader}`.replace(
     hangingLanternPivots.push(pivot);
   }
 
-  // 9. Async Abortable Blender .glb Asset Loader (swaps in real branching foliage cards & carved San d'Orian ruins)
+  const aoMaterialCache = new Map();
+  const resolveAoMaterial = (baseMat, geometry) => {
+    if (!baseMat || !geometry?.attributes?.color) return baseMat;
+    let aoMat = aoMaterialCache.get(baseMat);
+    if (!aoMat) {
+      aoMat = baseMat.clone();
+      aoMat.vertexColors = true;
+      aoMaterialCache.set(baseMat, aoMat);
+    }
+    return aoMat;
+  };
+
+  // 9. Async Abortable Blender .glb Asset Loader (swaps in real branching foliage cards, carved ruins & camp props)
   if (documentRoot?.defaultView && typeof fetch === 'function') {
     const gltfLoader = new GLTFLoader();
     const materialMap = {
@@ -1834,6 +1853,10 @@ ${shader.vertexShader}`.replace(
       mat_banner: gateBannerMat,
       mat_window: waystation.windowMat,
       mat_cliff: cliffRockMat,
+      mat_barrel_wood: barrelWoodMat,
+      mat_barrel_lid: barrelLidMat,
+      mat_charred_log: charredLogMat,
+      mat_ember_bed: emberBedMat,
       mat_gold: new THREE.MeshStandardMaterial({ color: 0xc8b27c, roughness: 0.88 }),
       mat_sail: new THREE.MeshStandardMaterial({ color: 0xe8dec6, roughness: 0.9, side: THREE.DoubleSide }),
     };
@@ -1845,7 +1868,7 @@ ${shader.vertexShader}`.replace(
         const shared = materialMap[name];
         if (shared) {
           child.material?.dispose?.();
-          child.material = shared;
+          child.material = resolveAoMaterial(shared, child.geometry);
         }
         child.castShadow = true;
         child.receiveShadow = true;
@@ -1972,7 +1995,8 @@ ${shader.vertexShader}`.replace(
         [-4.2, 69.6, 0.88, 2.2], [4.6, 69.8, 0.95, 0.8],
       ];
       const allRocks = rockPlacements.concat(coveRocks);
-      const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, cliffRockMat, Math.max(1, allRocks.length));
+      const instRockMat = resolveAoMaterial(cliffRockMat, boulderMesh.geometry);
+      const instRocks = new THREE.InstancedMesh(boulderMesh.geometry, instRockMat, Math.max(1, allRocks.length));
       instRocks.castShadow = true;
       instRocks.receiveShadow = true;
       allRocks.forEach(([rx, rz, s, a], idx) => {
@@ -2038,6 +2062,61 @@ ${shader.vertexShader}`.replace(
         clone.scale.setScalar(sc);
         group.add(clone);
         clone.traverse(c => { if (c.isMesh) occluders.push(c); });
+      }
+    });
+
+    // Sculpted Blender Oak Stave Supply Barrels (replaces procedural fallback barrels)
+    loadGlb('supply-barrel.glb', sceneObj => {
+      for (const fbBarrel of campBarrels) {
+        group.remove(fbBarrel);
+        disposeObjectSubtree(fbBarrel);
+      }
+      campBarrels.length = 0;
+      for (const [bx, bz] of barrelPlacements) {
+        const clone = sceneObj.clone(true);
+        clone.name = 'BandedWoodenBarrel';
+        clone.position.set(bx, groundHeight(bx, bz), bz);
+        group.add(clone);
+        campBarrels.push(clone);
+      }
+    });
+
+    // Sculpted Blender Mossy Hearth Campfire Ring (keeps animated flame tongues, sparks, smoke & light above)
+    loadGlb('campfire-ring.glb', sceneObj => {
+      sceneObj.name = 'BlenderCampfireRing';
+      sceneObj.position.set(4, 0, 0);
+      group.add(sceneObj);
+      group.remove(fallbackCampfireGroup);
+      disposeObjectSubtree(fallbackCampfireGroup);
+    });
+
+    // Sculpted Blender Camp Supplies: Workbench, Expedition Crate & Stacked Firewood Pile
+    loadGlb('camp-supplies.glb', sceneObj => {
+      const benchObj = sceneObj.getObjectByName('CampWorkbench');
+      if (benchObj) {
+        const placedBench = benchObj.clone(true);
+        placedBench.position.set(-5, wbY, 3);
+        group.add(placedBench);
+        group.remove(fallbackWorkbenchGroup);
+        disposeObjectSubtree(fallbackWorkbenchGroup);
+      }
+      const crateObj = sceneObj.getObjectByName('CampSupplyCrate');
+      if (crateObj) {
+        const placedCrate = crateObj.clone(true);
+        placedCrate.position.set(crateX, crateY, crateZ);
+        placedCrate.rotation.y = 0.24;
+        group.add(placedCrate);
+        group.remove(crateGroup);
+        disposeObjectSubtree(crateGroup);
+      }
+      const woodObj = sceneObj.getObjectByName('CampFirewoodStack');
+      if (woodObj) {
+        const placedWood = woodObj.clone(true);
+        placedWood.position.set(woodpileX, woodpileY, woodpileZ);
+        placedWood.rotation.y = -0.45;
+        group.add(placedWood);
+        group.remove(woodpileGroup);
+        disposeObjectSubtree(woodpileGroup);
       }
     });
   }
@@ -2180,7 +2259,10 @@ ${shader.vertexShader}`.replace(
       streamMat.uniforms.uFogDensity.value = preset.fogDensity;
 
       for (const target of wetRoughnessTargets) {
-        target.mat.roughness = target.dry - wetSheen * target.delta;
+        const nextRoughness = target.dry - wetSheen * target.delta;
+        target.mat.roughness = nextRoughness;
+        const aoClone = aoMaterialCache.get(target.mat);
+        if (aoClone) aoClone.roughness = nextRoughness;
       }
 
       fireParticles.update(timeSeconds, animate, rainWeight);
@@ -2208,7 +2290,10 @@ ${shader.vertexShader}`.replace(
       waystation.banner.rotation.x = animate ? Math.sin(timeSeconds * 2.2) * 0.08 : 0;
 
       const flicker = animate ? 0.90 + 0.14 * Math.sin(timeSeconds * 8.5) : 1;
-      emberBedMat.emissiveIntensity = (1.55 + (preset.fireIntensity > 3 ? 0.55 : 0.15)) * (animate ? 0.88 + 0.18 * Math.sin(timeSeconds * 6.4) : 1);
+      const nextEmberEmissive = (1.55 + (preset.fireIntensity > 3 ? 0.55 : 0.15)) * (animate ? 0.88 + 0.18 * Math.sin(timeSeconds * 6.4) : 1);
+      emberBedMat.emissiveIntensity = nextEmberEmissive;
+      const aoEmberMat = aoMaterialCache.get(emberBedMat);
+      if (aoEmberMat) aoEmberMat.emissiveIntensity = nextEmberEmissive;
       campfireFlames.forEach(card => {
         const phase = card.userData.flamePhase ?? 0;
         const baseY = card.userData.baseScaleY ?? 1;
@@ -2259,6 +2344,13 @@ ${shader.vertexShader}`.replace(
           g.dispose();
         }
       });
+      aoMaterialCache.forEach(mat => {
+        if (!disposedMats.has(mat)) {
+          disposedMats.add(mat);
+          mat.dispose();
+        }
+      });
+      aoMaterialCache.clear();
       textures.disposables.forEach(tex => tex.dispose());
       occluders.length = 0;
     },
