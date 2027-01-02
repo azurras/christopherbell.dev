@@ -1194,10 +1194,10 @@ ${shader.fragmentShader}`
   tuftNorm.needsUpdate = true;
 
   const tuftMat = new THREE.MeshStandardMaterial({
-    color: textures.floraAlpha ? 0xcad8a2 : 0x7a9644,
+    color: textures.floraAlpha ? 0xeaf2c8 : 0x8ea852,
     map: textures.floraAlpha ?? null,
     alphaTest: textures.floraAlpha ? 0.36 : 0,
-    roughness: 0.91,
+    roughness: 0.88,
     side: THREE.DoubleSide,
   });
   tuftMat.customProgramCacheKey = () => 'ronfaure-grass-tuft-v2';
@@ -1224,7 +1224,7 @@ ${shader.vertexShader}`.replace(
     shader.fragmentShader = `varying float vTuftHeight;\n${shader.fragmentShader}`.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-       float rootAo = mix(0.68, 1.08, smoothstep(0.0, 0.58, vTuftHeight));
+       float rootAo = mix(0.82, 1.14, smoothstep(0.0, 0.58, vTuftHeight));
        diffuseColor.rgb *= rootAo;`,
     );
   };
@@ -1295,24 +1295,28 @@ ${shader.vertexShader}`.replace(
   grassTufts.userData.pickable = false;
   group.add(grassTufts);
 
-  // Scattered mossy pebbles, fallen roots/logs, and low rock outcrops along path borders and hill bases.
+  // Scattered mossy pebbles, fallen roots/logs, and low rock outcrops clustered along hill bases and road borders.
   const pebbleSpots = [];
-  for (let i = 0; i < 120; i++) {
-    const onRoadEdge = i < 72;
-    let px;
-    let pz;
+  for (let i = 0; i < 42; i++) {
+    const onRoadEdge = i < 22;
+    const side = i % 2 === 0 ? -1 : 1;
+    let cx;
+    let cz;
     if (onRoadEdge) {
-      const side = i % 2 === 0 ? -1 : 1;
-      pz = 5.5 - (i / 72) * 42.0;
-      px = side * (1.75 + ((i * 29) % 100) / 100 * 2.2);
+      cz = -5.8 - (i / 22) * 32.0;
+      cx = side * (2.6 + ((i * 37) % 100) / 100 * 2.4);
     } else {
-      const side = i % 2 === 0 ? -1 : 1;
       const a = i * 2.39996;
-      px = side * (7.5 + Math.cos(a) * 5.6);
-      pz = -12.5 + Math.sin(a) * 7.8;
+      cx = side * (7.2 + Math.cos(a) * 5.2);
+      cz = -12.5 + Math.sin(a) * 7.2;
     }
-    if (Math.abs(pz - streamCenter(px)) < 2.8 && Math.abs(px) < 14) continue;
-    pebbleSpots.push([px, pz, 0.12 + (i % 5) * 0.045, i * 1.41]);
+    if (Math.abs(cz - streamCenter(cx)) < 2.8 && Math.abs(cx) < 14) continue;
+    const clusterCount = 2 + (i % 2);
+    for (let k = 0; k < clusterCount; k++) {
+      const ka = i * 1.7 + k * 2.15;
+      const kr = k === 0 ? 0 : 0.24 + k * 0.16;
+      pebbleSpots.push([cx + Math.cos(ka) * kr, cz + Math.sin(ka) * kr, 0.07 + ((i + k) % 4) * 0.025, ka]);
+    }
   }
   const pebbleGeom = new THREE.DodecahedronGeometry(1, 0);
   const pebbleInst = new THREE.InstancedMesh(pebbleGeom, mossStoneMat, Math.max(1, pebbleSpots.length));
