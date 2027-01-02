@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import * as THREE from '../../main/resources/static/js/vendor/three.module.min.js';
-import { ACTOR_FRESNEL_CACHE_KEY, createThreeActors } from '../../main/resources/static/js/survive-three-actors.js';
+import {
+  ACTOR_FRESNEL_CACHE_KEY,
+  RIM_PRESETS,
+  cloneSkinnedHierarchy,
+  createThreeActors,
+  selectActorClip,
+} from '../../main/resources/static/js/survive-three-actors.js';
 import { buildWeaponMesh, createWeaponFactory, normalizeWeaponKind, WEAPON_KINDS } from '../../main/resources/static/js/survive-weapons.js';
 import {
   CREEK_SPLASH_POOL_COUNT,
@@ -89,11 +98,18 @@ test('contact shadow discs hug groundHeight + 0.03, remain non-pickable, stay fl
   }
 });
 
-test('Fresnel rim-lighting patches actor and wildlife materials with unique cache key and excludes eyes and structures (AC-2)', t => {
+test('Fresnel rim-lighting uses subtle presets, excludes hair/face/skin/cloth/eyes/structures, and calibrates PBR roughness/metalness (AC-5)', t => {
   stubFetch(t);
+  assert.equal(RIM_PRESETS.DAY.strength, 0.06);
+  assert.equal(RIM_PRESETS.DUSK.strength, 0.10);
+  assert.equal(RIM_PRESETS.NIGHT.strength, 0.09);
+
   const actors = createThreeActors(null, null);
   try {
-    const excluded = ['mat_eye', 'mat_amber_eye', 'mat_timber', 'mat_bark', 'mat_sail'];
+    const excluded = [
+      'mat_eye', 'mat_amber_eye', 'mat_timber', 'mat_bark', 'mat_sail',
+      'mat_hair', 'mat_face', 'mat_skin', 'mat_tunic', 'mat_cloak', 'mat_keeper',
+    ];
     for (const [name, mat] of Object.entries(actors.materials.base)) {
       if (excluded.includes(name)) {
         assert.notEqual(mat.customProgramCacheKey?.(), ACTOR_FRESNEL_CACHE_KEY, `${name} must not receive Fresnel rim shader`);
@@ -103,11 +119,23 @@ test('Fresnel rim-lighting patches actor and wildlife materials with unique cach
       }
     }
 
-    for (const role of Object.values(actors.materials.roleOverrides)) {
-      for (const mat of Object.values(role)) {
-        assert.equal(mat.customProgramCacheKey(), ACTOR_FRESNEL_CACHE_KEY, 'role override materials must receive Fresnel rim shader');
-      }
-    }
+    // Cloth role overrides remain matte without Fresnel rim; armor overrides keep subtle rim.
+    assert.notEqual(actors.materials.roleOverrides.ally.mat_tunic.customProgramCacheKey?.(), ACTOR_FRESNEL_CACHE_KEY);
+    assert.notEqual(actors.materials.roleOverrides.raider.mat_tunic.customProgramCacheKey?.(), ACTOR_FRESNEL_CACHE_KEY);
+    assert.equal(actors.materials.roleOverrides.keeper.mat_armor.customProgramCacheKey(), ACTOR_FRESNEL_CACHE_KEY);
+    assert.equal(actors.materials.roleOverrides.raider.mat_armor.customProgramCacheKey(), ACTOR_FRESNEL_CACHE_KEY);
+
+    // Calibrated PBR values: matte cloth (>= 0.85), semi-matte leather (0.65), realistic steel (metalness 0.55, roughness 0.42).
+    assert.ok(actors.materials.base.mat_tunic.roughness >= 0.85);
+    assert.ok(actors.materials.base.mat_cloak.roughness >= 0.85);
+    assert.ok(actors.materials.base.mat_keeper.roughness >= 0.85);
+    assert.ok(actors.materials.roleOverrides.ally.mat_tunic.roughness >= 0.85);
+    assert.ok(actors.materials.roleOverrides.raider.mat_tunic.roughness >= 0.85);
+    assert.equal(actors.materials.base.mat_leather.roughness, 0.65);
+    assert.equal(actors.materials.base.mat_armor.metalness, 0.55);
+    assert.equal(actors.materials.base.mat_armor.roughness, 0.42);
+    assert.equal(actors.materials.roleOverrides.raider.mat_armor.metalness, 0.55);
+    assert.equal(actors.materials.roleOverrides.raider.mat_armor.roughness, 0.42);
 
     // Verify shader patch targets real Three.js 0.169.0 standard fragment chunks cleanly.
     const fakeShader = {
@@ -134,8 +162,9 @@ test('Fresnel rim-lighting patches actor and wildlife materials with unique cach
 
     assert.notEqual(dayHex, duskHex);
     assert.notEqual(duskHex, nightHex);
-    assert.ok(duskStrength > dayStrength);
-    assert.ok(nightStrength > dayStrength);
+    assert.equal(dayStrength, 0.06);
+    assert.equal(duskStrength, 0.10);
+    assert.equal(nightStrength, 0.09);
   } finally {
     actors.dispose();
   }
@@ -392,6 +421,169 @@ test('all new non-interactive helper meshes stay excluded from actors.pickables 
         assert.equal(node.userData.targetId ?? null, null);
       });
     }
+  } finally {
+    actors.dispose();
+  }
+});
+
+test('selectActorClip maps adventurer and quadruped states to embedded glTF clips (AC-4)', () => {
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0, null), 'Idle');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0.4, null), 'Walk');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0.8, { kind: 'run' }), 'Run');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { kind: 'strike' }), 'Attack');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { kind: 'strike', weaponSkill: true }), 'Skill');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { recoil: 0.6 }), 'Hit');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0, { kind: 'fish' }), 'Fish');
+  assert.equal(selectActorClip('adventurer', 'SLEEPING', 0, null), 'Rest');
+
+  assert.equal(selectActorClip('wolf', 'EXPLORING', 0, null), 'Idle');
+  assert.equal(selectActorClip('wolf', 'EXPLORING', 0.35, null), 'Walk');
+  assert.equal(selectActorClip('boar', 'COMBAT', 0, { kind: 'strike', forward: 0.4 }), 'Attack');
+  assert.equal(selectActorClip('bear', 'COMBAT', 0, { kind: 'fall', weight: 1 }), 'Fall');
+});
+
+test('cloneSkinnedHierarchy rebinds independent Skeletons while sharing BufferGeometry (AC-4)', () => {
+  const root = new THREE.Group();
+  const boneA = new THREE.Bone();
+  boneA.name = 'Root';
+  const boneB = new THREE.Bone();
+  boneB.name = 'HandR';
+  boneA.add(boneB);
+  root.add(boneA);
+
+  const geom = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  const posCount = geom.attributes.position.count;
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(posCount * 4), 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(posCount * 4).fill(0.25), 4));
+  const mat = new THREE.MeshStandardMaterial();
+  const skinned = new THREE.SkinnedMesh(geom, mat);
+  const skeleton = new THREE.Skeleton([boneA, boneB]);
+  skinned.bind(skeleton);
+  root.add(skinned);
+
+  const cloneA = cloneSkinnedHierarchy(root);
+  const cloneB = cloneSkinnedHierarchy(root);
+  const meshA = cloneA.children.find(c => c.isSkinnedMesh);
+  const meshB = cloneB.children.find(c => c.isSkinnedMesh);
+
+  assert.ok(meshA && meshB);
+  assert.equal(meshA.geometry, geom, 'cloned SkinnedMesh must share BufferGeometry');
+  assert.notEqual(meshA.skeleton, skeleton, 'cloneA must own an independent Skeleton');
+  assert.notEqual(meshA.skeleton, meshB.skeleton, 'cloneA and cloneB must not share a Skeleton');
+  assert.notEqual(meshA.skeleton.bones[1], boneB, 'cloneA bones must be cloned');
+  assert.notEqual(meshA.skeleton.bones[1], meshB.skeleton.bones[1], 'cloneA and cloneB bones must be distinct');
+
+  geom.dispose();
+  mat.dispose();
+});
+
+test('rigged GLBs drive AnimationMixer crossfades, attach weapons to HandR bone, respect reduced motion, and dispose cleanly (AC-4)', async t => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const ronfaureDir = path.resolve(testDir, '../../main/resources/static/images/survive/ronfaure');
+  const glbCache = new Map();
+  for (const file of ['ffxi-adventurer.glb', 'ffxi-boar.glb', 'ffxi-wolf.glb', 'ffxi-bear.glb']) {
+    const buf = await fs.readFile(path.join(ronfaureDir, file));
+    glbCache.set(file, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  }
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async url => {
+    const filename = String(url).split('/').pop();
+    const arrayBuffer = glbCache.get(filename);
+    if (!arrayBuffer) return { ok: false, status: 404 };
+    return { ok: true, status: 200, arrayBuffer: async () => arrayBuffer.slice(0) };
+  };
+
+  const actors = createThreeActors(null, null);
+  try {
+    // Allow async GLTFLoader.parse microtasks to populate templates.
+    await new Promise(resolve => setTimeout(resolve, 60));
+
+    // Frame 1: Idle player with SWORD + defending buckler, ally player, and walking wolf.
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', defending: true, nextStrikeAt: Date.now() + 1000 },
+      [{ survivorId: 'ally-1', x: 3, z: 0, heading: 0, status: 'EXPLORING', moving: true, appearance: { weapon: 'SPEAR' } }],
+      1.0,
+      [{ id: 'wolf-1', kind: 'WOLF', x: 5, z: -2, heading: 0, moving: true }],
+      null,
+      null,
+      null,
+      null,
+      null,
+    );
+
+    const selfEntry = actors.getActorEntry('self');
+    const allyEntry = actors.getActorEntry('player:ally-1');
+    const wolfEntry = actors.getActorEntry('animal:wolf-1');
+    assert.ok(selfEntry?.isSkinned && selfEntry.mixer, 'adventurer must load as SkinnedMesh with AnimationMixer');
+    assert.ok(allyEntry?.isSkinned && allyEntry.mixer, 'ally adventurer must have independent AnimationMixer');
+    assert.notEqual(selfEntry.mixer, allyEntry.mixer);
+    assert.ok(wolfEntry?.isSkinned && wolfEntry.mixer, 'wolf must load as SkinnedMesh with AnimationMixer');
+
+    // Weapon attaches directly to HandR bone and buckler attaches to ArmL bone.
+    assert.ok(selfEntry.joints.handR?.isBone, 'HandR must be a skeletal Bone');
+    assert.equal(selfEntry.weaponMesh?.parent, selfEntry.joints.handR, 'weapon must attach directly to HandR bone');
+    assert.ok(selfEntry.joints.armL?.isBone, 'ArmL must be a skeletal Bone');
+    assert.equal(selfEntry.bucklerMesh?.parent, selfEntry.joints.armL, 'buckler must attach directly to ArmL bone');
+
+    // Verify independent clip transitions across Attack -> Skill -> Fish -> Rest and wolf Walk -> Fall.
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD' },
+      [],
+      1.05,
+      [{ id: 'wolf-1', kind: 'WOLF', x: 5, z: -2, heading: 0, moving: true }],
+      null,
+      { action: 'ATTACK', ageSeconds: 0.15 },
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'Attack');
+    assert.equal(wolfEntry.activeClip, 'Walk');
+
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD' },
+      [],
+      1.10,
+      [],
+      null,
+      { action: 'WEAPON_SKILL', ageSeconds: 0.2 },
+      null,
+      { kind: 'WOLF', x: 4, z: -1, heading: 0, fall: { kind: 'fall', weight: 1, sink: 0 } },
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'Skill');
+    const defeatedWolf = actors.getActorEntry('defeated');
+    assert.equal(defeatedWolf?.activeClip, 'Fall');
+
+    // Reduced motion (animate === false) freezes mixer time deterministically.
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: false, moving: false },
+      0,
+      { status: 'SLEEPING', phase: 'NIGHT', weapon: 'SWORD' },
+      [],
+      1.50,
+      [],
+      null,
+      null,
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'Rest');
+    assert.equal(selfEntry.actions.Rest.time, 0, 'reduced motion must hold Rest clip at time 0');
+
+    // Disposal clears mixers cleanly.
+    actors.dispose();
+    assert.equal(selfEntry.mixer, null);
+    assert.equal(wolfEntry.mixer, null);
   } finally {
     actors.dispose();
   }

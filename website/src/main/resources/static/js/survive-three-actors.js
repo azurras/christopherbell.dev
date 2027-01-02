@@ -14,12 +14,18 @@ const KEEPER_TINT = 0xf4eed0;
 export const HIT_SPARK_POOL_COUNT = 28;
 export const ACTOR_FRESNEL_CACHE_KEY = 'ffxi-actor-fresnel-rim-v1';
 
-const RIM_EXCLUDED_MATERIALS = new Set(['mat_eye', 'mat_amber_eye', 'mat_timber', 'mat_bark', 'mat_sail']);
-const RIM_PRESETS = Object.freeze({
-  DAY: Object.freeze({ color: 0xfff1cf, strength: 0.26 }),
-  DUSK: Object.freeze({ color: 0xffbe82, strength: 0.42 }),
-  NIGHT: Object.freeze({ color: 0x9bc0ff, strength: 0.48 }),
+const RIM_EXCLUDED_MATERIALS = new Set([
+  'mat_eye', 'mat_amber_eye', 'mat_timber', 'mat_bark', 'mat_sail',
+  'mat_hair', 'mat_face', 'mat_skin', 'mat_tunic', 'mat_cloak', 'mat_keeper',
+]);
+export const RIM_PRESETS = Object.freeze({
+  DAY: Object.freeze({ color: 0xffe8c2, strength: 0.06 }),
+  DUSK: Object.freeze({ color: 0xffb87a, strength: 0.10 }),
+  NIGHT: Object.freeze({ color: 0xc2d4f0, strength: 0.09 }),
 });
+const ONE_SHOT_CLIPS = new Set(['Attack', 'Skill', 'Hit', 'Fall']);
+const CROSSFADE_SECONDS = 0.18;
+const MAX_MIXER_DT = 0.1;
 const CONTACT_SHADOW_OPACITY = Object.freeze({ DAY: 0.42, DUSK: 0.34, NIGHT: 0.24 });
 const CONTACT_SHADOW_OFFSET_Y = 0.03;
 
@@ -393,52 +399,52 @@ function createSharedActorMaterials(documentRoot, ronfaureBase) {
 
   const base = {
     mat_armor: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xeaf0f8, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.42, metalness: 0.58, emissive: 0x12161c, emissiveIntensity: 0.22,
+      color: 0xe6ecf4, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.42, metalness: 0.55, emissive: 0x0a0c10, emissiveIntensity: 0.08, vertexColors: true,
     })),
     mat_tunic: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x2a4068, roughness: 0.84, emissive: 0x0c1422, emissiveIntensity: 0.22,
+      color: 0x2b436e, roughness: 0.88, metalness: 0.0, emissive: 0x080e18, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_leather: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x583a24, roughness: 0.84, emissive: 0x100a06, emissiveIntensity: 0.18,
+      color: 0x5c3d26, roughness: 0.65, metalness: 0.05, emissive: 0x0c0805, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_gold: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xe6be58, roughness: 0.36, metalness: 0.72,
+      color: 0xe2ba56, roughness: 0.36, metalness: 0.72, vertexColors: true,
     })),
     mat_skin: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xe4be9e, roughness: 0.72, emissive: 0x18100a, emissiveIntensity: 0.18,
+      color: 0xe2bc9c, roughness: 0.74, metalness: 0.0, emissive: 0x100a06, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_face: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xffffff, map: faceMap, roughness: 0.70, emissive: 0x18100a, emissiveIntensity: 0.18,
+      color: 0xffffff, map: faceMap, roughness: 0.74, metalness: 0.0, emissive: 0x100a06, emissiveIntensity: 0.06,
     })),
     mat_hair: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x463020, roughness: 0.68,
+      color: 0x4a3220, roughness: 0.78, metalness: 0.0, vertexColors: true,
     })),
     mat_eye: trackMat(new THREE.MeshStandardMaterial({
       color: 0x182438, roughness: 0.2,
     })),
     mat_cloak: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x9e2420, roughness: 0.86, side: THREE.DoubleSide, emissive: 0x1e0606, emissiveIntensity: 0.22,
+      color: 0x761b1c, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide, vertexColors: true,
     })),
     mat_keeper: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x3b663e, roughness: 0.86, emissive: 0x0a160c, emissiveIntensity: 0.2,
+      color: 0x3b663e, roughness: 0.88, metalness: 0.0, emissive: 0x081008, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_iron: trackMat(new THREE.MeshStandardMaterial({
-      color: 0x2c2d32, roughness: 0.46, metalness: 0.74,
+      color: 0x2c2d32, roughness: 0.46, metalness: 0.68, vertexColors: true,
     })),
     mat_boar: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xdccbc0, map: boarMap, normalMap: boarNorm, normalScale: new THREE.Vector2(0.95, 0.95),
-      roughness: 0.88, emissive: 0x120c08, emissiveIntensity: 0.16,
+      color: 0xdccbc0, map: boarMap, normalMap: boarNorm, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.88, metalness: 0.0, emissive: 0x0c0805, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_wolf: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xe4e8f0, map: wolfMap, normalMap: wolfNorm, normalScale: new THREE.Vector2(0.9, 0.9),
-      roughness: 0.84, emissive: 0x10141c, emissiveIntensity: 0.18,
+      color: 0xe4e8f0, map: wolfMap, normalMap: wolfNorm, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.86, metalness: 0.0, emissive: 0x0a0d12, emissiveIntensity: 0.06, vertexColors: true,
     })),
     mat_bear: trackMat(new THREE.MeshStandardMaterial({
-      color: 0xd8c4b4, map: bearMap, normalMap: bearNorm, normalScale: new THREE.Vector2(0.95, 0.95),
-      roughness: 0.90, emissive: 0x140c08, emissiveIntensity: 0.16,
+      color: 0xd8c4b4, map: bearMap, normalMap: bearNorm, normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.90, metalness: 0.0, emissive: 0x0e0805, emissiveIntensity: 0.06, vertexColors: true,
     })),
-    mat_ivory: trackMat(new THREE.MeshStandardMaterial({ color: 0xf4ecd4, roughness: 0.32 })),
+    mat_ivory: trackMat(new THREE.MeshStandardMaterial({ color: 0xf4ecd4, roughness: 0.34, vertexColors: true })),
     mat_amber_eye: trackMat(new THREE.MeshStandardMaterial({ color: 0xffc438, emissive: 0xff9818, emissiveIntensity: 1.1, roughness: 0.2 })),
     mat_timber: trackMat(new THREE.MeshStandardMaterial({
       color: 0xe2d0bc, map: timberMap, normalMap: timberNorm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.85,
@@ -456,18 +462,24 @@ function createSharedActorMaterials(documentRoot, ronfaureBase) {
   // Role-specific tunic/armor accent overrides (shared per role so cloning never leaks materials)
   const roleOverrides = {
     ally: {
-      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6648, roughness: 0.84, emissive: 0x0a160c, emissiveIntensity: 0.2 }), true),
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({
+        color: 0x3b6648, roughness: 0.88, metalness: 0.0, emissive: 0x081008, emissiveIntensity: 0.06, vertexColors: true,
+      }), false),
     },
     keeper: {
       mat_tunic: base.mat_keeper,
       mat_armor: trackMat(new THREE.MeshStandardMaterial({
-        color: 0x9aa88c, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.62, metalness: 0.25,
+        color: 0x9aa88c, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.58, metalness: 0.25, vertexColors: true,
       }), true),
     },
     raider: {
-      mat_tunic: trackMat(new THREE.MeshStandardMaterial({ color: 0x6e201c, roughness: 0.86, emissive: 0x180606, emissiveIntensity: 0.2 }), true),
+      mat_tunic: trackMat(new THREE.MeshStandardMaterial({
+        color: 0x6e201c, roughness: 0.88, metalness: 0.0, emissive: 0x100404, emissiveIntensity: 0.06, vertexColors: true,
+      }), false),
       mat_armor: trackMat(new THREE.MeshStandardMaterial({
-        color: 0x6c6668, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.48, metalness: 0.68,
+        color: 0x6c6668, map: armorMap, normalMap: armorNorm, normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.42, metalness: 0.55, vertexColors: true,
       }), true),
     },
   };
@@ -502,6 +514,94 @@ function bindRigMaterials(root, matLib, role = 'player') {
     child.castShadow = true;
     child.receiveShadow = true;
   });
+}
+
+/** Clone a glTF hierarchy while rebinding every SkinnedMesh to its own cloned Skeleton. */
+export function cloneSkinnedHierarchy(source) {
+  const sourceNodes = [];
+  source.traverse(node => sourceNodes.push(node));
+  const clone = source.clone(true);
+  const cloneNodes = [];
+  clone.traverse(node => cloneNodes.push(node));
+
+  const nodeMap = new Map();
+  for (let i = 0; i < sourceNodes.length && i < cloneNodes.length; i++) {
+    nodeMap.set(sourceNodes[i], cloneNodes[i]);
+  }
+
+  for (let i = 0; i < sourceNodes.length && i < cloneNodes.length; i++) {
+    const src = sourceNodes[i];
+    const dst = cloneNodes[i];
+    if (!src.isSkinnedMesh || !src.skeleton) continue;
+    const clonedBones = src.skeleton.bones.map(bone => nodeMap.get(bone) ?? bone);
+    const clonedInverses = src.skeleton.boneInverses.map(inv => inv.clone());
+    dst.bind(new THREE.Skeleton(clonedBones, clonedInverses), src.bindMatrix.clone());
+  }
+  return clone;
+}
+
+/** Select the target embedded glTF animation clip name for a rigged actor. */
+export function selectActorClip(kind, status, stride, pose) {
+  if (kind === 'adventurer') {
+    if (pose?.kind === 'weaponSkill' || (pose?.kind === 'strike' && pose?.weaponSkill)) return 'Skill';
+    if (pose?.kind === 'strike') return 'Attack';
+    if (pose?.recoil && pose.recoil > 0.15) return 'Hit';
+    if (pose?.kind === 'fish') return 'Fish';
+    if (pose?.kind === 'rest' || pose?.kind === 'sleep' || status === 'SLEEPING') return 'Rest';
+    if (pose?.kind === 'run') return 'Run';
+    if (Math.abs(stride) > 0.04) return 'Walk';
+    return 'Idle';
+  }
+  if (pose?.kind === 'fall' || status === 'DEAD') return 'Fall';
+  if (pose?.kind === 'strike' || (pose?.forward && pose.forward > 0.08)) return 'Attack';
+  if (Math.abs(stride) > 0.04) return 'Walk';
+  return 'Idle';
+}
+
+function createMixerActions(rigRoot, animations) {
+  if (!animations?.length) return null;
+  const mixer = new THREE.AnimationMixer(rigRoot);
+  const actions = Object.create(null);
+  for (const clip of animations) {
+    const action = mixer.clipAction(clip);
+    if (ONE_SHOT_CLIPS.has(clip.name)) {
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = clip.name === 'Fall';
+    } else {
+      action.setLoop(THREE.LoopRepeat, Infinity);
+    }
+    actions[clip.name] = action;
+  }
+  return { mixer, actions };
+}
+
+function updateActorMixer(entry, clipName, dt, animate) {
+  if (!entry.mixer || !entry.actions) return;
+  const resolved = entry.actions[clipName] ? clipName : (entry.actions.Idle ? 'Idle' : Object.keys(entry.actions)[0]);
+  const nextAction = resolved ? entry.actions[resolved] : null;
+  if (!nextAction) return;
+
+  if (entry.activeClip !== resolved) {
+    const prevAction = entry.activeClip ? entry.actions[entry.activeClip] : null;
+    nextAction.reset();
+    nextAction.enabled = true;
+    nextAction.setEffectiveTimeScale(1);
+    nextAction.setEffectiveWeight(1);
+    nextAction.play();
+    if (prevAction && prevAction !== nextAction && animate) {
+      prevAction.crossFadeTo(nextAction, CROSSFADE_SECONDS, false);
+    } else if (prevAction && prevAction !== nextAction) {
+      prevAction.stop();
+    }
+    entry.activeClip = resolved;
+  }
+
+  if (animate) {
+    entry.mixer.update(dt);
+  } else {
+    nextAction.time = resolved === 'Fall' ? nextAction.getClip().duration : 0;
+    entry.mixer.update(0);
+  }
 }
 
 function extractJoints(rigRoot) {
@@ -600,6 +700,7 @@ export function createThreeActors(documentRoot, glowTex) {
   let disposed = false;
   let lastShelters = -1;
   let lastBoats = -1;
+  let lastSeconds = null;
 
   // Abortable glTF loader for all 6 actor/structure models (runs fetch in both browser & Node unit tests)
   const gltfLoader = new GLTFLoader();
@@ -614,14 +715,16 @@ export function createThreeActors(documentRoot, glowTex) {
             gltf.scene.traverse(c => { c.geometry?.dispose?.(); c.material?.dispose?.(); });
             return;
           }
+          let hasSkinnedMesh = false;
           gltf.scene.traverse(c => {
+            if (c.isSkinnedMesh) hasSkinnedMesh = true;
             if (c.isMesh && c.geometry) sharedGeometries.push(c.geometry);
-            // Dispose placeholder glTF export materials once bound to shared PBR materials
-            if (c.isMesh && c.material && !matLib.base[c.material.name]) {
-              // Keep non-mapped materials managed by dispose
-            }
           });
-          templates[key] = gltf.scene;
+          templates[key] = {
+            scene: gltf.scene,
+            animations: gltf.animations ?? [],
+            hasSkinnedMesh,
+          };
           if (key === 'shelter' || key === 'boat') {
             lastShelters = -1;
             lastBoats = -1;
@@ -678,6 +781,7 @@ export function createThreeActors(documentRoot, glowTex) {
       entry = {
         key, kind, role, root, fallback,
         rig: null, joints: null,
+        mixer: null, actions: null, activeClip: null, isSkinned: false,
         weaponMesh: null, weaponKind: null, bucklerMesh: null, tintHex,
       };
       group.add(root);
@@ -688,7 +792,9 @@ export function createThreeActors(documentRoot, glowTex) {
 
     const template = templates[kind];
     if (template && !entry.rig) {
-      const clone = template.clone(true);
+      const clone = template.hasSkinnedMesh
+        ? cloneSkinnedHierarchy(template.scene)
+        : template.scene.clone(true);
       bindRigMaterials(clone, matLib, entry.role);
       const joints = extractJoints(clone);
       if (kind === 'adventurer') {
@@ -698,9 +804,16 @@ export function createThreeActors(documentRoot, glowTex) {
       }
       entry.rig = clone;
       entry.joints = joints;
+      entry.isSkinned = Boolean(template.hasSkinnedMesh);
+      const mixerBundle = template.hasSkinnedMesh ? createMixerActions(clone, template.animations) : null;
+      if (mixerBundle) {
+        entry.mixer = mixerBundle.mixer;
+        entry.actions = mixerBundle.actions;
+        updateActorMixer(entry, 'Idle', 0, false);
+      }
       entry.root.add(clone);
       entry.fallback.visible = false;
-      // Re-parent existing weapon onto HandR socket if already equipped
+      // Re-parent existing weapon onto HandR bone/socket if already equipped
       if (entry.weaponMesh && joints.handR) {
         entry.weaponMesh.parent?.remove(entry.weaponMesh);
         entry.weaponMesh.position.set(0, 0, 0);
@@ -717,26 +830,38 @@ export function createThreeActors(documentRoot, glowTex) {
     return entry;
   }
 
-  function updateEntry(entry, x, z, heading, status, stride, weapon, pose, seconds, animate, scale = 1, targetId = null, animalKind = null) {
+  function updateEntry(entry, x, z, heading, status, stride, weapon, pose, seconds, dt, animate, scale = 1, targetId = null, animalKind = null) {
     const y = groundHeight(x, z);
     entry.root.position.set(x, y, z);
     entry.root.rotation.set(0, heading, 0);
     entry.root.scale.setScalar(scale);
     entry.root.userData.targetId = targetId;
     contactShadows.placeFor(entry.key, x, z, contactShadowRadiusFor(entry.kind, animalKind, scale));
-    if (status === 'SLEEPING' || status === 'DEAD') {
+    const hasRestClip = Boolean(entry.actions?.Rest);
+    const hasFallClip = Boolean(entry.actions?.Fall);
+    if (status === 'SLEEPING' && hasRestClip) {
+      entry.root.rotation.x = 0;
+    } else if (status === 'SLEEPING' || status === 'DEAD') {
       entry.root.rotation.x = -Math.PI / 2;
       entry.root.position.y = y + 0.28;
     } else if (pose?.kind === 'fall') {
-      entry.root.rotation.x = -pose.weight * (Math.PI / 2);
-      entry.root.position.y = y + 0.2 * pose.weight - 0.48 * (pose.sink ?? 0);
-    } else if (pose?.recoil) {
+      if (hasFallClip) {
+        entry.root.rotation.x = 0;
+        entry.root.position.y = y - 0.48 * (pose.sink ?? 0);
+      } else {
+        entry.root.rotation.x = -pose.weight * (Math.PI / 2);
+        entry.root.position.y = y + 0.2 * pose.weight - 0.48 * (pose.sink ?? 0);
+      }
+    } else if (pose?.recoil && !entry.actions?.Hit) {
       entry.root.rotation.x = -pose.recoil * 0.22;
     } else {
       entry.root.rotation.x = 0;
     }
 
-    if (entry.joints) {
+    if (entry.mixer && entry.actions) {
+      const clipName = selectActorClip(entry.kind, status, stride, pose);
+      updateActorMixer(entry, clipName, dt, animate);
+    } else if (entry.joints) {
       if (entry.kind === 'adventurer') {
         animateHumanoidRig(entry.joints, stride, pose, seconds, animate);
       } else {
@@ -804,6 +929,9 @@ export function createThreeActors(documentRoot, glowTex) {
     ambientLife,
     rimUniforms: matLib.rimUniforms,
     materials: matLib,
+    getActorEntry(key) {
+      return actorPool.get(key) ?? null;
+    },
     setQuality(nextPreset) {
       if (disposed) return;
       const rawDensity = nextPreset?.densityScale;
@@ -823,6 +951,8 @@ export function createThreeActors(documentRoot, glowTex) {
       contactShadows.hideAll();
 
       const animate = Boolean(position.animate);
+      const dt = lastSeconds === null ? 0 : Math.max(0, Math.min(MAX_MIXER_DT, seconds - lastSeconds));
+      lastSeconds = seconds;
       const rainStrength = Number.isFinite(weatherState?.rainStrength) ? weatherState.rainStrength : 0;
       matLib.updateRimForPhase(state.phase);
       contactShadows.setPhaseLighting(state.phase, rainStrength);
@@ -845,7 +975,7 @@ export function createThreeActors(documentRoot, glowTex) {
           const sz = Math.floor(i / 4) * 6 - 8;
           let shelter;
           if (templates.shelter) {
-            shelter = templates.shelter.clone(true);
+            shelter = templates.shelter.scene.clone(true);
             bindRigMaterials(shelter, matLib);
           } else {
             shelter = buildFallbackShelter();
@@ -857,7 +987,7 @@ export function createThreeActors(documentRoot, glowTex) {
         for (let i = 0; i < boats; i++) {
           let boat;
           if (templates.boat) {
-            boat = templates.boat.clone(true);
+            boat = templates.boat.scene.clone(true);
             bindRigMaterials(boat, matLib);
           } else {
             boat = buildFallbackBoat();
@@ -874,7 +1004,11 @@ export function createThreeActors(documentRoot, glowTex) {
         kind: 'fish', progress: 0.14, weight: 0.65,
         bobberDip: position.fishing === 'bite' && animate ? 0.17 * (1 + Math.sin(seconds * 14)) : 0,
       } : null;
-      const pose = actionPose(gesture) || fishingPose
+      const rawActionPose = actionPose(gesture);
+      const taggedActionPose = rawActionPose && gesture?.action === 'WEAPON_SKILL'
+        ? { ...rawActionPose, weaponSkill: true }
+        : rawActionPose;
+      const pose = taggedActionPose || fishingPose
         || combatStance(state.status === 'COMBAT' && state.nextStrikeAt, state.defending)
         || (state.status === 'SLEEPING' && animate ? { kind: 'sleep', weight: Math.sin(seconds * 2.6) } : null);
       const restingHeading = position.x === 0 && position.z === 0 ? Math.PI : position.heading;
@@ -884,7 +1018,7 @@ export function createThreeActors(documentRoot, glowTex) {
       const selfEntry = ensureEntry('self', 'adventurer', 0xffffff, null, 'player');
       updateEntry(selfEntry, position.x, position.z, heading, state.status,
         pose?.kind === 'run' ? (animate ? Math.sin(seconds * 19) : 0) : stride(position),
-        state.weapon, playerPose, seconds, animate, 1, null);
+        state.weapon, playerPose, seconds, dt, animate, 1, null);
       walkers.push({ key: 'self', x: position.x, z: position.z, moving: Boolean(position.moving) });
       if (animate && (gesture?.action === 'ATTACK' || gesture?.action === 'WEAPON_SKILL')) {
         slashRequests.push({
@@ -916,17 +1050,18 @@ export function createThreeActors(documentRoot, glowTex) {
       const nearestPlayers = (others ?? []).map(other => ({ other, distance: Math.hypot(other.x - position.x, other.z - position.z) }))
         .filter(p => p.distance <= 60).sort((a, b) => a.distance - b.distance).slice(0, 24);
       for (const { other } of nearestPlayers) {
-        const strike = animate && other.strike ? actionPose({
+        const rawStrike = animate && other.strike ? actionPose({
           action: other.strike.weaponSkill ? 'WEAPON_SKILL' : 'ATTACK',
           ageSeconds: seconds - other.strike.receivedAtSeconds,
         }) : null;
+        const strike = rawStrike && other.strike?.weaponSkill ? { ...rawStrike, weaponSkill: true } : rawStrike;
         const otherPose = strike || combatStance(other.appearance?.engaged, other.appearance?.defending);
         const recoil = animate && Number.isFinite(other.hitAtSeconds) ? hitRecoil(seconds - other.hitAtSeconds) : 0;
         const combatPose = recoil ? { ...otherPose, recoil } : otherPose;
         const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xe6edd8, null, 'ally');
         updateEntry(entry, other.x, other.z, other.heading, other.status,
           combatPose ? 0 : stride(other), strike ? other.strike.weapon : other.appearance?.weapon,
-          combatPose, seconds, animate, 1, null);
+          combatPose, seconds, dt, animate, 1, null);
         const allyKey = `player:${other.survivorId}`;
         if (Math.hypot(other.x - position.x, other.z - position.z) <= 26) {
           walkers.push({ key: allyKey, x: other.x, z: other.z, moving: Boolean(other.moving) });
@@ -947,7 +1082,7 @@ export function createThreeActors(documentRoot, glowTex) {
       const keeper = state.waystationKeeper;
       if (keeper && Math.hypot(keeper.x - position.x, keeper.z - position.z) <= 32) {
         const entry = ensureEntry(`keeper:${keeper.id}`, 'adventurer', KEEPER_TINT, keeper.id, 'keeper');
-        updateEntry(entry, keeper.x, keeper.z, 0, 'EXPLORING', 0, 'KEEPER_STAFF', null, seconds, animate, 1, keeper.id);
+        updateEntry(entry, keeper.x, keeper.z, 0, 'EXPLORING', 0, 'KEEPER_STAFF', null, seconds, dt, animate, 1, keeper.id);
         if (keeper.id === fieldTargetId) {
           targetVisual = { x: keeper.x, z: keeper.z, h: 2.75, r: 0.8, engaged: false };
         }
@@ -960,7 +1095,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[animal.kind] ?? 'boar');
         const entry = ensureEntry(`animal:${animal.id}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, dist <= 32 ? animal.id : null, isRaider ? 'raider' : 'player');
         updateEntry(entry, animal.x, animal.z, animal.heading, 'EXPLORING', stride(animal),
-          isRaider ? 'CLUB' : null, null, seconds, animate, animal.kind === 'BEAR' ? 1.25 : 1,
+          isRaider ? 'CLUB' : null, null, seconds, dt, animate, animal.kind === 'BEAR' ? 1.25 : 1,
           dist <= 32 ? animal.id : null, animal.kind);
         if (dist <= 26) {
           walkers.push({ key: `animal:${animal.id}`, x: animal.x, z: animal.z, moving: Boolean(animal.moving) });
@@ -979,7 +1114,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const tid = enemy.id ?? 'combat-enemy';
         const entry = ensureEntry(`combat:${tid}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, tid, isRaider ? 'raider' : 'player');
         updateEntry(entry, ex, ez, facing, 'COMBAT', stride(enemy), isRaider ? 'CLUB' : null,
-          counter, seconds, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid, state.enemy);
+          counter, seconds, dt, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid, state.enemy);
         targetVisual = {
           x: ex, z: ez,
           h: state.enemy === 'BEAR' ? 3.25 : state.enemy === 'RAIDER' ? 2.9 : 2.25,
@@ -993,7 +1128,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[defeatedEnemy.kind] ?? 'boar');
         const entry = ensureEntry('defeated', kindKey, isRaider ? RAIDER_TINT : 0xffffff, null, isRaider ? 'raider' : 'player');
         updateEntry(entry, defeatedEnemy.x, defeatedEnemy.z, defeatedEnemy.heading, 'COMBAT', 0, null,
-          defeatedEnemy.fall, 0, false, defeatedEnemy.kind === 'BEAR' ? 1.25 : 1, null, defeatedEnemy.kind);
+          defeatedEnemy.fall, seconds, dt, animate, defeatedEnemy.kind === 'BEAR' ? 1.25 : 1, null, defeatedEnemy.kind);
       }
 
       if (targetVisual) {
@@ -1090,6 +1225,14 @@ export function createThreeActors(documentRoot, glowTex) {
         }
       };
 
+      for (const entry of actorPool.values()) {
+        if (entry.mixer) {
+          entry.mixer.stopAllAction();
+          if (entry.rig) entry.mixer.uncacheRoot(entry.rig);
+          entry.mixer = null;
+          entry.actions = null;
+        }
+      }
       walkDisposable(group);
       combatVfx.dispose();
       ambientLife.dispose();
