@@ -24,7 +24,9 @@ export const RIM_PRESETS = Object.freeze({
   NIGHT: Object.freeze({ color: 0xc2d4f0, strength: 0.09 }),
 });
 const ONE_SHOT_CLIPS = new Set(['Attack', 'Skill', 'Hit', 'Fall']);
-const CROSSFADE_SECONDS = 0.18;
+const COMBAT_CLIPS = new Set(['Attack', 'Skill', 'Hit', 'Defend', 'CombatIdle']);
+const COMBAT_CROSSFADE_SECONDS = 0.06;
+const LOCOMOTION_CROSSFADE_SECONDS = 0.15;
 const MAX_MIXER_DT = 0.1;
 const CONTACT_SHADOW_OPACITY = Object.freeze({ DAY: 0.42, DUSK: 0.34, NIGHT: 0.24 });
 const CONTACT_SHADOW_OFFSET_Y = 0.03;
@@ -541,20 +543,26 @@ export function cloneSkinnedHierarchy(source) {
 }
 
 /** Select the target embedded glTF animation clip name for a rigged actor. */
-export function selectActorClip(kind, status, stride, pose) {
+export function selectActorClip(kind, status, movingOrStride, pose) {
+  const isMoving = typeof movingOrStride === 'boolean'
+    ? movingOrStride
+    : Math.abs(Number(movingOrStride) || 0) > 0.04;
   if (kind === 'adventurer') {
     if (pose?.kind === 'weaponSkill' || (pose?.kind === 'strike' && pose?.weaponSkill)) return 'Skill';
     if (pose?.kind === 'strike') return 'Attack';
     if (pose?.recoil && pose.recoil > 0.15) return 'Hit';
+    if (pose?.kind === 'brace' || pose?.kind === 'defend') return 'Defend';
     if (pose?.kind === 'fish') return 'Fish';
     if (pose?.kind === 'rest' || pose?.kind === 'sleep' || status === 'SLEEPING') return 'Rest';
     if (pose?.kind === 'run') return 'Run';
-    if (Math.abs(stride) > 0.04) return 'Walk';
+    if (pose?.kind === 'walk') return 'Walk';
+    if (status === 'COMBAT' || pose?.kind === 'ready') return 'CombatIdle';
+    if (isMoving) return 'Run';
     return 'Idle';
   }
   if (pose?.kind === 'fall' || status === 'DEAD') return 'Fall';
   if (pose?.kind === 'strike' || (pose?.forward && pose.forward > 0.08)) return 'Attack';
-  if (Math.abs(stride) > 0.04) return 'Walk';
+  if (isMoving) return 'Walk';
   return 'Idle';
 }
 
@@ -575,26 +583,43 @@ function createMixerActions(rigRoot, animations) {
   return { mixer, actions };
 }
 
-function updateActorMixer(entry, clipName, dt, animate) {
+function updateActorMixer(entry, clipName, dt, animate, pose = null) {
   if (!entry.mixer || !entry.actions) return;
   const resolved = entry.actions[clipName] ? clipName : (entry.actions.Idle ? 'Idle' : Object.keys(entry.actions)[0]);
   const nextAction = resolved ? entry.actions[resolved] : null;
   if (!nextAction) return;
 
-  if (entry.activeClip !== resolved) {
+  const isOneShot = ONE_SHOT_CLIPS.has(resolved);
+  const actionToken = isOneShot && pose?.actionKey != null ? pose.actionKey : null;
+  const oneShotProgress = isOneShot && Number.isFinite(pose?.progress) ? pose.progress : null;
+  const tokenChanged = isOneShot && actionToken !== null && actionToken !== entry.activeActionToken;
+  const progressReset = isOneShot
+    && actionToken === null
+    && entry.activeClip === resolved
+    && oneShotProgress !== null
+    && entry.lastOneShotProgress !== null
+    && oneShotProgress < entry.lastOneShotProgress - 0.15;
+  const shouldTrigger = entry.activeClip !== resolved || tokenChanged || progressReset;
+
+  if (shouldTrigger) {
     const prevAction = entry.activeClip ? entry.actions[entry.activeClip] : null;
+    const fadeSeconds = COMBAT_CLIPS.has(resolved) ? COMBAT_CROSSFADE_SECONDS : LOCOMOTION_CROSSFADE_SECONDS;
     nextAction.reset();
     nextAction.enabled = true;
     nextAction.setEffectiveTimeScale(1);
     nextAction.setEffectiveWeight(1);
     nextAction.play();
     if (prevAction && prevAction !== nextAction && animate) {
-      prevAction.crossFadeTo(nextAction, CROSSFADE_SECONDS, false);
+      prevAction.crossFadeTo(nextAction, fadeSeconds, false);
     } else if (prevAction && prevAction !== nextAction) {
       prevAction.stop();
     }
     entry.activeClip = resolved;
+    entry.activeActionToken = actionToken;
   }
+
+  entry.lastOneShotProgress = isOneShot ? oneShotProgress : null;
+  if (!isOneShot) entry.activeActionToken = null;
 
   if (animate) {
     entry.mixer.update(dt);
@@ -625,7 +650,10 @@ function extractJoints(rigRoot) {
   };
 }
 
-function animateHumanoidRig(joints, stride, pose, seconds, animate) {
+function animateHumanoidRig(joints, movingOrStride, pose, seconds, animate) {
+  const stride = typeof movingOrStride === 'boolean'
+    ? (movingOrStride && animate ? Math.sin(seconds * 11) : 0)
+    : movingOrStride;
   const breath = animate ? Math.sin(seconds * 2.4) * 0.025 : 0;
   const runBoost = pose?.kind === 'run' ? 1.35 : 1.0;
   const swing = stride * 0.58 * runBoost;
@@ -668,7 +696,10 @@ function animateHumanoidRig(joints, stride, pose, seconds, animate) {
   }
 }
 
-function animateQuadrupedRig(joints, stride, pose, seconds, animate) {
+function animateQuadrupedRig(joints, movingOrStride, pose, seconds, animate) {
+  const stride = typeof movingOrStride === 'boolean'
+    ? (movingOrStride && animate ? Math.sin(seconds * 11) : 0)
+    : movingOrStride;
   const breath = animate ? Math.sin(seconds * 2.8) * 0.03 : 0;
   const swing = stride * 0.55;
   if (joints.legFL) joints.legFL.rotation.x = swing;
@@ -781,7 +812,7 @@ export function createThreeActors(documentRoot, glowTex) {
       entry = {
         key, kind, role, root, fallback,
         rig: null, joints: null,
-        mixer: null, actions: null, activeClip: null, isSkinned: false,
+        mixer: null, actions: null, activeClip: null, activeActionToken: null, lastOneShotProgress: null, isSkinned: false,
         weaponMesh: null, weaponKind: null, bucklerMesh: null, tintHex,
       };
       group.add(root);
@@ -860,7 +891,7 @@ export function createThreeActors(documentRoot, glowTex) {
 
     if (entry.mixer && entry.actions) {
       const clipName = selectActorClip(entry.kind, status, stride, pose);
-      updateActorMixer(entry, clipName, dt, animate);
+      updateActorMixer(entry, clipName, dt, animate, pose);
     } else if (entry.joints) {
       if (entry.kind === 'adventurer') {
         animateHumanoidRig(entry.joints, stride, pose, seconds, animate);
@@ -956,7 +987,7 @@ export function createThreeActors(documentRoot, glowTex) {
       const rainStrength = Number.isFinite(weatherState?.rainStrength) ? weatherState.rainStrength : 0;
       matLib.updateRimForPhase(state.phase);
       contactShadows.setPhaseLighting(state.phase, rainStrength);
-      const stride = avatar => avatar.moving && animate ? Math.sin(seconds * 11) : 0;
+      const isMoving = avatar => Boolean(avatar?.moving);
       const slashRequests = [];
       const walkers = [];
 
@@ -1005,9 +1036,13 @@ export function createThreeActors(documentRoot, glowTex) {
         bobberDip: position.fishing === 'bite' && animate ? 0.17 * (1 + Math.sin(seconds * 14)) : 0,
       } : null;
       const rawActionPose = actionPose(gesture);
-      const taggedActionPose = rawActionPose && gesture?.action === 'WEAPON_SKILL'
-        ? { ...rawActionPose, weaponSkill: true }
-        : rawActionPose;
+      const taggedActionPose = rawActionPose
+        ? {
+            ...rawActionPose,
+            ...(gesture?.action === 'WEAPON_SKILL' ? { weaponSkill: true } : {}),
+            ...(gesture?.at != null || gesture?.revision != null ? { actionKey: `${gesture.action}:${gesture.at ?? gesture.revision}` } : {}),
+          }
+        : null;
       const pose = taggedActionPose || fishingPose
         || combatStance(state.status === 'COMBAT' && state.nextStrikeAt, state.defending)
         || (state.status === 'SLEEPING' && animate ? { kind: 'sleep', weight: Math.sin(seconds * 2.6) } : null);
@@ -1017,7 +1052,7 @@ export function createThreeActors(documentRoot, glowTex) {
       const playerPose = counter?.recoil ? { ...pose, recoil: counter.recoil } : pose;
       const selfEntry = ensureEntry('self', 'adventurer', 0xffffff, null, 'player');
       updateEntry(selfEntry, position.x, position.z, heading, state.status,
-        pose?.kind === 'run' ? (animate ? Math.sin(seconds * 19) : 0) : stride(position),
+        isMoving(position),
         state.weapon, playerPose, seconds, dt, animate, 1, null);
       walkers.push({ key: 'self', x: position.x, z: position.z, moving: Boolean(position.moving) });
       if (animate && (gesture?.action === 'ATTACK' || gesture?.action === 'WEAPON_SKILL')) {
@@ -1054,13 +1089,19 @@ export function createThreeActors(documentRoot, glowTex) {
           action: other.strike.weaponSkill ? 'WEAPON_SKILL' : 'ATTACK',
           ageSeconds: seconds - other.strike.receivedAtSeconds,
         }) : null;
-        const strike = rawStrike && other.strike?.weaponSkill ? { ...rawStrike, weaponSkill: true } : rawStrike;
+        const strike = rawStrike
+          ? {
+              ...rawStrike,
+              ...(other.strike?.weaponSkill ? { weaponSkill: true } : {}),
+              ...(other.strike?.revision != null ? { actionKey: `remote:${other.strike.revision}` } : {}),
+            }
+          : null;
         const otherPose = strike || combatStance(other.appearance?.engaged, other.appearance?.defending);
         const recoil = animate && Number.isFinite(other.hitAtSeconds) ? hitRecoil(seconds - other.hitAtSeconds) : 0;
         const combatPose = recoil ? { ...otherPose, recoil } : otherPose;
         const entry = ensureEntry(`player:${other.survivorId}`, 'adventurer', 0xe6edd8, null, 'ally');
         updateEntry(entry, other.x, other.z, other.heading, other.status,
-          combatPose ? 0 : stride(other), strike ? other.strike.weapon : other.appearance?.weapon,
+          combatPose ? false : isMoving(other), strike ? other.strike.weapon : other.appearance?.weapon,
           combatPose, seconds, dt, animate, 1, null);
         const allyKey = `player:${other.survivorId}`;
         if (Math.hypot(other.x - position.x, other.z - position.z) <= 26) {
@@ -1094,7 +1135,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const isRaider = animal.kind === 'RAIDER';
         const kindKey = isRaider ? 'adventurer' : (animalKindMap[animal.kind] ?? 'boar');
         const entry = ensureEntry(`animal:${animal.id}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, dist <= 32 ? animal.id : null, isRaider ? 'raider' : 'player');
-        updateEntry(entry, animal.x, animal.z, animal.heading, 'EXPLORING', stride(animal),
+        updateEntry(entry, animal.x, animal.z, animal.heading, 'EXPLORING', isMoving(animal),
           isRaider ? 'CLUB' : null, null, seconds, dt, animate, animal.kind === 'BEAR' ? 1.25 : 1,
           dist <= 32 ? animal.id : null, animal.kind);
         if (dist <= 26) {
@@ -1113,7 +1154,7 @@ export function createThreeActors(documentRoot, glowTex) {
         const ez = enemy.z + Math.cos(facing) * (counter?.forward ?? 0);
         const tid = enemy.id ?? 'combat-enemy';
         const entry = ensureEntry(`combat:${tid}`, kindKey, isRaider ? RAIDER_TINT : 0xffffff, tid, isRaider ? 'raider' : 'player');
-        updateEntry(entry, ex, ez, facing, 'COMBAT', stride(enemy), isRaider ? 'CLUB' : null,
+        updateEntry(entry, ex, ez, facing, 'COMBAT', isMoving(enemy), isRaider ? 'CLUB' : null,
           counter, seconds, dt, animate, state.enemy === 'BEAR' ? 1.25 : 1, tid, state.enemy);
         targetVisual = {
           x: ex, z: ez,
