@@ -88,8 +88,11 @@ export function createRonfaureHorizon() {
   const group = tagNonPickable(new THREE.Group());
   group.name = 'RonfaureHorizon';
 
-  const nearRidge = buildRidgeRing(HORIZON_RIDGE_RADII[0], 34, 0x4b634a, 6, 11, 5);
-  const farRidge = buildRidgeRing(HORIZON_RIDGE_RADII[1], 58, 0x677d88, 5, 9, 14);
+  const nearRidgeBaseColor = new THREE.Color(0x3f583e);
+  const farRidgeBaseColor = new THREE.Color(0x5b7384);
+  const fogTintScratch = new THREE.Color();
+  const nearRidge = buildRidgeRing(HORIZON_RIDGE_RADII[0], 34, 0x3f583e, 6, 11, 5);
+  const farRidge = buildRidgeRing(HORIZON_RIDGE_RADII[1], 58, 0x5b7384, 5, 9, 14);
   group.add(nearRidge, farRidge);
 
   const citadelGroup = tagNonPickable(new THREE.Group());
@@ -177,6 +180,13 @@ export function createRonfaureHorizon() {
       const starsLevel = Number.isFinite(preset.stars) ? preset.stars : 0;
       const beaconGlow = lanternLevel > 0 ? clampUnit(0.45 + starsLevel * 0.65) * 1.15 : 0;
       materials.beacon.emissiveIntensity = beaconGlow;
+      if (Number.isFinite(preset.fogColor)) {
+        fogTintScratch.setHex(preset.fogColor);
+        const nearBlend = 0.14 + clampUnit(starsLevel) * 0.24;
+        const farBlend = 0.28 + clampUnit(starsLevel) * 0.30;
+        nearRidge.material.color.copy(nearRidgeBaseColor).lerp(fogTintScratch, nearBlend);
+        farRidge.material.color.copy(farRidgeBaseColor).lerp(fogTintScratch, farBlend);
+      }
     },
     dispose() {
       if (disposed) return;

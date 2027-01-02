@@ -32,7 +32,9 @@ test('phase lighting presets use 3/4 front-side cross-lighting and luminous West
     assert.ok(preset.hemiIntensity >= 1.0, `${phase} hemisphere fill must prevent crushed black silhouettes`);
   }
   assert.ok(PHASE_LIGHTING.DAY.sunIntensity > PHASE_LIGHTING.NIGHT.sunIntensity);
-  assert.ok(PHASE_LIGHTING.NIGHT.fogDensity > PHASE_LIGHTING.DAY.fogDensity);
+  assert.ok(PHASE_LIGHTING.DAY.fogDensity < 0.005, 'day fog keeps foreground and midground hills crisp');
+  assert.ok(PHASE_LIGHTING.DUSK.fogDensity > PHASE_LIGHTING.DAY.fogDensity);
+  assert.ok(PHASE_LIGHTING.NIGHT.fogDensity > PHASE_LIGHTING.DUSK.fogDensity);
   assert.equal(PHASE_LIGHTING.DAY.stars, 0);
   assert.equal(PHASE_LIGHTING.NIGHT.stars, 1);
   assert.ok(PHASE_LIGHTING.NIGHT.lanternIntensity > 0);
@@ -157,8 +159,26 @@ test('createThreeScenery includes tree trunks in occluders, resets banner under 
 
   scenery.update(1.5, PHASE_LIGHTING.DAY, true);
   assert.notEqual(scenery.waystationBanner.rotation.x, 0, 'banner sways when animation is enabled');
+  assert.ok(scenery.campfireFlames.length >= 6, 'campfire renders layered outer and inner flame cards');
+  for (const flameCard of scenery.campfireFlames) {
+    assert.equal(flameCard.userData.pickable, false, 'campfire flame cards stay non-pickable');
+  }
+  assert.ok(scenery.campfireEmberBed?.material?.emissiveIntensity > 1.0, 'campfire coal bed glows warmly');
+  assert.ok(scenery.emberPool.object.material.size <= 0.12, 'campfire spark motes stay crisp and small');
+  assert.equal(scenery.campBarrels.length, 3, 'camp and dock render banded wooden barrels');
+  for (const barrel of scenery.campBarrels) {
+    assert.ok(barrel.children.length >= 5, 'each banded barrel includes stave body, recessed lid, and three iron hoops');
+  }
+  assert.ok(scenery.contactAoGroup.children.length >= 12, 'grounded contact AO discs sit beneath structures, props, and boulders');
+  scenery.contactAoGroup.traverse(child => {
+    assert.equal(child.userData?.pickable, false, 'every contact AO disc stays non-pickable');
+  });
+
   scenery.update(2.5, PHASE_LIGHTING.DAY, false);
   assert.equal(scenery.waystationBanner.rotation.x, 0, 'banner resets to 0 under reduced motion');
+  for (const flameCard of scenery.campfireFlames) {
+    assert.equal(flameCard.rotation.z, 0, 'campfire flame tilt freezes under reduced motion');
+  }
 
   scenery.dispose();
   assert.equal(scenery.occluders.length, 0, 'dispose clears occluders');
@@ -465,13 +485,21 @@ test('setQuality scales scenery, actors, ambient life, and rain density cleanly 
   const rainPool = createRainPool();
   try {
     const highGrassCount = scenery.grassTufts.count;
+    const highPebbleCount = scenery.clutterPools.pebbles.count;
+    const highLogCount = scenery.clutterPools.fallenLogs.count;
+    const highOutcropCount = scenery.clutterPools.outcrops.count;
     assert.equal(highGrassCount % 2, 0, 'grass tufts keep even cross-plane pairs');
+    assert.ok(highGrassCount >= 2400, 'dense West Ronfaure ground cover populates flanking hills and borders');
+    assert.ok(highPebbleCount >= 80 && highLogCount >= 16 && highOutcropCount >= 20, 'instanced ground clutter populates road edges and hills');
 
     scenery.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
     actors.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
     rainPool.setQuality(GRAPHICS_QUALITY_PRESETS.MEDIUM);
     assert.equal(scenery.grassTufts.count % 2, 0);
     assert.ok(scenery.grassTufts.count < highGrassCount);
+    assert.ok(scenery.clutterPools.pebbles.count < highPebbleCount);
+    assert.ok(scenery.clutterPools.fallenLogs.count < highLogCount);
+    assert.ok(scenery.clutterPools.outcrops.count < highOutcropCount);
     assert.equal(rainPool.object.geometry.drawRange.count, Math.round(RAIN_STREAK_POOL_COUNT * 0.7) * 2);
     assert.equal(actors.ambientLife.getDensityScale(), 0.7);
     assert.equal(actors.motesPool.object.geometry.drawRange.count, Math.round(actors.motesPool.count * 0.7));

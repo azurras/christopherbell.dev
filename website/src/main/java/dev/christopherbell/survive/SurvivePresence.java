@@ -38,13 +38,20 @@ final class SurvivePresence {
       throw new org.springframework.web.server.ResponseStatusException(
           org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "The island is full. Try again later.");
     }
-    boolean reconnecting = previous == null || !previous.seenAt().isAfter(visibleDeadline);
+    boolean isNewSession = previous == null;
+    boolean isIdleResume = !isNewSession && !previous.seenAt().isAfter(visibleDeadline);
     boolean accepted = true;
     TrackedPose current;
-    if (reconnecting) {
+    if (isNewSession) {
       double x = savedEncounter == null ? 0 : savedEncounter.x();
       double z = savedEncounter == null ? 0 : savedEncounter.z();
       current = new TrackedPose(new Pose(survivorId, name, x, z, 0, movement.sequence(), status), now, now);
+    }
+    else if (isIdleResume) {
+      double x = savedEncounter == null ? previous.pose().x() : savedEncounter.x();
+      double z = savedEncounter == null ? previous.pose().z() : savedEncounter.z();
+      double heading = previous.pose().heading();
+      current = new TrackedPose(new Pose(survivorId, name, x, z, heading, movement.sequence(), status), now, now);
     }
     else if (movement.sequence() <= previous.pose().sequence()) {
       current = previous;
@@ -111,9 +118,9 @@ final class SurvivePresence {
       return true;
     }
     var pose = tracked.pose();
-    boolean active = tracked.seenAt().isAfter(now.minus(VISIBLE_TIMEOUT));
-    double x = active ? pose.x() : 0;
-    double z = active ? pose.z() : 0;
+    boolean withinSession = tracked.seenAt().isAfter(now.minus(SESSION_TIMEOUT));
+    double x = withinSession ? pose.x() : 0;
+    double z = withinSession ? pose.z() : 0;
     return switch (action) {
       case GATHER -> near(x, z, -24, -15, 13);
       case GATHER_STONE -> near(x, z, 30, -12, 12);

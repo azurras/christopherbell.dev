@@ -185,8 +185,8 @@ function buildFireflyPool() {
   const colors = new Float32Array(FIREFLY_POOL_COUNT * 3);
   const phases = new Float32Array(FIREFLY_POOL_COUNT);
   const seeds = [];
-  const goldenColor = new THREE.Color(0xffe178);
-  const meadowColor = new THREE.Color(0xcff87c);
+  const goldenColor = new THREE.Color(0xffe384);
+  const warmAmberColor = new THREE.Color(0xffc966);
 
   for (let index = 0; index < FIREFLY_POOL_COUNT; index++) {
     const nearCreek = index < 14;
@@ -194,30 +194,37 @@ function buildFireflyPool() {
     let baseZ;
     if (nearCreek) {
       baseX = -12.5 + (index / 13) * 25;
-      baseZ = streamCenter(baseX) + (index % 2 === 0 ? -1 : 1) * (1.4 + (index % 4) * 0.68);
+      baseZ = streamCenter(baseX) + (index % 2 === 0 ? -1 : 1) * (1.6 + (index % 4) * 0.72);
     } else {
-      const meadowIndex = index - 14;
-      const angle = meadowIndex * 2.39996 + 0.5;
-      const radius = 8 + (meadowIndex % 5) * 3.1;
-      baseX = Math.cos(angle) * radius;
-      baseZ = Math.sin(angle) * radius;
+      const foliageIndex = index - 14;
+      const side = foliageIndex % 2 === 0 ? -1 : 1;
+      if (foliageIndex < 6) {
+        // Drift low among the lush ferns and shrubs on the two flanking camp hills.
+        baseX = side * (7.2 + (foliageIndex % 3) * 2.1);
+        baseZ = -10.5 - (foliageIndex % 3) * 2.6;
+      } else {
+        const angle = foliageIndex * 2.39996 + 0.5;
+        const radius = 13.5 + (foliageIndex % 4) * 3.4;
+        baseX = Math.cos(angle) * radius;
+        baseZ = Math.sin(angle) * radius;
+      }
     }
-    const baseY = terrainHeight(baseX, baseZ) + 0.85 + (index % 4) * 0.36;
+    const baseY = terrainHeight(baseX, baseZ) + 0.42 + (index % 4) * 0.2;
     const phase = (index * 0.417) % 1;
     seeds.push({
       baseX,
       baseY,
       baseZ,
       phase,
-      driftX: 0.45 + (index % 3) * 0.22,
-      driftZ: 0.40 + (index % 4) * 0.18,
-      bobHeight: 0.22 + (index % 3) * 0.11,
-      speed: 0.52 + (index % 5) * 0.08,
+      driftX: 0.36 + (index % 3) * 0.16,
+      driftZ: 0.32 + (index % 4) * 0.14,
+      bobHeight: 0.16 + (index % 3) * 0.08,
+      speed: 0.48 + (index % 5) * 0.07,
     });
     positions[index * 3] = baseX;
     positions[index * 3 + 1] = baseY;
     positions[index * 3 + 2] = baseZ;
-    const tint = index % 3 === 0 ? meadowColor : goldenColor;
+    const tint = index % 3 === 0 ? warmAmberColor : goldenColor;
     colors[index * 3] = tint.r;
     colors[index * 3 + 1] = tint.g;
     colors[index * 3 + 2] = tint.b;
@@ -252,7 +259,7 @@ function buildFireflyPool() {
         float twinkle = 0.5 + 0.5 * sin(uTime * 2.4 + aPhase);
         vTwinkle = mix(0.72, 0.22 + 0.78 * twinkle, uPulse);
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp((16.0 + 10.0 * vTwinkle) * (24.0 / max(4.0, -mvPosition.z)), 3.0, 26.0);
+        gl_PointSize = clamp((5.0 + 3.2 * vTwinkle) * (18.0 / max(5.0, -mvPosition.z)), 1.6, 8.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -262,11 +269,11 @@ function buildFireflyPool() {
       varying float vTwinkle;
       void main() {
         float dist = length(gl_PointCoord - vec2(0.5));
-        float halo = smoothstep(0.5, 0.0, dist);
-        float core = smoothstep(0.22, 0.0, dist);
-        float alpha = (halo * halo * 0.65 + core * 0.55) * vTwinkle * uOpacity;
+        float core = smoothstep(0.16, 0.0, dist);
+        float halo = pow(smoothstep(0.46, 0.0, dist), 2.6);
+        float alpha = (core * 0.92 + halo * 0.34) * vTwinkle * uOpacity;
         if (alpha < 0.005) discard;
-        gl_FragColor = vec4(vColor * (1.0 + core * 0.5), alpha);
+        gl_FragColor = vec4(vColor * (1.05 + core * 0.65), alpha);
       }
     `,
   });
@@ -319,10 +326,10 @@ export function createRonfaureAtmosphere() {
       }
       sunbeamPool.group.visible = beamOpacity > 0.005;
 
-      // Night fireflies emerge gently along the creek bank and meadow during NIGHT; static under reduced motion.
+      // Night fireflies emerge gently along the creek bank and hillside foliage during NIGHT; static under reduced motion.
       const nightFactor = clampUnit((stars - 0.35) / 0.5);
       fireflyPool.uniforms.uTime.value = safeTime;
-      fireflyPool.uniforms.uOpacity.value = nightFactor * 0.92;
+      fireflyPool.uniforms.uOpacity.value = nightFactor * 0.78;
       fireflyPool.uniforms.uPulse.value = animate ? 1.0 : 0.0;
       fireflyPool.points.visible = nightFactor > 0.01;
       if (fireflyPool.points.visible) {
