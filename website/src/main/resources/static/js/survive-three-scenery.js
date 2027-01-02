@@ -186,13 +186,197 @@ function makeSmokeTexture(documentRoot) {
   return tex;
 }
 
-function buildFireParticles(glowTex, smokeTex) {
+function makeFlameTexture(documentRoot) {
+  if (!documentRoot?.createElement) return null;
+  const canvas = documentRoot.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 128, 128);
+
+  const drawTongue = (cx, baseY, width, height, lean, colorStops) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, baseY);
+    ctx.bezierCurveTo(
+      cx - width * 0.95, baseY - height * 0.28,
+      cx - width * 0.52 + lean * 0.4, baseY - height * 0.68,
+      cx + lean, baseY - height,
+    );
+    ctx.bezierCurveTo(
+      cx + width * 0.46 + lean * 0.5, baseY - height * 0.64,
+      cx + width * 0.95, baseY - height * 0.26,
+      cx, baseY,
+    );
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(cx, baseY, cx + lean, baseY - height);
+    for (const [stop, color] of colorStops) {
+      grad.addColorStop(stop, color);
+    }
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const outerStops = [
+    [0.0, 'rgba(255, 118, 22, 0.92)'],
+    [0.45, 'rgba(255, 86, 16, 0.85)'],
+    [0.78, 'rgba(218, 44, 10, 0.45)'],
+    [1.0, 'rgba(180, 24, 6, 0)'],
+  ];
+  const midStops = [
+    [0.0, 'rgba(255, 220, 96, 0.96)'],
+    [0.5, 'rgba(255, 152, 34, 0.88)'],
+    [0.85, 'rgba(235, 76, 14, 0.36)'],
+    [1.0, 'rgba(210, 42, 8, 0)'],
+  ];
+  const coreStops = [
+    [0.0, 'rgba(255, 255, 232, 1.0)'],
+    [0.45, 'rgba(255, 234, 144, 0.94)'],
+    [0.82, 'rgba(255, 166, 48, 0.35)'],
+    [1.0, 'rgba(255, 128, 24, 0)'],
+  ];
+
+  drawTongue(46, 122, 26, 86, -12, outerStops);
+  drawTongue(82, 122, 24, 82, 14, outerStops);
+  drawTongue(64, 124, 34, 114, 4, outerStops);
+  drawTongue(56, 122, 24, 90, -6, midStops);
+  drawTongue(72, 122, 22, 84, 7, midStops);
+  drawTongue(64, 122, 18, 66, 1, coreStops);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeEmberBedTexture(documentRoot) {
+  if (!documentRoot?.createElement) return null;
+  const canvas = documentRoot.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#1b1410';
+  ctx.fillRect(0, 0, 128, 128);
+
+  const bedGrad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  bedGrad.addColorStop(0, '#5a1e08');
+  bedGrad.addColorStop(0.55, '#2b160d');
+  bedGrad.addColorStop(1, '#14100d');
+  ctx.fillStyle = bedGrad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Glowing cracked coal fissures and hot ash chunks.
+  for (let i = 0; i < 18; i++) {
+    const angle = i * 2.39996;
+    const len = 18 + (i % 5) * 8;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 198, 72, 0.92)' : 'rgba(255, 102, 20, 0.85)';
+    ctx.lineWidth = i % 4 === 0 ? 3.2 : 2.0;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(angle) * 5, 64 + Math.sin(angle) * 5);
+    ctx.lineTo(64 + Math.cos(angle + 0.16) * (len * 0.55), 64 + Math.sin(angle + 0.16) * (len * 0.55));
+    ctx.lineTo(64 + Math.cos(angle - 0.1) * len, 64 + Math.sin(angle - 0.1) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = i * 1.97;
+    const r = 10 + (i % 7) * 6.5;
+    ctx.fillStyle = i % 2 === 0 ? '#1c1512' : '#261b16';
+    ctx.beginPath();
+    ctx.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 4 + (i % 4) * 1.6, 0, TAU);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSparkTexture(documentRoot) {
+  if (!documentRoot?.createElement) return null;
+  const canvas = documentRoot.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(16, 16, 0.5, 16, 16, 14);
+  grad.addColorStop(0, 'rgba(255, 255, 240, 1)');
+  grad.addColorStop(0.24, 'rgba(255, 214, 110, 0.92)');
+  grad.addColorStop(0.55, 'rgba(255, 128, 34, 0.22)');
+  grad.addColorStop(1, 'rgba(255, 96, 20, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeContactAoTexture(documentRoot) {
+  if (!documentRoot?.createElement) return null;
+  const canvas = documentRoot.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
+  grad.addColorStop(0, 'rgba(14, 12, 8, 0.72)');
+  grad.addColorStop(0.52, 'rgba(16, 14, 10, 0.42)');
+  grad.addColorStop(0.82, 'rgba(18, 16, 12, 0.12)');
+  grad.addColorStop(1, 'rgba(18, 16, 12, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildBandedBarrel(barrelWoodMat, barrelLidMat, ironMat) {
+  const barrel = new THREE.Group();
+  barrel.name = 'BandedWoodenBarrel';
+  const profile = [
+    new THREE.Vector2(0.28, 0.0),
+    new THREE.Vector2(0.32, 0.12),
+    new THREE.Vector2(0.365, 0.39),
+    new THREE.Vector2(0.33, 0.68),
+    new THREE.Vector2(0.295, 0.79),
+    new THREE.Vector2(0.268, 0.79),
+    new THREE.Vector2(0.268, 0.735),
+  ];
+  const bodyGeom = new THREE.LatheGeometry(profile, 12);
+  const body = new THREE.Mesh(bodyGeom, barrelWoodMat);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  barrel.add(body);
+
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.268, 0.268, 0.03, 12), barrelLidMat);
+  lid.position.y = 0.735;
+  lid.receiveShadow = true;
+  barrel.add(lid);
+
+  for (const [hoopY, hoopRadius] of [[0.14, 0.332], [0.40, 0.368], [0.66, 0.336]]) {
+    const hoop = new THREE.Mesh(new THREE.CylinderGeometry(hoopRadius, hoopRadius, 0.055, 12, 1, true), ironMat);
+    hoop.position.y = hoopY;
+    hoop.castShadow = true;
+    barrel.add(hoop);
+  }
+  return barrel;
+}
+
+function buildFireParticles(sparkTex, glowTex, smokeTex) {
   const gateY = groundHeight(0, -18) + 2.68;
   const emitters = [
-    { x: 4, y: 0.62, z: 0, spread: 0.42, rise: 3.1, scale: 1.0 },
-    { x: 4, y: 0.62, z: 0, spread: 0.48, rise: 3.5, scale: 1.1 },
-    { x: -3.25, y: gateY, z: -16.45, spread: 0.22, rise: 2.0, scale: 0.62 },
-    { x: 3.25, y: gateY, z: -16.45, spread: 0.22, rise: 2.0, scale: 0.62 },
+    { x: 4, y: 0.45, z: 0, spread: 0.34, rise: 2.9, scale: 1.0 },
+    { x: 4, y: 0.52, z: 0, spread: 0.40, rise: 3.3, scale: 1.1 },
+    { x: -3.25, y: gateY, z: -16.45, spread: 0.20, rise: 1.9, scale: 0.62 },
+    { x: 3.25, y: gateY, z: -16.45, spread: 0.20, rise: 1.9, scale: 0.62 },
   ];
 
   const emberPositions = new Float32Array(EMBER_POOL_COUNT * 3);
@@ -202,19 +386,19 @@ function buildFireParticles(glowTex, smokeTex) {
     emberSeeds.push({
       emitter,
       phase: (i * 0.371) % 1,
-      speed: 0.34 + (i % 5) * 0.06,
+      speed: 0.38 + (i % 5) * 0.07,
       angle: i * 2.39996,
-      drift: 0.16 + (i % 4) * 0.08,
+      drift: 0.14 + (i % 4) * 0.07,
     });
   }
   const emberGeom = new THREE.BufferGeometry();
   emberGeom.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
   const emberMat = new THREE.PointsMaterial({
-    map: glowTex ?? null,
-    color: 0xffb34f,
-    size: 0.21,
+    map: sparkTex ?? glowTex ?? null,
+    color: 0xffd275,
+    size: 0.095,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.92,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
@@ -227,10 +411,10 @@ function buildFireParticles(glowTex, smokeTex) {
   smokeGroup.userData.pickable = false;
   const smokeItems = [];
   const smokeEmitters = [
-    { x: 4, y: 1.15, z: 0, spread: 0.45, rise: 4.4, baseScale: 1.35 },
-    { x: 4, y: 1.25, z: 0, spread: 0.52, rise: 4.8, baseScale: 1.55 },
-    { x: -3.25, y: gateY + 0.35, z: -16.45, spread: 0.26, rise: 2.7, baseScale: 0.82 },
-    { x: 3.25, y: gateY + 0.35, z: -16.45, spread: 0.26, rise: 2.7, baseScale: 0.82 },
+    { x: 4, y: 1.18, z: 0, spread: 0.36, rise: 4.2, baseScale: 1.05 },
+    { x: 4, y: 1.28, z: 0, spread: 0.42, rise: 4.6, baseScale: 1.22 },
+    { x: -3.25, y: gateY + 0.35, z: -16.45, spread: 0.22, rise: 2.5, baseScale: 0.72 },
+    { x: 3.25, y: gateY + 0.35, z: -16.45, spread: 0.22, rise: 2.5, baseScale: 0.72 },
   ];
   for (let i = 0; i < SMOKE_POOL_COUNT; i++) {
     const emitter = smokeEmitters[i % smokeEmitters.length];
@@ -280,13 +464,13 @@ function buildFireParticles(glowTex, smokeTex) {
       smokeGroup.visible = animate;
       if (!animate) return;
       const damp = 1 - clamp01(rainWeight) * 0.38;
-      emberMat.opacity = 0.88 * damp;
+      emberMat.opacity = 0.92 * damp;
       const ePos = emberGeom.attributes.position;
       for (let i = 0; i < emberSeeds.length; i++) {
         const s = emberSeeds[i];
         const life = (seconds * s.speed + s.phase) % 1;
         const swirl = s.angle + life * 4.2 + seconds * 0.85;
-        const rad = s.emitter.spread * (0.35 + life * 1.45);
+        const rad = s.emitter.spread * (0.28 + life * 1.35);
         ePos.setXYZ(
           i,
           s.emitter.x + Math.cos(swirl) * rad + Math.sin(seconds * 1.3 + s.angle) * s.drift * life,
@@ -304,15 +488,15 @@ function buildFireParticles(glowTex, smokeTex) {
         }
         const life = (seconds * item.speed + item.phase) % 1;
         const fade = Math.sin(life * Math.PI);
-        const swell = item.emitter.baseScale * (0.65 + life * 1.7);
+        const swell = item.emitter.baseScale * (0.62 + life * 1.55);
         item.sprite.visible = true;
         item.sprite.position.set(
-          item.emitter.x + Math.sin(item.angle + life * 2.1) * item.emitter.spread + life * 0.72,
+          item.emitter.x + Math.sin(item.angle + life * 2.1) * item.emitter.spread + life * 0.68,
           item.emitter.y + life * item.emitter.rise,
-          item.emitter.z + Math.cos(item.angle + life * 1.8) * item.emitter.spread - life * 0.35,
+          item.emitter.z + Math.cos(item.angle + life * 1.8) * item.emitter.spread - life * 0.32,
         );
         item.sprite.scale.set(swell, swell * 0.92, 1);
-        item.mat.opacity = fade * (0.32 + clamp01(rainWeight) * 0.14);
+        item.mat.opacity = fade * (0.22 + clamp01(rainWeight) * 0.12);
       }
     },
   };
@@ -629,7 +813,13 @@ export function createThreeScenery(documentRoot) {
   const ronfaureBase = `${assetBase}/ronfaure`;
   const textures = loadPaintedTextures(documentRoot, assetBase, ronfaureBase);
   const smokeTex = makeSmokeTexture(documentRoot);
-  if (smokeTex) textures.disposables.push(smokeTex);
+  const flameTex = makeFlameTexture(documentRoot);
+  const emberBedTex = makeEmberBedTexture(documentRoot);
+  const sparkTex = makeSparkTexture(documentRoot);
+  const contactAoTex = makeContactAoTexture(documentRoot);
+  for (const procTex of [smokeTex, flameTex, emberBedTex, sparkTex, contactAoTex]) {
+    if (procTex) textures.disposables.push(procTex);
+  }
   const loadedGeometries = [];
   let disposed = false;
 
@@ -992,58 +1182,111 @@ ${shader.fragmentShader}`
   group.add(fbOakTrunks, fbOakCanopies);
   occluders.push(fbOakTrunks);
 
-  // 5. Dense Instanced Swaying Woodland Ferns, Wildflowers & Grass Tufts
-  const grassUniforms = { uTime: { value: 0 } };
-  const tuftGeom = new THREE.PlaneGeometry(0.95, 0.85, 1, 2);
-  tuftGeom.translate(0, 0.38, 0);
+  // 5. Dense Instanced Swaying Woodland Ferns, Wildflowers, Grass Tufts & Ground Clutter
+  const grassUniforms = { uTime: { value: 0 }, uWind: { value: 0.35 } };
+  const tuftGeom = new THREE.PlaneGeometry(1.08, 0.96, 1, 2);
+  tuftGeom.translate(0, 0.44, 0);
+  // Upward-blended normals keep crossed foliage cards softly lit like the terrain beneath them.
+  const tuftNorm = tuftGeom.attributes.normal;
+  for (let i = 0; i < tuftNorm.count; i++) {
+    tuftNorm.setXYZ(i, 0, 0.92, 0.39);
+  }
+  tuftNorm.needsUpdate = true;
+
   const tuftMat = new THREE.MeshStandardMaterial({
-    color: textures.floraAlpha ? 0xc2ce9e : 0x7a9644,
+    color: textures.floraAlpha ? 0xcad8a2 : 0x7a9644,
     map: textures.floraAlpha ?? null,
-    alphaTest: textures.floraAlpha ? 0.38 : 0,
-    roughness: 0.94,
+    alphaTest: textures.floraAlpha ? 0.36 : 0,
+    roughness: 0.91,
     side: THREE.DoubleSide,
   });
-  tuftMat.customProgramCacheKey = () => 'ronfaure-grass-tuft-v1';
+  tuftMat.customProgramCacheKey = () => 'ronfaure-grass-tuft-v2';
   tuftMat.onBeforeCompile = shader => {
     shader.uniforms.uTime = grassUniforms.uTime;
-    shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
+    shader.uniforms.uWind = grassUniforms.uWind;
+    shader.vertexShader = `uniform float uTime;
+uniform float uWind;
+varying float vTuftHeight;
+${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       float sway = smoothstep(0.08, 0.82, position.y);
+       vTuftHeight = clamp(position.y / 0.92, 0.0, 1.0);
+       float sway = smoothstep(0.08, 0.90, position.y);
        #ifdef USE_INSTANCING
          float phase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35;
        #else
          float phase = 0.0;
        #endif
-       transformed.x += sin(uTime * 1.85 + phase) * 0.08 * sway;
-       transformed.z += cos(uTime * 1.35 + phase) * 0.05 * sway;`,
+       float windScale = max(0.35, uWind);
+       transformed.x += sin(uTime * 1.85 + phase) * 0.085 * windScale * sway;
+       transformed.z += cos(uTime * 1.35 + phase) * 0.055 * windScale * sway;`,
+    );
+    shader.fragmentShader = `varying float vTuftHeight;\n${shader.fragmentShader}`.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+       float rootAo = mix(0.68, 1.08, smoothstep(0.0, 0.58, vTuftHeight));
+       diffuseColor.rgb *= rootAo;`,
     );
   };
+
   const tuftPositions = [];
-  for (let i = 0; i < 650; i++) {
+  const pushTuft = (x, z, angle, scale, tilt = 0) => {
+    if (Math.hypot(x, z) > 66 || trailDistance(x, z) < 1.8) return;
+    if (Math.abs(z - streamCenter(x)) < 3.2 && Math.abs(x) < 14) return;
+    if (Math.hypot(x - WAYSTATION_X, z - WAYSTATION_Z) < 4.2) return;
+    if (Math.hypot(x - 4, z) < 2.2) return;
+    tuftPositions.push([x, terrainHeight(x, z), z, angle, scale, tilt]);
+  };
+
+  // Band 1: Dense lush grass, ferns & shrubs across the two flanking camp hills (x = +-8, z = -13) and their crests.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 165; i++) {
+      const a = i * 2.39996 + (side > 0 ? 0.7 : 0);
+      const frac = Math.sqrt((i + 0.5) / 165);
+      const hx = side * (8.0 + Math.cos(a) * 6.4 * frac);
+      const hz = -13.0 + Math.sin(a) * 8.6 * frac;
+      const crestBoost = Math.exp(-((Math.abs(hx) - 8) ** 2 / 14 + (hz + 13) ** 2 / 28));
+      const baseScale = 0.78 + crestBoost * 0.62 + (i % 5) * 0.11;
+      const clumpCount = crestBoost > 0.35 ? 2 : 1;
+      for (let k = 0; k < clumpCount; k++) {
+        const ka = a + k * 2.2;
+        const kr = k === 0 ? 0 : 0.42 + (i % 3) * 0.14;
+        pushTuft(hx + Math.cos(ka) * kr, hz + Math.sin(ka) * kr, ka, baseScale * (k === 0 ? 1 : 0.86), ((i + k) % 5 - 2) * 0.055);
+      }
+    }
+  }
+
+  // Band 2: Organic road-border tufts framing the North Gate road and camp clearing perimeter.
+  for (let i = 0; i < 140; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const z = 4.5 - (i / 140) * 44.0;
+    const x = side * (2.25 + ((i * 37) % 100) / 100 * 2.6);
+    const scale = 0.64 + (i % 5) * 0.14;
+    pushTuft(x, z, i * 1.73, scale, ((i % 3) - 1) * 0.06);
+  }
+
+  // Band 3: Broad woodland & meadow clumps across West Ronfaure.
+  for (let i = 0; i < 580; i++) {
     const a = i * 2.39996;
-    const r = 3.5 + Math.sqrt(i) * 2.45;
+    const r = 4.2 + Math.sqrt(i) * 2.52;
     const cx = Math.cos(a) * r;
     const cz = Math.sin(a) * r;
-    if (r > 66 || trailDistance(cx, cz) < 2.35) continue;
+    if (r > 66 || trailDistance(cx, cz) < 2.25) continue;
     if (Math.abs(cz - streamCenter(cx)) < 3.4 && Math.abs(cx) < 14) continue;
-    // Organic clumps of 2-3 woodland fern & grass tufts instead of isolated evenly-spaced dots
     const clumpSize = 2 + (i % 2);
     for (let k = 0; k < clumpSize; k++) {
       const ka = a + k * 2.1;
-      const kr = k === 0 ? 0 : 0.35 + (k * 0.28);
-      const x = cx + Math.cos(ka) * kr;
-      const z = cz + Math.sin(ka) * kr;
-      if (trailDistance(x, z) < 2.2) continue;
-      tuftPositions.push([x, terrainHeight(x, z), z, ka, 0.52 + ((i + k * 3) % 5) * 0.13]);
+      const kr = k === 0 ? 0 : 0.36 + k * 0.28;
+      pushTuft(cx + Math.cos(ka) * kr, cz + Math.sin(ka) * kr, ka, 0.58 + ((i + k * 3) % 5) * 0.15, ((i + k) % 3 - 1) * 0.05);
     }
   }
+
   const grassTufts = new THREE.InstancedMesh(tuftGeom, tuftMat, Math.max(1, tuftPositions.length * 2));
-  tuftPositions.forEach(([x, y, z, a, s], i) => {
+  tuftPositions.forEach(([x, y, z, a, s, tilt], i) => {
     for (let cross = 0; cross < 2; cross++) {
-      dummy.position.set(x, y - 0.06, z);
-      dummy.rotation.set(0, a + cross * (Math.PI / 2), 0);
-      dummy.scale.set(s, s, s);
+      dummy.position.set(x, y - 0.07, z);
+      dummy.rotation.set(tilt * (cross === 0 ? 1 : -0.7), a + cross * (Math.PI / 2) + 0.18, tilt * 0.6);
+      dummy.scale.set(s, s * (cross === 0 ? 1.0 : 0.92), s);
       dummy.updateMatrix();
       grassTufts.setMatrixAt(i * 2 + cross, dummy.matrix);
     }
@@ -1052,25 +1295,121 @@ ${shader.fragmentShader}`
   grassTufts.userData.pickable = false;
   group.add(grassTufts);
 
+  // Scattered mossy pebbles, fallen roots/logs, and low rock outcrops along path borders and hill bases.
+  const pebbleSpots = [];
+  for (let i = 0; i < 120; i++) {
+    const onRoadEdge = i < 72;
+    let px;
+    let pz;
+    if (onRoadEdge) {
+      const side = i % 2 === 0 ? -1 : 1;
+      pz = 5.5 - (i / 72) * 42.0;
+      px = side * (1.75 + ((i * 29) % 100) / 100 * 2.2);
+    } else {
+      const side = i % 2 === 0 ? -1 : 1;
+      const a = i * 2.39996;
+      px = side * (7.5 + Math.cos(a) * 5.6);
+      pz = -12.5 + Math.sin(a) * 7.8;
+    }
+    if (Math.abs(pz - streamCenter(px)) < 2.8 && Math.abs(px) < 14) continue;
+    pebbleSpots.push([px, pz, 0.12 + (i % 5) * 0.045, i * 1.41]);
+  }
+  const pebbleGeom = new THREE.DodecahedronGeometry(1, 0);
+  const pebbleInst = new THREE.InstancedMesh(pebbleGeom, mossStoneMat, Math.max(1, pebbleSpots.length));
+  pebbleInst.name = 'MossyPebbles';
+  pebbleInst.receiveShadow = true;
+  pebbleInst.userData.pickable = false;
+  pebbleSpots.forEach(([px, pz, s, a], idx) => {
+    dummy.position.set(px, terrainHeight(px, pz) + s * 0.22, pz);
+    dummy.rotation.set(0.2, a, 0.15);
+    dummy.scale.set(s * 1.35, s * 0.56, s * 1.08);
+    dummy.updateMatrix();
+    pebbleInst.setMatrixAt(idx, dummy.matrix);
+  });
+  pebbleInst.instanceMatrix.needsUpdate = true;
+  group.add(pebbleInst);
+
+  const fallenLogSpots = [];
+  for (let i = 0; i < 24; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const fx = i < 12 ? side * (5.2 + (i % 4) * 2.4) : Math.cos(i * 2.39996) * (16 + (i % 5) * 6.5);
+    const fz = i < 12 ? -6.5 - (i % 6) * 2.9 : Math.sin(i * 2.39996) * (16 + (i % 5) * 6.5);
+    if (trailDistance(fx, fz) < 2.8 || (Math.abs(fz - streamCenter(fx)) < 3.4 && Math.abs(fx) < 14)) continue;
+    fallenLogSpots.push([fx, fz, 0.8 + (i % 4) * 0.22, i * 0.93]);
+  }
+  const fallenLogGeom = new THREE.CylinderGeometry(0.09, 0.14, 1.85, 6);
+  fallenLogGeom.rotateZ(Math.PI / 2);
+  const fallenLogInst = new THREE.InstancedMesh(fallenLogGeom, barkMat, Math.max(1, fallenLogSpots.length));
+  fallenLogInst.name = 'FallenMossyLogs';
+  fallenLogInst.castShadow = true;
+  fallenLogInst.receiveShadow = true;
+  fallenLogInst.userData.pickable = false;
+  fallenLogSpots.forEach(([fx, fz, s, a], idx) => {
+    dummy.position.set(fx, terrainHeight(fx, fz) + 0.08 * s, fz);
+    dummy.rotation.set(0.06, a, 0.08);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    fallenLogInst.setMatrixAt(idx, dummy.matrix);
+  });
+  fallenLogInst.instanceMatrix.needsUpdate = true;
+  group.add(fallenLogInst);
+
+  const outcropSpots = [];
+  for (let i = 0; i < 32; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const a = i * 2.39996;
+    const ox = side * (6.2 + Math.abs(Math.cos(a)) * 6.5);
+    const oz = -8.5 - (i % 8) * 2.3 + Math.sin(a) * 1.8;
+    if (trailDistance(ox, oz) < 3.2 || (Math.abs(oz - streamCenter(ox)) < 3.5 && Math.abs(ox) < 14)) continue;
+    outcropSpots.push([ox, oz, 0.48 + (i % 5) * 0.14, a]);
+  }
+  const outcropGeom = new THREE.DodecahedronGeometry(1, 0);
+  const outcropInst = new THREE.InstancedMesh(outcropGeom, mossStoneMat, Math.max(1, outcropSpots.length));
+  outcropInst.name = 'HillsideRockOutcrops';
+  outcropInst.castShadow = true;
+  outcropInst.receiveShadow = true;
+  outcropInst.userData.pickable = false;
+  outcropSpots.forEach(([ox, oz, s, a], idx) => {
+    dummy.position.set(ox, terrainHeight(ox, oz) + s * 0.14, oz);
+    dummy.rotation.set(0.12, a, -0.08);
+    dummy.scale.set(s * 1.45, s * 0.54, s * 1.12);
+    dummy.updateMatrix();
+    outcropInst.setMatrixAt(idx, dummy.matrix);
+  });
+  outcropInst.instanceMatrix.needsUpdate = true;
+  group.add(outcropInst);
+
   // 6. Fallback Hero Structures (replaced asynchronously by Blender .glb models)
   const fallbackGate = buildFallbackGate(group, occluders, stoneMat, mossStoneMat);
   const waystation = buildFallbackWaystation(group, occluders, stoneMat, woodMat, roofMat, waystationBannerMat, textures.glow);
   const fallbackBridge = buildFallbackBridge(group, occluders, woodMat);
 
-  // North Gate Wrought-Iron Brazier Fire Sprites
+  // North Gate Wrought-Iron Brazier Sculpted Flame Cards
   const brazierFlames = [];
-  if (textures.glow) {
-    const gateY = groundHeight(0, -18) + 2.68;
-    for (const side of [-1, 1]) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: textures.glow, color: 0xff8c30, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-      sp.position.set(side * 3.25, gateY, -16.45);
-      sp.scale.set(0.95, 1.25, 1);
-      sp.userData.pickable = false;
-      group.add(sp);
-      brazierFlames.push(sp);
+  const brazierFlameMat = new THREE.MeshBasicMaterial({
+    map: flameTex ?? textures.glow ?? null,
+    color: 0xffa642,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const brazierFlameGeom = new THREE.PlaneGeometry(0.62, 0.92);
+  brazierFlameGeom.translate(0, 0.42, 0);
+  const gateBrazierY = groundHeight(0, -18) + 2.32;
+  for (const side of [-1, 1]) {
+    const holder = new THREE.Group();
+    holder.position.set(side * 3.25, gateBrazierY, -16.45);
+    holder.userData.pickable = false;
+    for (let card = 0; card < 2; card++) {
+      const flameCard = new THREE.Mesh(brazierFlameGeom, brazierFlameMat);
+      flameCard.rotation.y = card * (Math.PI / 2) + 0.35;
+      flameCard.userData.pickable = false;
+      holder.add(flameCard);
     }
+    group.add(holder);
+    brazierFlames.push(holder);
   }
 
   // 7. Animated Shimmering Ocean & North Gate Creek
@@ -1094,46 +1433,123 @@ ${shader.fragmentShader}`
   stream.userData.pickable = false;
   group.add(stream);
 
-  // 8. Campfire Pit, Workbench, Barrels, Signposts, Quarry Boulders & Docks
-  const pitBase = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0x362d24, roughness: 1 }));
-  pitBase.position.set(4, 0.02, 0);
-  pitBase.receiveShadow = true;
-  group.add(pitBase);
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * TAU;
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.04, 0), cliffRockMat);
-    stone.position.set(4 + Math.cos(a) * 0.92, 0.12, Math.sin(a) * 0.92);
-    stone.scale.set(1, 0.65, 1);
+  // 8. Campfire Pit (Cracked Ember Bed, Charred Logs, Layered Flame Cards), Workbench, Banded Barrels, Props & Contact AO
+  const contactAoGroup = new THREE.Group();
+  contactAoGroup.name = 'GroundedContactAO';
+  contactAoGroup.userData.pickable = false;
+  const contactAoGeom = new THREE.CircleGeometry(1, 18);
+  contactAoGeom.rotateX(-Math.PI / 2);
+  const contactAoMat = new THREE.MeshBasicMaterial({
+    map: contactAoTex ?? null,
+    color: contactAoTex ? 0xffffff : 0x100d09,
+    transparent: true,
+    opacity: contactAoTex ? 0.82 : 0.34,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  });
+  const addContactAoDisc = (ax, az, radiusX, radiusZ = radiusX, useGround = true) => {
+    const disc = new THREE.Mesh(contactAoGeom, contactAoMat);
+    const ay = useGround ? groundHeight(ax, az) : terrainHeight(ax, az);
+    disc.position.set(ax, ay + 0.025, az);
+    disc.scale.set(radiusX, 1, radiusZ);
+    disc.userData.pickable = false;
+    contactAoGroup.add(disc);
+    return disc;
+  };
+  group.add(contactAoGroup);
+
+  const emberBedMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2416,
+    map: emberBedTex ?? null,
+    emissive: 0xff5a14,
+    emissiveMap: emberBedTex ?? null,
+    emissiveIntensity: 1.75,
+    roughness: 0.94,
+  });
+  const campfireEmberBed = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.94, 0.11, 18), emberBedMat);
+  campfireEmberBed.name = 'CampfireEmberBed';
+  campfireEmberBed.position.set(4, 0.045, 0);
+  campfireEmberBed.receiveShadow = true;
+  group.add(campfireEmberBed);
+  addContactAoDisc(4, 0, 1.65, 1.65);
+
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.045, 0), cliffRockMat);
+    stone.position.set(4 + Math.cos(a) * 0.92, 0.11, Math.sin(a) * 0.92);
+    stone.rotation.set(0.2 * (i % 2), a, 0.15);
+    stone.scale.set(1.08, 0.64, 0.96);
     stone.castShadow = true;
     stone.receiveShadow = true;
     group.add(stone);
   }
-  for (const ang of [0.55, -0.55]) {
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.35, 7), barkMat);
-    log.position.set(4, 0.18, 0);
-    log.rotation.set(Math.PI / 2, 0, ang);
+  const charredLogMat = new THREE.MeshStandardMaterial({
+    color: 0x38281e,
+    map: textures.bark ?? null,
+    normalMap: textures.barkNormal ?? null,
+    emissive: 0x4a1604,
+    emissiveIntensity: 0.52,
+    roughness: 0.96,
+  });
+  for (const [angY, tiltZ, offsetY] of [[0.45, 0.14, 0.18], [-0.62, -0.12, 0.21], [1.48, 0.16, 0.23], [-1.35, -0.15, 0.17]]) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 1.24, 7), charredLogMat);
+    log.position.set(4 + Math.cos(angY) * 0.06, offsetY, Math.sin(angY) * 0.06);
+    log.rotation.set(Math.PI / 2 + tiltZ, 0, angY);
     log.castShadow = true;
+    log.receiveShadow = true;
     group.add(log);
   }
-  const flameSprite = textures.glow ? new THREE.Sprite(new THREE.SpriteMaterial({
-    map: textures.glow, color: 0xff7b28, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false,
-  })) : null;
-  if (flameSprite) {
-    flameSprite.position.set(4, 0.85, 0);
-    flameSprite.scale.set(1.65, 2.05, 1);
-    flameSprite.userData.pickable = false;
-    group.add(flameSprite);
+
+  // Layered sculpted campfire flame cards (outer tongues + bright inner core tongues).
+  const campfireFlames = [];
+  const outerFlameGeom = new THREE.PlaneGeometry(0.96, 1.38);
+  outerFlameGeom.translate(0, 0.64, 0);
+  const innerFlameGeom = new THREE.PlaneGeometry(0.56, 0.88);
+  innerFlameGeom.translate(0, 0.42, 0);
+  const outerFlameMat = new THREE.MeshBasicMaterial({
+    map: flameTex ?? textures.glow ?? null,
+    color: 0xff922e,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const innerFlameMat = new THREE.MeshBasicMaterial({
+    map: flameTex ?? textures.glow ?? null,
+    color: 0xffe48c,
+    transparent: true,
+    opacity: 0.94,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 4; i++) {
+    const card = new THREE.Mesh(outerFlameGeom, outerFlameMat);
+    card.name = `CampfireFlameOuter_${i}`;
+    card.position.set(4, 0.14, 0);
+    card.rotation.y = (i / 4) * Math.PI + 0.18;
+    card.userData.pickable = false;
+    card.userData.flamePhase = i * 1.65;
+    card.userData.baseScaleY = 0.92 + (i % 2) * 0.14;
+    group.add(card);
+    campfireFlames.push(card);
   }
-  const flameCore = textures.glow ? new THREE.Sprite(new THREE.SpriteMaterial({
-    map: textures.glow, color: 0xffe484, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
-  })) : null;
-  if (flameCore) {
-    flameCore.position.set(4, 0.62, 0);
-    flameCore.scale.set(0.95, 1.25, 1);
-    flameCore.userData.pickable = false;
-    group.add(flameCore);
+  for (let i = 0; i < 2; i++) {
+    const card = new THREE.Mesh(innerFlameGeom, innerFlameMat);
+    card.name = `CampfireFlameCore_${i}`;
+    card.position.set(4, 0.16, 0);
+    card.rotation.y = i * (Math.PI / 2) + 0.52;
+    card.userData.pickable = false;
+    card.userData.flamePhase = 3.1 + i * 2.1;
+    card.userData.baseScaleY = 0.96 + i * 0.1;
+    group.add(card);
+    campfireFlames.push(card);
   }
-  const fireParticles = buildFireParticles(textures.glow, smokeTex);
+
+  const fireParticles = buildFireParticles(sparkTex, textures.glow, smokeTex);
   group.add(fireParticles.embers, fireParticles.smokeGroup);
 
   const wbY = groundHeight(-5, 3);
@@ -1142,6 +1558,7 @@ ${shader.fragmentShader}`
   bench.castShadow = true;
   bench.receiveShadow = true;
   group.add(bench);
+  addContactAoDisc(-5, 3, 1.55, 1.05);
   for (const sx of [-0.82, 0.82]) {
     for (const sz of [-0.36, 0.36]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.92, 6), barkMat);
@@ -1150,13 +1567,74 @@ ${shader.fragmentShader}`
       group.add(leg);
     }
   }
+
+  // Banded wooden barrels (bulged stave silhouette, recessed lid, dark iron hoops).
+  const barrelWoodMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0xb99672 : 0x7d5d3f,
+    map: textures.timber ?? null,
+    normalMap: textures.timberNormal ?? null,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.9,
+  });
+  const barrelLidMat = new THREE.MeshStandardMaterial({
+    color: textures.hasPainted ? 0x9c7b5a : 0x624830,
+    map: textures.timber ?? null,
+    roughness: 0.94,
+  });
+  const campBarrels = [];
   for (const [bx, bz] of [[-4.45, 3.95], [2.62, -2.55], [-14.5, 69.8]]) {
     const by = groundHeight(bx, bz);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.78, 10), woodMat);
-    barrel.position.set(bx, by + 0.39, bz);
-    barrel.castShadow = true;
-    barrel.receiveShadow = true;
+    const barrel = buildBandedBarrel(barrelWoodMat, barrelLidMat, ironMat);
+    barrel.position.set(bx, by, bz);
     group.add(barrel);
+    campBarrels.push(barrel);
+    addContactAoDisc(bx, bz, 0.66, 0.66);
+  }
+
+  // Companion camp supply crate beside the workbench and stacked firewood pile beside the campfire.
+  const crateX = -3.45;
+  const crateZ = 3.55;
+  const crateY = groundHeight(crateX, crateZ);
+  const crateGroup = new THREE.Group();
+  crateGroup.name = 'CampSupplyCrate';
+  crateGroup.position.set(crateX, crateY + 0.34, crateZ);
+  crateGroup.rotation.y = 0.24;
+  const crateBody = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.68, 0.74), barrelWoodMat);
+  crateBody.castShadow = true;
+  crateBody.receiveShadow = true;
+  crateGroup.add(crateBody);
+  const crateBrace = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.11, 0.08), woodMat);
+  crateBrace.position.set(0, 0, 0.35);
+  crateBrace.rotation.z = 0.68;
+  crateBrace.castShadow = true;
+  crateGroup.add(crateBrace);
+  group.add(crateGroup);
+  addContactAoDisc(crateX, crateZ, 0.76, 0.76);
+
+  const woodpileX = 5.35;
+  const woodpileZ = 1.25;
+  const woodpileY = groundHeight(woodpileX, woodpileZ);
+  const woodpileGroup = new THREE.Group();
+  woodpileGroup.name = 'CampFirewoodStack';
+  woodpileGroup.position.set(woodpileX, woodpileY, woodpileZ);
+  woodpileGroup.rotation.y = -0.45;
+  for (const [lx, ly] of [[-0.2, 0.09], [0, 0.09], [0.2, 0.09], [-0.1, 0.25], [0.1, 0.25]]) {
+    const splitLog = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.92, 6), barkMat);
+    splitLog.position.set(lx, ly, 0);
+    splitLog.rotation.x = Math.PI / 2;
+    splitLog.castShadow = true;
+    splitLog.receiveShadow = true;
+    woodpileGroup.add(splitLog);
+  }
+  group.add(woodpileGroup);
+  addContactAoDisc(woodpileX, woodpileZ, 0.78, 0.85);
+
+  // Grounded contact AO beneath North Gate piers, Waystation footprint, and ruined pillars.
+  addContactAoDisc(-3.2, -18, 2.35, 2.55);
+  addContactAoDisc(3.2, -18, 2.35, 2.55);
+  addContactAoDisc(WAYSTATION_X, WAYSTATION_Z, 3.65, 3.35, false);
+  for (const [px, pz] of [[-6.8, -11.5], [7.2, -12.8], [-7.5, -24.5], [24.5, -14.0], [28.0, -18.5]]) {
+    addContactAoDisc(px, pz, 1.55, 1.55, false);
   }
   for (const landmark of LANDMARKS.slice(1)) {
     const sx = landmark.x + 2.7;
@@ -1198,6 +1676,20 @@ ${shader.fragmentShader}`
   fbRocks.instanceMatrix.needsUpdate = true;
   group.add(fbRocks);
   occluders.push(fbRocks);
+
+  // Instanced grounded contact AO discs beneath every hillside/quarry boulder.
+  const boulderAoInst = new THREE.InstancedMesh(contactAoGeom, contactAoMat, Math.max(1, rockPlacements.length));
+  boulderAoInst.name = 'BoulderContactAO';
+  boulderAoInst.userData.pickable = false;
+  rockPlacements.forEach(([rx, rz, s, a], idx) => {
+    dummy.position.set(rx, terrainHeight(rx, rz) + 0.03, rz);
+    dummy.rotation.set(0, a, 0);
+    dummy.scale.set(s * 1.48, 1, s * 1.32);
+    dummy.updateMatrix();
+    boulderAoInst.setMatrixAt(idx, dummy.matrix);
+  });
+  boulderAoInst.instanceMatrix.needsUpdate = true;
+  contactAoGroup.add(boulderAoInst);
 
   // Boat shore pier & Fishing bank dock (fallback meshes replaced by Blender boat-pier.glb & fishing-dock.glb)
   const fallbackPierGroup = new THREE.Group();
@@ -1556,6 +2048,9 @@ ${shader.fragmentShader}`
   ];
 
   const maxGrassPairs = tuftPositions.length;
+  const maxPebbleCount = pebbleSpots.length;
+  const maxFallenLogCount = fallenLogSpots.length;
+  const maxOutcropCount = outcropSpots.length;
   let activeDensityScale = 1.0;
 
   return {
@@ -1579,6 +2074,15 @@ ${shader.fragmentShader}`
       waystation: waystationBannerMat,
     },
     grassTufts,
+    clutterPools: {
+      pebbles: pebbleInst,
+      fallenLogs: fallenLogInst,
+      outcrops: outcropInst,
+    },
+    campfireFlames,
+    campfireEmberBed,
+    campBarrels,
+    contactAoGroup,
     sunbeamPool: atmosphere.sunbeamPool,
     fireflyPool: atmosphere.fireflyPool,
     hangingLanterns: hangingLanternPivots,
@@ -1597,6 +2101,15 @@ ${shader.fragmentShader}`
       if (maxGrassPairs > 0) {
         const activePairs = Math.max(1, Math.round(maxGrassPairs * activeDensityScale));
         grassTufts.count = activePairs * 2;
+      }
+      if (maxPebbleCount > 0) {
+        pebbleInst.count = Math.max(1, Math.round(maxPebbleCount * activeDensityScale));
+      }
+      if (maxFallenLogCount > 0) {
+        fallenLogInst.count = Math.max(1, Math.round(maxFallenLogCount * activeDensityScale));
+      }
+      if (maxOutcropCount > 0) {
+        outcropInst.count = Math.max(1, Math.round(maxOutcropCount * activeDensityScale));
       }
       fireParticles.setDensityScale(activeDensityScale);
       const fireflyGeom = atmosphere.fireflyPool.object.geometry;
@@ -1647,6 +2160,7 @@ ${shader.fragmentShader}`
       terrainUniforms.uCloudPhase.value.set(atmosphere.cloudShadowOffset.x, atmosphere.cloudShadowOffset.y);
 
       grassUniforms.uTime.value = t;
+      grassUniforms.uWind.value = windStrength;
       oceanMat.uniforms.uTime.value = t;
       oceanMat.uniforms.uRain.value = rainWeight;
       oceanMat.uniforms.uSunColor.value.setHex(preset.sunColor);
@@ -1690,14 +2204,25 @@ ${shader.fragmentShader}`
       waystation.banner.rotation.x = animate ? Math.sin(timeSeconds * 2.2) * 0.08 : 0;
 
       const flicker = animate ? 0.90 + 0.14 * Math.sin(timeSeconds * 8.5) : 1;
-      if (flameSprite && flameCore) {
-        flameSprite.scale.set(1.65 * flicker, 2.05 * flicker, 1);
-        flameCore.scale.set(0.95 * flicker, 1.25 * flicker, 1);
-      }
-      brazierFlames.forEach((spFlame, idx) => {
-        const bf = animate ? 0.88 + 0.15 * Math.sin(timeSeconds * 9.2 + idx * 1.7) : 1;
-        spFlame.scale.set(0.95 * bf, 1.25 * bf, 1);
-        spFlame.material.opacity = preset.brazierIntensity > 1 ? 0.92 : 0.55;
+      emberBedMat.emissiveIntensity = (1.55 + (preset.fireIntensity > 3 ? 0.55 : 0.15)) * (animate ? 0.88 + 0.18 * Math.sin(timeSeconds * 6.4) : 1);
+      campfireFlames.forEach(card => {
+        const phase = card.userData.flamePhase ?? 0;
+        const baseY = card.userData.baseScaleY ?? 1;
+        if (!animate) {
+          card.scale.set(1, baseY, 1);
+          card.rotation.z = 0;
+          return;
+        }
+        const sx = 0.90 + 0.14 * Math.sin(timeSeconds * 9.8 + phase);
+        const sy = baseY * (0.86 + 0.22 * Math.sin(timeSeconds * 11.4 + phase * 1.3) + 0.08 * Math.cos(timeSeconds * 17.2 + phase));
+        card.scale.set(sx, sy, 1);
+        card.rotation.z = Math.sin(timeSeconds * 6.2 + phase) * 0.085;
+      });
+      brazierFlameMat.opacity = preset.brazierIntensity > 1 ? 0.94 : 0.62;
+      brazierFlames.forEach((holder, idx) => {
+        const bf = animate ? 0.88 + 0.16 * Math.sin(timeSeconds * 9.2 + idx * 1.7) : 1;
+        holder.scale.set(0.92 * bf, 1.05 * bf, 0.92 * bf);
+        holder.rotation.z = animate ? Math.sin(timeSeconds * 6.8 + idx) * 0.07 : 0;
       });
     },
     dispose() {
