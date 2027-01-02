@@ -104,10 +104,12 @@ test('createRonfaureHorizon places non-pickable San dOria spires north behind th
 
     horizon.update(PHASE_LIGHTING.DAY);
     assert.equal(horizon.beaconMaterials[0].emissiveIntensity, 0, 'citadel beacons stay off in daylight');
+    const dayNearRidgeHex = horizon.ridgeMeshes[0].material.color.getHex();
     horizon.update(PHASE_LIGHTING.DUSK);
     assert.ok(horizon.beaconMaterials[0].emissiveIntensity > 0, 'citadel beacons glow warmly at dusk');
     horizon.update(PHASE_LIGHTING.NIGHT);
     assert.ok(horizon.beaconMaterials[0].emissiveIntensity > 0.8, 'citadel beacons brighten at night');
+    assert.notEqual(horizon.ridgeMeshes[0].material.color.getHex(), dayNearRidgeHex, 'near ridge tints adapt between day and night');
 
     horizon.group.traverse(child => {
       if (child.isMesh) {
@@ -177,6 +179,17 @@ test('createRonfaureAtmosphere bounds sunbeams and fireflies, gates by phase/ove
     assert.equal(atmosphere.fireflyPool.count, FIREFLY_POOL_COUNT);
     assert.ok(FIREFLY_POOL_COUNT >= 20 && FIREFLY_POOL_COUNT <= 28, 'firefly pool count stays in 20-28 range');
     assert.equal(atmosphere.fireflyPool.object.geometry.attributes.position.count, 24);
+    assert.match(
+      atmosphere.fireflyPool.object.material.vertexShader,
+      /clamp\(\(5\.0 \+ 3\.2 \* vTwinkle\).*1\.6,\s*8\.5\)/,
+      'fireflies render as small crisp points at one-third prior radius',
+    );
+    const fireflyPos = atmosphere.fireflyPool.object.geometry.attributes.position;
+    for (let i = 0; i < fireflyPos.count; i++) {
+      const fx = fireflyPos.getX(i);
+      const fz = fireflyPos.getZ(i);
+      assert.ok(Math.hypot(fx, fz) >= 8.5, 'fireflies drift near creek banks and hillside foliage away from camp center');
+    }
 
     atmosphere.group.traverse(child => {
       assert.equal(child.userData?.pickable, false, 'atmosphere helpers stay non-pickable');
