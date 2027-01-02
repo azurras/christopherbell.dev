@@ -5,8 +5,34 @@ import { createThreeScenery } from './survive-three-scenery.js';
 import { groundHeight, WAYSTATION_LANTERN } from './survive-world-art.js';
 import { cameraMatrix, projectPoint } from './survive-world-model.js';
 import { applyWeatherToLighting } from './survive-weather.js';
+import { getGraphicsQualityPreset } from './survive-graphics-quality.js';
 
 export const RAIN_STREAK_POOL_COUNT = 220;
+
+/** Subtle FFXI phase color grading and vignette presets paired with PHASE_LIGHTING. */
+export const PHASE_GRADING = Object.freeze({
+  DAY: Object.freeze({
+    tint: Object.freeze([1.03, 1.01, 0.97]),
+    lift: Object.freeze([0.008, 0.008, 0.004]),
+    saturation: 1.05,
+    vignette: 0.12,
+    environmentIntensity: 0.36,
+  }),
+  DUSK: Object.freeze({
+    tint: Object.freeze([1.05, 0.97, 0.99]),
+    lift: Object.freeze([0.012, 0.005, 0.014]),
+    saturation: 1.08,
+    vignette: 0.17,
+    environmentIntensity: 0.42,
+  }),
+  NIGHT: Object.freeze({
+    tint: Object.freeze([0.93, 0.97, 1.06]),
+    lift: Object.freeze([0.006, 0.010, 0.022]),
+    saturation: 0.98,
+    vignette: 0.20,
+    environmentIntensity: 0.28,
+  }),
+});
 
 /** Luminous FFXI West Ronfaure phase lighting presets with 3/4 front-side cross-lighting. */
 export const PHASE_LIGHTING = Object.freeze({
@@ -101,6 +127,147 @@ export function blendPhaseLighting(from, to, t, out = {}) {
   return target;
 }
 
+/** Blend two phase grading presets, keeping shadow lift non-negative and alpha clamped to [0, 1]. */
+export function blendPhaseGrading(from, to, t, out = {}) {
+  const alpha = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 1));
+  const lerp = (a, b) => (alpha <= 0 ? a : alpha >= 1 ? b : a + (b - a) * alpha);
+  const tint = Array.isArray(out.tint) && out.tint.length === 3 ? out.tint : [1, 1, 1];
+  const lift = Array.isArray(out.lift) && out.lift.length === 3 ? out.lift : [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    tint[i] = lerp(from.tint[i], to.tint[i]);
+    lift[i] = Math.max(0, lerp(from.lift[i], to.lift[i]));
+  }
+  out.tint = tint;
+  out.lift = lift;
+  out.saturation = lerp(from.saturation, to.saturation);
+  out.vignette = Math.max(0, lerp(from.vignette, to.vignette));
+  out.environmentIntensity = Math.max(0, lerp(from.environmentIntensity, to.environmentIntensity));
+  return out;
+}
+
+/**
+ * Snap a directional shadow target onto exact light-space (right, up) texel increments.
+ * Preserves distance along sunDir so oblique shadows stay locked without sub-texel swimming.
+ */
+export function snapShadowTargetPosition(targetX, targetY, targetZ, shadowSpan, shadowMapSize, sunDir, out = { x: 0, y: 0, z: 0 }) {
+  const texelSize = shadowMapSize > 0 && shadowSpan > 0 ? (2 * shadowSpan) / shadowMapSize : 0;
+  if (!(texelSize > 0) || !Array.isArray(sunDir) || sunDir.length !== 3) {
+    out.x = targetX;
+    out.y = targetY;
+    out.z = targetZ;
+    return out;
+  }
+  const dirLen = Math.hypot(sunDir[0], sunDir[1], sunDir[2]);
+  if (!(dirLen > 1e-6)) {
+    out.x = targetX;
+    out.y = targetY;
+    out.z = targetZ;
+    return out;
+  }
+  const fx = sunDir[0] / dirLen;
+  const fy = sunDir[1] / dirLen;
+  const fz = sunDir[2] / dirLen;
+
+  // Orthonormal basis perpendicular to the directional light axis.
+  const refX = 0;
+  const refY = Math.abs(fy) > 0.99 ? 0 : 1;
+  const refZ = Math.abs(fy) > 0.99 ? 1 : 0;
+  let rx = refY * fz - refZ * fy;
+  let ry = refZ * fx - refX * fz;
+  let rz = refX * fy - refY * fx;
+  const rightLen = Math.hypot(rx, ry, rz);
+  rx /= rightLen;
+  ry /= rightLen;
+  rz /= rightLen;
+
+  const ux = fy * rz - fz * ry;
+  const uy = fz * rx - fx * rz;
+  const uz = fx * ry - fy * rx;
+
+  const dotRight = targetX * rx + targetY * ry + targetZ * rz;
+  const dotUp = targetX * ux + targetY * uy + targetZ * uz;
+  const dotForward = targetX * fx + targetY * fy + targetZ * fz;
+
+  const snappedRight = Math.round(dotRight / texelSize) * texelSize;
+  const snappedUp = Math.round(dotUp / texelSize) * texelSize;
+
+  out.x = rx * snappedRight + ux * snappedUp + fx * dotForward;
+  out.y = ry * snappedRight + uy * snappedUp + fy * dotForward;
+  out.z = rz * snappedRight + uz * snappedUp + fz * dotForward;
+  return out;
+}
+
+/**
+ * Generate a lightweight procedural sky/ground PMREM environment map for metallic armor and wet stone.
+ * Returns null cleanly when WebGL capabilities or test mocks do not support PMREMGenerator.
+ */
+export function createProceduralEnvironmentMap(renderer, preset) {
+  if (!renderer || typeof THREE.PMREMGenerator !== 'function' || typeof renderer.getContext !== 'function') {
+    return null;
+  }
+  let pmrem = null;
+  let envGeom = null;
+  let envMat = null;
+  const prevToneMapping = renderer.toneMapping;
+  const prevRenderTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
+  try {
+    pmrem = new THREE.PMREMGenerator(renderer);
+    if (typeof pmrem.fromScene !== 'function') {
+      return null;
+    }
+    const envScene = new THREE.Scene();
+    envGeom = new THREE.SphereGeometry(20, 16, 12);
+    envMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTopColor: { value: new THREE.Color(preset?.skyTop ?? 0x3b76bd) },
+        uHorizonColor: { value: new THREE.Color(preset?.skyHorizon ?? 0xd9ecf5) },
+        uGroundColor: { value: new THREE.Color(preset?.hemiGround ?? 0x7a8a4e) },
+        uSunColor: { value: new THREE.Color(preset?.sunColor ?? 0xfff4d4) },
+        uSunDir: { value: new THREE.Vector3(...(preset?.sunDir ?? [0.58, 0.62, 0.52])).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uGroundColor;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          vec3 sky = mix(uHorizonColor, uTopColor, pow(clamp(d.y, 0.0, 1.0), 0.6));
+          vec3 ground = mix(uHorizonColor * 0.72, uGroundColor, pow(clamp(-d.y, 0.0, 1.0), 0.55));
+          vec3 col = d.y >= 0.0 ? sky : ground;
+          float sunLobe = pow(max(0.0, dot(d, normalize(uSunDir))), 24.0) * 0.85;
+          col += uSunColor * sunLobe;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    envScene.add(new THREE.Mesh(envGeom, envMat));
+    renderer.toneMapping = THREE.NoToneMapping;
+    return pmrem.fromScene(envScene, 0.04);
+  } catch {
+    return null;
+  } finally {
+    renderer.toneMapping = prevToneMapping;
+    if (typeof renderer.setRenderTarget === 'function') {
+      try { renderer.setRenderTarget(prevRenderTarget); } catch { /* Ignore lost-context restore error. */ }
+    }
+    try { envGeom?.dispose(); } catch { /* Ignore disposal error. */ }
+    try { envMat?.dispose(); } catch { /* Ignore disposal error. */ }
+    try { pmrem?.dispose(); } catch { /* Ignore disposal error. */ }
+  }
+}
+
 /** Detect safe WebGL2 HalfFloat render target support without triggering framebuffer warnings. */
 export function supportsHalfFloatBloom(renderer) {
   return Boolean(
@@ -167,6 +334,10 @@ function createBloomPipeline(renderer, width, height) {
       tBloom: { value: bloomA.texture },
       uBloomStrength: { value: 0.24 },
       uExposure: { value: 1.15 },
+      uGradeTint: { value: new THREE.Vector3(...PHASE_GRADING.DAY.tint) },
+      uGradeLift: { value: new THREE.Vector3(...PHASE_GRADING.DAY.lift) },
+      uGradeSat: { value: PHASE_GRADING.DAY.saturation },
+      uVignette: { value: PHASE_GRADING.DAY.vignette },
     },
     vertexShader: vert,
     fragmentShader: `
@@ -174,6 +345,10 @@ function createBloomPipeline(renderer, width, height) {
       uniform sampler2D tBloom;
       uniform float uBloomStrength;
       uniform float uExposure;
+      uniform vec3 uGradeTint;
+      uniform vec3 uGradeLift;
+      uniform float uGradeSat;
+      uniform float uVignette;
       varying vec2 vUv;
       vec3 aces(vec3 x) {
         return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -181,7 +356,13 @@ function createBloomPipeline(renderer, width, height) {
       void main() {
         vec3 col = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloomStrength;
         col = aces(col * uExposure);
-        col = pow(col, vec3(1.0 / 2.2));
+        col = col * uGradeTint + uGradeLift;
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = mix(vec3(luma), col, uGradeSat);
+        float edgeDist = length((vUv - vec2(0.5)) * vec2(1.0, 0.92));
+        float vignetteFactor = 1.0 - smoothstep(0.48, 0.95, edgeDist) * uVignette;
+        col = clamp(col * vignetteFactor, 0.0, 1.0);
+        col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -191,6 +372,7 @@ function createBloomPipeline(renderer, width, height) {
   quadScene.add(quad);
 
   return {
+    compositeUniforms: compositeMat.uniforms,
     resize(w, h) {
       const hw = Math.max(2, Math.floor(w / 2));
       const hh = Math.max(2, Math.floor(h / 2));
@@ -198,7 +380,7 @@ function createBloomPipeline(renderer, width, height) {
       bloomA.setSize(hw, hh);
       bloomB.setSize(hw, hh);
     },
-    render(scene, camera, exposure, bloomStrength) {
+    render(scene, camera, exposure, bloomStrength, grading = PHASE_GRADING.DAY) {
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
@@ -222,6 +404,12 @@ function createBloomPipeline(renderer, width, height) {
       quad.material = compositeMat;
       compositeMat.uniforms.uExposure.value = exposure;
       compositeMat.uniforms.uBloomStrength.value = bloomStrength;
+      if (grading) {
+        compositeMat.uniforms.uGradeTint.value.set(grading.tint[0], grading.tint[1], grading.tint[2]);
+        compositeMat.uniforms.uGradeLift.value.set(grading.lift[0], grading.lift[1], grading.lift[2]);
+        compositeMat.uniforms.uGradeSat.value = grading.saturation;
+        compositeMat.uniforms.uVignette.value = grading.vignette;
+      }
       renderer.setRenderTarget(null);
       renderer.render(quadScene, quadCam);
     },
@@ -270,10 +458,21 @@ export function createRainPool() {
     });
   }
 
+  let activeRainScale = 1.0;
+
   return {
     count: RAIN_STREAK_POOL_COUNT,
     vertexCount,
     object: lines,
+    setQuality(nextPreset) {
+      const rawScale = nextPreset?.rainCountScale ?? nextPreset?.densityScale;
+      activeRainScale = Number.isFinite(rawScale) ? Math.max(0, Math.min(1, rawScale)) : 1.0;
+      const activePairs = Math.max(0, Math.round(RAIN_STREAK_POOL_COUNT * activeRainScale));
+      geom.setDrawRange(0, activePairs * 2);
+    },
+    getRainScale() {
+      return activeRainScale;
+    },
     update(centerX, centerY, centerZ, seconds, rainStrength, animate) {
       const clampedRain = Number.isFinite(rainStrength) ? Math.max(0, Math.min(1, rainStrength)) : 0;
       if (!animate || clampedRain <= 0.01) {
@@ -371,8 +570,12 @@ export function createThreeWorldRenderer(canvas) {
   const rainPool = createRainPool();
   scene.add(scenery.group, actors.group, rainPool.object);
 
+  let activeQuality = getGraphicsQualityPreset('HIGH');
   let bloom = null;
   let bloomFailed = false;
+  let envRenderTarget = null;
+  let envPhase = null;
+  let envFailed = false;
   let lastWidth = 0;
   let lastHeight = 0;
   let disposed = false;
@@ -382,10 +585,50 @@ export function createThreeWorldRenderer(canvas) {
   let transitionTo = PHASE_LIGHTING.DAY;
   const blendedPreset = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
   const weatheredPreset = blendPhaseLighting(PHASE_LIGHTING.DAY, PHASE_LIGHTING.DAY, 1);
+  const gradingFrom = blendPhaseGrading(PHASE_GRADING.DAY, PHASE_GRADING.DAY, 1);
+  let gradingTo = PHASE_GRADING.DAY;
+  const blendedGrading = blendPhaseGrading(PHASE_GRADING.DAY, PHASE_GRADING.DAY, 1);
+  const snappedShadowTarget = { x: 0, y: 0, z: 0 };
+
+  function syncEnvironmentMap(phaseName, targetPreset) {
+    if (!activeQuality.iblEnabled || envFailed) {
+      scene.environment = null;
+      return;
+    }
+    if (envPhase !== phaseName || !envRenderTarget) {
+      const nextEnv = createProceduralEnvironmentMap(renderer, targetPreset);
+      if (!nextEnv) {
+        envFailed = true;
+        scene.environment = null;
+        return;
+      }
+      if (envRenderTarget) {
+        try { envRenderTarget.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
+      }
+      envRenderTarget = nextEnv;
+      envPhase = phaseName;
+      scene.environment = envRenderTarget.texture;
+    }
+    scene.environmentIntensity = blendedGrading.environmentIntensity;
+  }
+
+  function applyShadowQuality() {
+    const wantsShadows = Boolean(activeQuality.shadowsEnabled && activeQuality.shadowMapSize > 0);
+    renderer.shadowMap.enabled = wantsShadows;
+    sunLight.castShadow = wantsShadows;
+    if (wantsShadows && sunLight.shadow.mapSize.x !== activeQuality.shadowMapSize) {
+      if (sunLight.shadow.map) {
+        try { sunLight.shadow.map.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
+        sunLight.shadow.map = null;
+      }
+      sunLight.shadow.mapSize.set(activeQuality.shadowMapSize, activeQuality.shadowMapSize);
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   function ensureSize() {
     const pixelBudgetRatio = Math.sqrt(1800000 / Math.max(1, canvas.clientWidth * canvas.clientHeight));
-    const pixelRatio = Math.min(1.75, pixelBudgetRatio, globalThis.devicePixelRatio || 1);
+    const pixelRatio = Math.min(activeQuality.pixelRatioCap, pixelBudgetRatio, globalThis.devicePixelRatio || 1);
     const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
     const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
     if (width !== lastWidth || height !== lastHeight) {
@@ -398,6 +641,27 @@ export function createThreeWorldRenderer(canvas) {
       bloom?.resize(width, height);
     }
     return { width, height };
+  }
+
+  function setQuality(nextPreset) {
+    if (disposed) return activeQuality;
+    activeQuality = getGraphicsQualityPreset(nextPreset);
+    applyShadowQuality();
+    if (canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+      ensureSize();
+    } else {
+      lastWidth = 0;
+      lastHeight = 0;
+    }
+    scenery.setQuality?.(activeQuality);
+    actors.setQuality?.(activeQuality);
+    rainPool.setQuality?.(activeQuality);
+    if (!activeQuality.iblEnabled) {
+      scene.environment = null;
+    } else if (activePhase) {
+      syncEnvironmentMap(activePhase, PHASE_LIGHTING[activePhase]);
+    }
+    return activeQuality;
   }
 
   function pickTarget(clientX, clientY) {
@@ -426,6 +690,11 @@ export function createThreeWorldRenderer(canvas) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    scene.environment = null;
+    try { envRenderTarget?.dispose(); } catch { /* Context may already be lost. */ }
+    envRenderTarget = null;
+    try { sunLight.shadow.map?.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
+    sunLight.shadow.map = null;
     try { bloom?.dispose(); } catch { /* Context may already be lost. */ }
     bloom = null;
     try { scenery.dispose(); } catch { /* Ignore lost-context disposal errors. */ }
@@ -436,6 +705,8 @@ export function createThreeWorldRenderer(canvas) {
 
   return {
     pickTarget,
+    setQuality,
+    getQuality: () => activeQuality,
     draw(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, cameraZoom = 1, counter, defeatedEnemy, fieldTargetId) {
       if (disposed) return { project: () => ({ x: 0, y: 0, visible: false }) };
       const weatherState = position?.weather ?? null;
@@ -457,14 +728,20 @@ export function createThreeWorldRenderer(canvas) {
       const animate = Boolean(position.animate);
 
       if (phaseName !== activePhase) {
+        const targetGrading = PHASE_GRADING[phaseName] ?? PHASE_GRADING.DAY;
         if (activePhase === null || !animate) {
           blendPhaseLighting(targetPreset, targetPreset, 1, blendedPreset);
           blendPhaseLighting(targetPreset, targetPreset, 1, transitionFrom);
+          blendPhaseGrading(targetGrading, targetGrading, 1, blendedGrading);
+          blendPhaseGrading(targetGrading, targetGrading, 1, gradingFrom);
           transitionTo = targetPreset;
+          gradingTo = targetGrading;
           transitionStartedAt = null;
         } else {
           blendPhaseLighting(blendedPreset, blendedPreset, 1, transitionFrom);
+          blendPhaseGrading(blendedGrading, blendedGrading, 1, gradingFrom);
           transitionTo = targetPreset;
+          gradingTo = targetGrading;
           transitionStartedAt = animationSeconds;
         }
         activePhase = phaseName;
@@ -473,17 +750,21 @@ export function createThreeWorldRenderer(canvas) {
       if (transitionStartedAt !== null) {
         if (!animate) {
           blendPhaseLighting(transitionTo, transitionTo, 1, blendedPreset);
+          blendPhaseGrading(gradingTo, gradingTo, 1, blendedGrading);
           transitionStartedAt = null;
         } else {
           const linear = Math.min(1, Math.max(0, (animationSeconds - transitionStartedAt) / LIGHTING_TRANSITION_SECONDS));
           const eased = linear * linear * (3 - 2 * linear);
           blendPhaseLighting(transitionFrom, transitionTo, eased, blendedPreset);
+          blendPhaseGrading(gradingFrom, gradingTo, eased, blendedGrading);
           if (linear >= 1) transitionStartedAt = null;
         }
       }
       const preset = weatherState?.weights
         ? applyWeatherToLighting(blendedPreset, weatherState.weights, weatheredPreset)
         : blendedPreset;
+
+      syncEnvironmentMap(phaseName, targetPreset);
 
       fog.color.setHex(preset.fogColor);
       fog.density = preset.fogDensity;
@@ -493,12 +774,15 @@ export function createThreeWorldRenderer(canvas) {
 
       sunLight.color.setHex(preset.sunColor);
       sunLight.intensity = preset.sunIntensity;
-      sunLight.target.position.set(position.x, elevation, position.z);
+      const activeShadowMapSize = activeQuality.shadowsEnabled ? activeQuality.shadowMapSize : 0;
+      snapShadowTargetPosition(position.x, elevation, position.z, shadowSpan, activeShadowMapSize, preset.sunDir, snappedShadowTarget);
+      sunLight.target.position.set(snappedShadowTarget.x, snappedShadowTarget.y, snappedShadowTarget.z);
       sunLight.position.set(
-        position.x + preset.sunDir[0] * 48,
-        elevation + preset.sunDir[1] * 48,
-        position.z + preset.sunDir[2] * 48,
+        snappedShadowTarget.x + preset.sunDir[0] * 48,
+        snappedShadowTarget.y + preset.sunDir[1] * 48,
+        snappedShadowTarget.z + preset.sunDir[2] * 48,
       );
+      sunLight.target.updateMatrixWorld();
 
       const fireFlicker = animate ? 0.90 + 0.16 * Math.sin(animationSeconds * 7.2) : 1;
       fireLight.intensity = preset.fireIntensity * fireFlicker;
@@ -516,22 +800,29 @@ export function createThreeWorldRenderer(canvas) {
       actors.sync(position, yaw, state, others, animationSeconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId, weatherState);
       rainPool.update(position.x, elevation, position.z, animationSeconds, weatherState?.rainStrength ?? 0, animate);
 
-      if (!bloom && !bloomFailed) {
-        try {
-          bloom = createBloomPipeline(renderer, width, height);
-        } catch {
-          bloomFailed = true;
-          bloom = null;
+      if (activeQuality.bloomEnabled) {
+        if (!bloom && !bloomFailed) {
+          try {
+            bloom = createBloomPipeline(renderer, width, height);
+          } catch {
+            bloomFailed = true;
+            bloom = null;
+          }
         }
-      }
-      if (bloom) {
-        try {
-          const bloomStrength = state?.phase === 'NIGHT' ? 0.30 : state?.phase === 'DUSK' ? 0.26 : 0.16;
-          bloom.render(scene, camera, preset.exposure, bloomStrength);
-        } catch {
-          bloomFailed = true;
-          try { bloom.dispose(); } catch { /* Ignore. */ }
-          bloom = null;
+        if (bloom) {
+          try {
+            const bloomStrength = state?.phase === 'NIGHT' ? 0.30 : state?.phase === 'DUSK' ? 0.26 : 0.16;
+            bloom.render(scene, camera, preset.exposure, bloomStrength, blendedGrading);
+          } catch {
+            bloomFailed = true;
+            try { bloom.dispose(); } catch { /* Ignore. */ }
+            bloom = null;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = preset.exposure;
+            renderer.setRenderTarget(null);
+            renderer.render(scene, camera);
+          }
+        } else {
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
           renderer.toneMappingExposure = preset.exposure;
           renderer.setRenderTarget(null);

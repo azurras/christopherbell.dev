@@ -347,7 +347,7 @@ function buildAmbientMotes(glowTex) {
   const points = new THREE.Points(geom, mat);
   points.userData.pickable = false;
   points.frustumCulled = false;
-  return { points, geom, mat, seeds };
+  return { points, geom, mat, seeds, count };
 }
 
 function createSharedActorMaterials(documentRoot, ronfaureBase) {
@@ -645,6 +645,7 @@ export function createThreeActors(documentRoot, glowTex) {
   const contactShadows = createContactShadowResources();
   const combatVfx = createCombatVfx();
   const ambientLife = createAmbientLife();
+  let activeDensityScale = 1.0;
 
   const chevron = buildTargetChevron(glowTex);
   const ring = buildTargetRing();
@@ -797,11 +798,25 @@ export function createThreeActors(documentRoot, glowTex) {
     sparkPool: { count: HIT_SPARK_POOL_COUNT, vertexCount: HIT_SPARK_POOL_COUNT * 2, object: hitSparks.lines },
     contactShadowGroup: contactShadows.group,
     contactShadowPool: contactShadows.discs,
+    motesPool: { count: motes.count, object: motes.points },
     weaponFactory,
     combatVfx,
     ambientLife,
     rimUniforms: matLib.rimUniforms,
     materials: matLib,
+    setQuality(nextPreset) {
+      if (disposed) return;
+      const rawDensity = nextPreset?.densityScale;
+      activeDensityScale = Number.isFinite(rawDensity) ? Math.max(0, Math.min(1, rawDensity)) : 1.0;
+      const activeMotes = Math.max(0, Math.round(motes.count * activeDensityScale));
+      motes.geom.setDrawRange(0, activeMotes);
+      const activeSparkPairs = Math.max(0, Math.round(HIT_SPARK_POOL_COUNT * activeDensityScale));
+      hitSparks.geom.setDrawRange(0, activeSparkPairs * 2);
+      ambientLife.setDensityScale(activeDensityScale);
+    },
+    getDensityScale() {
+      return activeDensityScale;
+    },
     sync(position, yaw, state, others, seconds, wildlife, enemy, gesture, counter, defeatedEnemy, fieldTargetId, weatherState = null) {
       pickables.length = 0;
       for (const entry of actorPool.values()) entry.root.visible = false;

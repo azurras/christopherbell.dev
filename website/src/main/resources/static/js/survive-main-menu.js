@@ -10,7 +10,13 @@ export function mountMainMenu(documentRoot) {
   let page = 1;
 
   function rootRows() {
-    return entries.filter(entry => !entry.hidden).map(entry => entry.querySelector('summary') ?? entry);
+    return entries.filter(entry => !entry.hidden).flatMap(entry => {
+      const summary = entry.querySelector('summary');
+      if (summary) return [summary];
+      if (entry.matches('button, select, input')) return [entry];
+      const nestedControls = [...entry.querySelectorAll('button, select, input')].filter(control => !control.disabled);
+      return nestedControls.length ? nestedControls : [entry];
+    });
   }
 
   function showPage(next) {
