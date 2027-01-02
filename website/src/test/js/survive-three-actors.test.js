@@ -749,3 +749,130 @@ test('ffxi-adventurer.glb ships 10 clips, 25+ bones, 5k-9k tris, <500KB, no cone
     actors.dispose();
   }
 });
+
+const MIN_ACTOR_TRIANGLES = 6000;
+const MAX_WILDLIFE_GLB_BYTES = 850 * 1024;
+const WILDLIFE_REQUIRED_CLIPS = ['Attack', 'Fall', 'Idle', 'Walk'];
+const ADVENTURER_REQUIRED_CLIPS = ['Attack', 'CombatIdle', 'Defend', 'Fish', 'Hit', 'Idle', 'Rest', 'Run', 'Skill', 'Walk'];
+
+function parseGlbJson(glbBytes) {
+  const jsonChunkByteLength = glbBytes.readUInt32LE(12);
+  return JSON.parse(glbBytes.subarray(20, 20 + jsonChunkByteLength).toString('utf8'));
+}
+
+function summarizeGlbGeometry(gltfDocument) {
+  let triangleCount = 0;
+  let allPrimitivesHaveColorAo = true;
+  let allPrimitivesHaveTexCoords = true;
+  let allPrimitivesHaveNormals = true;
+  for (const mesh of gltfDocument.meshes ?? []) {
+    for (const primitive of mesh.primitives ?? []) {
+      const attributes = primitive.attributes ?? {};
+      if (attributes.COLOR_0 == null) allPrimitivesHaveColorAo = false;
+      if (attributes.TEXCOORD_0 == null) allPrimitivesHaveTexCoords = false;
+      if (attributes.NORMAL == null) allPrimitivesHaveNormals = false;
+      const indexCount = primitive.indices != null
+        ? gltfDocument.accessors[primitive.indices].count
+        : gltfDocument.accessors[attributes.POSITION].count;
+      triangleCount += indexCount / 3;
+    }
+  }
+  return {
+    triangleCount,
+    allPrimitivesHaveColorAo,
+    allPrimitivesHaveTexCoords,
+    allPrimitivesHaveNormals,
+    skinCount: (gltfDocument.skins ?? []).length,
+    jointCount: gltfDocument.skins?.[0]?.joints?.length ?? 0,
+    materialNames: (gltfDocument.materials ?? []).map(material => material.name),
+    clipNames: (gltfDocument.animations ?? []).map(clip => clip.name).sort(),
+  };
+}
+
+function assertActorGlbContract(fileName, summary, { minTriangles, maxTriangles, requiredClips, requiredMaterials }) {
+  assert.ok(
+    summary.triangleCount >= minTriangles,
+    `${fileName} must have at least ${minTriangles} triangles (got ${summary.triangleCount})`,
+  );
+  if (maxTriangles != null) {
+    assert.ok(
+      summary.triangleCount <= maxTriangles,
+      `${fileName} must stay at or below ${maxTriangles} triangles (got ${summary.triangleCount})`,
+    );
+  }
+  assert.ok(summary.skinCount >= 1, `${fileName} must include at least 1 skeletal skin (got ${summary.skinCount})`);
+  assert.ok(summary.jointCount >= 14, `${fileName} must include at least 14 joints (got ${summary.jointCount})`);
+  assert.equal(summary.allPrimitivesHaveNormals, true, `${fileName} must export vertex normals on every primitive`);
+  assert.equal(summary.allPrimitivesHaveTexCoords, true, `${fileName} must export TEXCOORD_0 on every primitive`);
+  assert.equal(summary.allPrimitivesHaveColorAo, true, `${fileName} must export baked COLOR_0 AO on every primitive`);
+  for (const clipName of requiredClips) {
+    assert.ok(summary.clipNames.includes(clipName), `${fileName} must embed animation clip ${clipName}`);
+  }
+  for (const materialName of requiredMaterials) {
+    assert.ok(summary.materialNames.includes(materialName), `${fileName} must preserve material slot ${materialName}`);
+  }
+}
+
+test('all four actor GLBs enforce >= 6,000 triangles, skeletal skins, COLOR_0 AO, materials, and embedded clips', async () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const ronfaureDir = path.resolve(testDir, '../../main/resources/static/images/survive/ronfaure');
+  const actorContracts = [
+    {
+      fileName: 'ffxi-adventurer.glb',
+      maxBytes: 500 * 1024,
+      minTriangles: MIN_ACTOR_TRIANGLES,
+      maxTriangles: 9000,
+      requiredClips: ADVENTURER_REQUIRED_CLIPS,
+      requiredMaterials: ['mat_tunic', 'mat_armor', 'mat_skin', 'mat_face'],
+    },
+    {
+      fileName: 'ffxi-wolf.glb',
+      maxBytes: MAX_WILDLIFE_GLB_BYTES,
+      minTriangles: MIN_ACTOR_TRIANGLES,
+      maxTriangles: 8500,
+      requiredClips: WILDLIFE_REQUIRED_CLIPS,
+      requiredMaterials: ['mat_wolf', 'mat_iron', 'mat_amber_eye'],
+    },
+    {
+      fileName: 'ffxi-boar.glb',
+      maxBytes: MAX_WILDLIFE_GLB_BYTES,
+      minTriangles: MIN_ACTOR_TRIANGLES,
+      maxTriangles: 8500,
+      requiredClips: WILDLIFE_REQUIRED_CLIPS,
+      requiredMaterials: ['mat_boar', 'mat_iron', 'mat_ivory', 'mat_eye'],
+    },
+    {
+      fileName: 'ffxi-bear.glb',
+      maxBytes: MAX_WILDLIFE_GLB_BYTES,
+      minTriangles: MIN_ACTOR_TRIANGLES,
+      maxTriangles: 8500,
+      requiredClips: WILDLIFE_REQUIRED_CLIPS,
+      requiredMaterials: ['mat_bear', 'mat_iron', 'mat_eye'],
+    },
+  ];
+
+  for (const contract of actorContracts) {
+    const glbBytes = await fs.readFile(path.join(ronfaureDir, contract.fileName));
+    assert.ok(
+      glbBytes.byteLength < contract.maxBytes,
+      `${contract.fileName} must stay under ${contract.maxBytes} bytes (got ${glbBytes.byteLength})`,
+    );
+    const summary = summarizeGlbGeometry(parseGlbJson(glbBytes));
+    assertActorGlbContract(contract.fileName, summary, contract);
+  }
+
+  // Negative counterexample: a 1,084-triangle wildlife mesh must fail the 6,000-triangle floor.
+  assert.throws(
+    () => assertActorGlbContract('low-poly-counterexample.glb', {
+      triangleCount: 1084,
+      allPrimitivesHaveColorAo: true,
+      allPrimitivesHaveTexCoords: true,
+      allPrimitivesHaveNormals: true,
+      skinCount: 1,
+      jointCount: 14,
+      materialNames: ['mat_wolf', 'mat_iron', 'mat_amber_eye'],
+      clipNames: WILDLIFE_REQUIRED_CLIPS,
+    }, actorContracts[1]),
+    /at least 6000 triangles/,
+  );
+});
