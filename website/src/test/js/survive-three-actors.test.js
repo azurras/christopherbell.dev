@@ -427,19 +427,26 @@ test('all new non-interactive helper meshes stay excluded from actors.pickables 
 });
 
 test('selectActorClip maps adventurer and quadruped states to embedded glTF clips (AC-4)', () => {
-  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0, null), 'Idle');
-  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0.4, null), 'Walk');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', false, null), 'Idle');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', true, null), 'Run');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0.4, null), 'Run');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', true, { kind: 'walk' }), 'Walk');
   assert.equal(selectActorClip('adventurer', 'EXPLORING', 0.8, { kind: 'run' }), 'Run');
-  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { kind: 'strike' }), 'Attack');
-  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { kind: 'strike', weaponSkill: true }), 'Skill');
-  assert.equal(selectActorClip('adventurer', 'COMBAT', 0, { recoil: 0.6 }), 'Hit');
-  assert.equal(selectActorClip('adventurer', 'EXPLORING', 0, { kind: 'fish' }), 'Fish');
-  assert.equal(selectActorClip('adventurer', 'SLEEPING', 0, null), 'Rest');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, null), 'CombatIdle');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { kind: 'ready' }), 'CombatIdle');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { kind: 'brace' }), 'Defend');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { kind: 'defend' }), 'Defend');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { kind: 'strike' }), 'Attack');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { kind: 'strike', weaponSkill: true }), 'Skill');
+  assert.equal(selectActorClip('adventurer', 'COMBAT', false, { recoil: 0.6 }), 'Hit');
+  assert.equal(selectActorClip('adventurer', 'EXPLORING', false, { kind: 'fish' }), 'Fish');
+  assert.equal(selectActorClip('adventurer', 'SLEEPING', false, null), 'Rest');
 
-  assert.equal(selectActorClip('wolf', 'EXPLORING', 0, null), 'Idle');
+  assert.equal(selectActorClip('wolf', 'EXPLORING', false, null), 'Idle');
+  assert.equal(selectActorClip('wolf', 'EXPLORING', true, null), 'Walk');
   assert.equal(selectActorClip('wolf', 'EXPLORING', 0.35, null), 'Walk');
-  assert.equal(selectActorClip('boar', 'COMBAT', 0, { kind: 'strike', forward: 0.4 }), 'Attack');
-  assert.equal(selectActorClip('bear', 'COMBAT', 0, { kind: 'fall', weight: 1 }), 'Fall');
+  assert.equal(selectActorClip('boar', 'COMBAT', false, { kind: 'strike', forward: 0.4 }), 'Attack');
+  assert.equal(selectActorClip('bear', 'COMBAT', false, { kind: 'fall', weight: 1 }), 'Fall');
 });
 
 test('cloneSkinnedHierarchy rebinds independent Skeletons while sharing BufferGeometry (AC-4)', () => {
@@ -584,6 +591,160 @@ test('rigged GLBs drive AnimationMixer crossfades, attach weapons to HandR bone,
     actors.dispose();
     assert.equal(selfEntry.mixer, null);
     assert.equal(wolfEntry.mixer, null);
+  } finally {
+    actors.dispose();
+  }
+});
+
+test('ffxi-adventurer.glb ships 10 clips, 25+ bones, 5k-9k tris, <500KB, no cone cloak, continuous Run without Idle flicker, and combat stance/re-triggering', async t => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const glbPath = path.resolve(testDir, '../../main/resources/static/images/survive/ronfaure/ffxi-adventurer.glb');
+  const buf = await fs.readFile(glbPath);
+  assert.ok(buf.byteLength < 500 * 1024, `ffxi-adventurer.glb must stay under 500 KB (got ${buf.byteLength})`);
+
+  const chunkLen = buf.readUInt32LE(12);
+  const gltfJson = JSON.parse(buf.subarray(20, 20 + chunkLen).toString('utf8'));
+  const clipNames = (gltfJson.animations ?? []).map(a => a.name).sort();
+  assert.deepEqual(clipNames, ['Attack', 'CombatIdle', 'Defend', 'Fish', 'Hit', 'Idle', 'Rest', 'Run', 'Skill', 'Walk']);
+  assert.ok((gltfJson.skins?.[0]?.joints?.length ?? 0) >= 25, 'adventurer rig must have at least 25 bones');
+  const meshNames = (gltfJson.meshes ?? []).map(m => m.name);
+  assert.equal(meshNames.includes('CloakMesh'), false, 'giant cone CloakMesh must be removed');
+  let totalTris = 0;
+  for (const mesh of gltfJson.meshes ?? []) {
+    for (const prim of mesh.primitives ?? []) {
+      assert.ok(prim.attributes.COLOR_0 != null, 'every primitive must carry baked vertex color AO');
+      totalTris += gltfJson.accessors[prim.indices].count / 3;
+    }
+  }
+  assert.ok(totalTris >= 5000 && totalTris <= 9000, `triangle count must be in 5000..9000 (got ${totalTris})`);
+
+  const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async url => {
+    if (String(url).endsWith('ffxi-adventurer.glb')) {
+      return { ok: true, status: 200, arrayBuffer: async () => arrayBuffer.slice(0) };
+    }
+    return { ok: false, status: 404 };
+  };
+
+  const actors = createThreeActors(null, null);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 60));
+
+    // Continuous exploration movement across exact sine zero-crossings must NEVER flicker to Idle.
+    const sampleTimes = [0.0, Math.PI / 11, 2 * Math.PI / 11, 0.57, 3 * Math.PI / 11, 1.0, 4 * Math.PI / 11];
+    let selfEntry = null;
+    for (const sec of sampleTimes) {
+      actors.sync(
+        { x: sec * 2, z: -2, heading: 0, animate: true, moving: true },
+        0,
+        { status: 'EXPLORING', phase: 'DAY', weapon: 'SWORD' },
+        [],
+        sec,
+        [],
+        null,
+        null,
+        null,
+        null,
+        null,
+      );
+      selfEntry = actors.getActorEntry('self');
+      assert.equal(selfEntry.activeClip, 'Run', `moving exploration at t=${sec} must stay on Run`);
+    }
+
+    // COMBAT between strikes must hold CombatIdle, Defend while defending, and re-trigger consecutive Attacks from frame 0.
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.0,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      null,
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'CombatIdle');
+
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', defending: true, nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.08,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      null,
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'Defend');
+
+    // Strike 1 advances to ~0.40s, then Strike 2 arrives with fresh ageSeconds=0.02 and must reset Attack to frame 0!
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.15,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      { action: 'ATTACK', ageSeconds: 0.05, at: 1000 },
+      null,
+      null,
+      null,
+    );
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.24,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      { action: 'ATTACK', ageSeconds: 0.45, at: 1000 },
+      null,
+      null,
+      null,
+    );
+    const timeBeforeRetrigger = selfEntry.actions.Attack.time;
+    assert.ok(timeBeforeRetrigger > 0.05, 'first Attack must advance playback time');
+
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.26,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      { action: 'ATTACK', ageSeconds: 0.02, at: 2000 },
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'Attack');
+    assert.ok(selfEntry.actions.Attack.time < timeBeforeRetrigger, 'consecutive Attack must reset playback from frame 0');
+
+    // Once strike expires during COMBAT, return to CombatIdle (not Idle).
+    actors.sync(
+      { x: 0, z: 0, heading: 0, animate: true, moving: false },
+      0,
+      { status: 'COMBAT', phase: 'DAY', weapon: 'SWORD', nextStrikeAt: Date.now() + 1200 },
+      [],
+      2.35,
+      [],
+      { id: 'boar-1', x: 2, z: 0, heading: 0 },
+      null,
+      null,
+      null,
+      null,
+    );
+    assert.equal(selfEntry.activeClip, 'CombatIdle');
   } finally {
     actors.dispose();
   }
